@@ -1,8 +1,10 @@
 # Hardware gate checklist
 
-**Status: prepared, NOTHING executed.** No item below has been run. The development machine has no Pi, Bluetooth, audio or card-writer
-hardware, and none of these tests may run on it (CLAUDE.md). Every result must be recorded as **REAL-HARDWARE** with the device, OS and
-firmware versions. Simulated or Docker results never tick a box here.
+**Status (2026-12-14): no gate is passed and no box is ticked.** G1 has partial, operator-reported REAL-HARDWARE observations on stock
+Raspberry Pi OS (Pi 3 B+, Pixel: pairing, metadata, test tone, audible music; **G1-S not passed**, audio work paused; `reports/G1*.md`).
+The private pilot (docs/PILOT.md) is not a gate. G2, G3 and G4 have not been run on hardware: the Buildroot images have never booted. The
+development machine has no Pi, Bluetooth, audio or card-writer hardware, and none of these tests may run on it (CLAUDE.md). Every result
+must be recorded as **REAL-HARDWARE** with the device, OS and firmware versions. Simulated or Docker results never tick a box here.
 
 The gates are in order. A gate starts only when the previous one is passed **and** the owner has approved it.
 
@@ -164,7 +166,15 @@ that was not tested.
 
 **Recovery (P8)**
 - [ ] P8-1 `hifi-recovery` with `reset-owner-password`: a new code appears in `hifi-status.txt`; the old password stops working; settings stay.
-- [ ] P8-2 `factory-reset`: a fresh setup works; Bluetooth pairings are removed (decide: should they be?).
+- [ ] P8-2 `factory-reset` (console and boot request): a fresh setup works; **all** Bluetooth pairings are removed (decided, DECISIONS
+  #148): `bluetoothctl devices Paired` and `/var/lib/bluetooth/<adapter>/` show no device with a link key, an old phone cannot reconnect
+  and must pair again, pairing works afterwards; with `bluetoothd` stopped the WebUI shows the removal as pending and refuses pairing,
+  and it completes once BlueZ is back. Note what remains in the BlueZ name cache (OPEN_QUESTIONS #91).
+  A console reset while the service runs restarts it once without help (new PID, no loop, new setup code printed), and the network is
+  back on Ethernet/DHCP with the old Wi-Fi gone (DECISIONS #150).
+  *Software evidence (UNIT with a fake bus, INTEGRATION over a private D-Bus with a fake BlueZ; not a hardware result).*
+- [ ] P8-4 Boot-environment warning (DECISIONS #149): after P3-6/P3-12 the update page shows the fallback warning on the boot with
+  `hifi.bootenv=reset`, and no longer after the next ordinary boot.
 - [ ] P8-3 Power cut during each request, 5×: each runs exactly once in effect (no second reset after completion).
 
 **Security on the device**

@@ -15,6 +15,7 @@ import sys
 import threading
 from typing import Callable
 
+from . import livereset, recovery
 from .mqtt import MqttBridge
 from .net.access import LocalAccess
 from .net.netclient import AgentClient, NetworkService
@@ -52,6 +53,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--advertise-host", default="auto", help="address LMS/players use to reach the stream (auto = route to the LMS)")
     ap.add_argument("--source", default="bluez", help="bluez | sim | none | module:Class")
     ap.add_argument("--dbus", default="SYSTEM")
+    ap.add_argument("--own-bluetooth", action="store_true",
+                    help="this installation owns the host's Bluetooth (appliance image): a factory reset removes ALL bonds")
     ap.add_argument("--proc-root", default="/proc")
     ap.add_argument("--thermal-path", default="/sys/class/thermal/thermal_zone0/temp", help='"" disables temperature reading')
     ap.add_argument("--no-mqtt", action="store_true")
@@ -82,8 +85,21 @@ def first_start_hint(auth) -> str | None:
     return "first start: open the WebUI and enter the setup code from the owner sheet of the flash tool (provisioned device)"
 
 
+RESTART_EXIT = 75          # asks the supervisor for a fresh process (systemd Restart=always, hifi-bridge-respawn)
+
+
 def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = None, done: threading.Event | None = None) -> int:
-    """Start everything and block until SIGINT/SIGTERM (or until ``done`` is set - tests)."""
+    """Start everything and block until SIGINT/SIGTERM (or until ``done`` is set - tests), or until a factory reset asks for a
+    restart (exit code RESTART_EXIT)."""
+    say = lambda m: print(m, flush=True)                     # noqa: E731
+    reset = "none"
+    if livereset.running(a.data) is None:                    # BEFORE anything reads or writes the data
+        reset = recovery.finish_pending(a.data, log=say)
+    if reset == "finished" and getattr(a, "run_dir", None):   # the previous owner's fault history (RAM)
+        try:
+            os.unlink(os.path.join(a.run_dir, "faults.jsonl"))
+        except OSError:
+            pass
     if getattr(a, "boot_dir", None):                          # test Pi without the image's hifi-bridge-boot.service
         from .bootfiles import run as bootfiles
         try:
@@ -97,9 +113,14 @@ def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = Non
             ota_manager.prepare_data(a.data, log=lambda m: print(m, flush=True))
         except Exception as e:                                # review N-4: never keep the WebUI down (restart loop)
             print(f"snapshot restore step failed ({type(e).__name__}: {e}) - the bridge starts without it", file=sys.stderr, flush=True)
+    lock = livereset.ServiceLock(a.data)                     # after the boot files: a reset from /boot never asks for a restart
+    own = getattr(a, "own_bluetooth", False)
+    if not lock.acquire(livereset.APPLIANCE if own else livereset.SHARED):
+        say("another process holds the data directory lock; a console factory reset will not restart this one")
     svc = ApplianceService(a.data, source=source, stream_port=a.stream_port, advertise_host=a.advertise_host,
                            monitor=SystemMonitor(proc=a.proc_root, thermal=a.thermal_path or None, data_dir=a.data),
-                           mqtt_factory=None if a.no_mqtt else MqttBridge, run_dir=getattr(a, "run_dir", None))
+                           mqtt_factory=None if a.no_mqtt else MqttBridge, run_dir=getattr(a, "run_dir", None),
+                           own_bluetooth=getattr(a, "own_bluetooth", False))
     if a.no_mdns:
         svc.store.update({"mdns_enabled": False})
     svc.access = LocalAccess(svc.store, a.data, svc.instance_id(), a.http_port, a.https_port or 0, log=svc.logs)
@@ -109,6 +130,15 @@ def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = Non
     svc.access.before_rename = svc.network.apply_hostname
     svc.access.start()
     svc.network.start()
+    svc.factory_reset_incomplete = reset == "failed"
+    if reset == "finished" and svc.network.client.available():     # hifi-netd still runs the previous owner's network
+        try:
+            answer = svc.network.client.call("reset")
+        except Exception as e:
+            answer = {"error": str(e)}
+        if not answer.get("ok"):
+            svc.network_reset_pending = True
+            svc.logs.fault("network_reset", f"the network agent did not reset ({answer.get('error')}): restart the device")
     if getattr(a, "updates", "none") == "rauc":
         from .ota.manager import UpdateManager
         from .ota.rauc import RaucClient
@@ -131,12 +161,14 @@ def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = Non
     watchdog = Watchdog(svc.health, SystemdNotifier(), log=svc.logs)       # READY=1 + WATCHDOG=1 while healthy (no-op without systemd)
     watchdog.start()
     if done is None:
-        StopSignal().wait()                                   # async-signal-safe (no lock in the handler)
+        StopSignal().wait(also=svc.restart_requested)         # async-signal-safe (no lock in the handler)
     else:
-        done.wait()
+        while not (done.wait(0.1) or svc.restart_requested.is_set()):
+            pass
     watchdog.stop()
     ui.stop(); svc.stop()
-    return 0
+    lock.release()
+    return RESTART_EXIT if svc.restart_requested.is_set() else 0
 
 
 if __name__ == "__main__":

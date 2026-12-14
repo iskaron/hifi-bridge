@@ -64,7 +64,7 @@ h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
 .ring { flex: none; width: clamp(84px, 18vw, 132px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
         background: radial-gradient(circle at 38% 32%, #f3dfae, var(--accent) 55%, #5a431c 100%); box-shadow: inset 0 0 0 6px rgba(0,0,0,.08); }
 .ring span { width: 38%; aspect-ratio: 1; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 10px rgba(255,255,255,.08); }
-.state-ready .ring, .state-not_configured .ring, .state-audio_disabled .ring { filter: grayscale(.85) brightness(.95); }
+.state-ready .ring, .state-not_configured .ring, .state-audio_disabled .ring, .state-bluetooth_reset .ring { filter: grayscale(.85) brightness(.95); }
 .state-lyrion_unreachable .ring { filter: hue-rotate(-25deg) saturate(1.3); }
 .state-playing .ring span { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(.82); box-shadow: 0 0 0 18px rgba(255, 220, 150, .12); } }

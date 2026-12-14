@@ -99,6 +99,16 @@ def booted_slot_from_cmdline(path: str = "/proc/cmdline") -> str | None:
     return m.group(1) if m else None
 
 
+def boot_env_reset(path: str = "/proc/cmdline") -> bool | None:
+    """True when boot.cmd passed the exact token ``hifi.bootenv=reset`` (both U-Boot environment copies were invalid, so the slot
+    choice was lost and this may be the older version; docs/OTA.md 4). None when the command line cannot be read."""
+    try:
+        with open(path) as fh:
+            return "hifi.bootenv=reset" in fh.read().split()
+    except (OSError, ValueError):
+        return None
+
+
 def progress_of(props: dict) -> dict:
     """RAUC's Progress (percentage, message, depth) for the page; a malformed value shows 0 % instead of ending the monitor."""
     pr = props.get("Progress")
@@ -389,7 +399,9 @@ class UpdateManager:
                  reboot: Callable[[], None] | None = None, current_boot: Callable[[], str] = boot_id,
                  free: Callable[[str], int] | None = None, log: Callable[[str], None] = print, clock: Callable[[], float] = time.time,
                  download_opts: dict | None = None, monitor_s: float = MONITOR_S, rauc_gone_s: float = RAUC_GONE_S,
-                 max_bundle: int = MAX_BUNDLE, reboot_wait_s: float = REBOOT_WAIT_S):
+                 max_bundle: int = MAX_BUNDLE, reboot_wait_s: float = REBOOT_WAIT_S,
+                 bootenv_reset: Callable[[], bool | None] = boot_env_reset):
+        self.bootenv_reset = bootenv_reset
         self.data_dir, self.rauc, self.version, self.log, self.clock = data_dir, rauc, version, log, clock
         self.ota_dir = os.path.join(data_dir, "ota")
         self.state = StateFile(self.ota_dir)
@@ -440,7 +452,7 @@ class UpdateManager:
         partial = os.path.exists(self.bundle_path + ".part")
         return {"version": self.version, "phase": self._busy or st["phase"], "progress": dict(self._progress),
                 "staged": st["staged"], "install": st["install"], "error": st["error"], "result": st["result"], "check": st["check"],
-                "restored": st.get("restored"), "rauc": rv, "other_slot": other, "can_rollback": rollback,
+                "restored": st.get("restored"), "rauc": rv, "bootenv_reset": self.bootenv_reset(), "other_slot": other, "can_rollback": rollback,
                 "download_paused": partial and not self._busy, "reboot_required": st["phase"] in REBOOT_PHASES,
                 "trust": {"mode": self.trust.get("mode"), "certificates": self.trust.get("certificates") or [],
                           "official_source": self.trust.get("official_source")},

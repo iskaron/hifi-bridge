@@ -6,11 +6,15 @@ in German and English, reached under `hifi-bridge.local` over HTTPS with the dev
 
 "Hi-Fi Bridge" is the provisional product name (DECISIONS #34). "Bluetooth" is used only descriptively, and the official Bluetooth logo is not used.
 
-> **Development status - please read.** Hi-Fi Bridge is unfinished software. Everything has been developed and tested **only in Docker,
-> without any Bluetooth, Raspberry Pi or audio hardware**. It has **never** run on a Raspberry Pi, **never** received audio from a real
-> phone over real Bluetooth, and the internal development images have been **built but never booted**. Network management, A/B updates,
-> rollback and the flash tool are verified only against simulated radios, simulated partitions and simulated cards. There are no releases.
-> Do not use it for anything important yet. The hardware gate (`docs/HARDWARE_GATE_CHECKLIST.md`) comes next.
+> **Development status - please read.** Hi-Fi Bridge is unfinished software and there are no releases. Do not use it for anything
+> important yet.
+> * **Real hardware, partial (operator-reported):** a private pilot setup of the bridge on **stock Raspberry Pi OS Lite** on a Pi 3 B+ has
+>   received audio from a phone (Pixel) over real Bluetooth and played it through real Lyrion players (`docs/PILOT.md`,
+>   `reports/G1*.md`). The strict multi-room gate **G1-S is not passed**, the audio work is paused, no iPhone result is recorded, and the
+>   pilot's systemd unit and the MP3 trial have no recorded Pi results.
+> * **Never booted:** the Buildroot appliance images are built but have **never** run on any board. Network management, A/B updates,
+>   rollback, factory reset and the flash tool are verified only against simulated radios, Bluetooth, partitions and cards.
+> * The gates in `docs/HARDWARE_GATE_CHECKLIST.md` are outstanding.
 
 **Try it now - interactive demo** (Docker + Compose + make, nothing else on the host; `docs/DEMO.md`, German: `docs/DEMO.de.md`).
 **Requirements: Docker Engine >= 24.0 and Docker Compose (v2 plugin) >= 2.20** - see `docs/DOCKER_REQUIREMENTS.md` for how these minimums were
@@ -38,7 +42,8 @@ phase 2b (software completion and hardware readiness) are done in software (`doc
 
 Real in the tests: Lyrion 9.1.2, Squeezelite, Mosquitto 2.0.20, Home Assistant 2026.11.1, PipeWire 0.3.65/1.4.2, Avahi 0.8, rsyslog 8 (TLS),
 FFmpeg codecs, Chromium and WebKit, Python 3.11/3.13/3.14. Simulated: phones and BlueZ. Hardware procedure: `docs/HARDWARE_TEST_PROCEDURE.md`
-and `hwkit/`. Latest results: `reports/HANDOFF_FOR_CHATGPT.md`.
+and `hwkit/`. Reports: `reports/HANDOFF_FOR_CHATGPT.md` covers phase 2b up to 2026-11-21 (before the first Pi day); later hardware days
+are in `reports/G1*.md`, the pilot in `docs/PILOT.md`, MP3/titles in `reports/MP3_AND_METADATA_REPORT.md`.
 
 "Hi-Fi Bridge" is the provisional product name (DECISIONS #34). "Bluetooth" is used only descriptively; the official Bluetooth logo is not used.
 
@@ -101,6 +106,8 @@ scripts/cleanup_own_images.sh [--apply]   # owner-run: lists (dry run) / removes
 * Provisioning file `hifi-provision.json` on the boot partition: flash tool or by hand (docs/PROVISIONING.md). No hotspot without an
   owner-known individual password.
 * `python3 -m btbridge.recovery --data <dir> reset-owner-password | factory-reset --yes`.
+  A factory reset also removes **all** Bluetooth pairings on the appliance image, at the next start of the bridge service (DECISIONS
+  #148), which follows automatically after a successful console reset (#150); an installation on a shared OS (e.g. the Pi OS pilot) keeps the host's pairings and says so.
 * `python3 -m btbridge.bootfiles --data <dir> --boot <boot partition>` (or `appliance --boot-dir`) processes `hifi-recovery` and the
   provisioning file before start, and writes a non-secret `hifi-status.txt` (name, CA fingerprint).
 

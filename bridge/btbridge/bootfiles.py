@@ -21,7 +21,7 @@ import os
 import secrets
 import sys
 
-from . import provisioning, recovery, storage
+from . import bonds, livereset, provisioning, recovery, storage
 
 
 def network_lines(data_dir: str) -> list[str]:
@@ -45,6 +45,8 @@ def run(data_dir: str, boot_dir: str, iterations: int | None = None, log=print) 
     from .webui.auth import Auth
     os.makedirs(data_dir, mode=0o700, exist_ok=True)
     cleanup = storage.boot_cleanup(data_dir, log=log)                # power-cut leftovers, update staging (DECISIONS #121); never raises
+    if livereset.running(data_dir) is None:            # a reset interrupted before this boot: complete it first
+        recovery.finish_pending(data_dir, log=log)
     out = {"recovery": recovery.boot_request(data_dir, boot_dir), "cleanup": cleanup}
     out["provisioning"] = provisioning.consume(boot_dir, data_dir, iterations, log=log)
     from .ota.manager import prepare_data
@@ -68,6 +70,8 @@ def run(data_dir: str, boot_dir: str, iterations: int | None = None, log=print) 
              "Device CA: not available yet (HTTPS starts once it could be created; see the diagnostics page)"]
     if out["recovery"] in ("reset-owner-password", "factory-reset", "network-reset"):
         lines.append(f"Recovery request processed: {out['recovery']}")
+    if bonds.pending(data_dir):                        # written before the service runs: the line goes once BlueZ confirmed it
+        lines.append("Bluetooth pairings: removal requested by a factory reset, not yet confirmed")
     if out["restore"] in ("restored", "failed"):
         lines.append("Settings snapshot restored as requested" if out["restore"] == "restored" else
                      "Settings snapshot restore FAILED - the current settings were kept (see the update page)")

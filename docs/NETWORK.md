@@ -179,7 +179,7 @@ make it expire early). Outbound TLS (MQTT, syslog) keeps verifying and simply re
 | power cut during a change | previous `network.json` applies; the pending file is removed |
 | invalid or tampered `network.json` | agent: Ethernet + DHCP only, status “settings file unreadable”; fix via WebUI or `network-reset` |
 | agent crash | `Restart=always`; wpa_supplicant/hostapd keep running (`RuntimeDirectoryPreserve=yes`); the base firewall stays loaded |
-| device unreachable anyway | SD card: a file `hifi-recovery` with `network-reset` in the boot partition (journaled, exactly once, power-cut safe, DECISIONS #58/#64): forgets the client Wi-Fi and every fixed address, keeps country and hotspot credentials; `hifi-status.txt` names the hotspot and `http://10.42.0.1/`. Console: `python3 -m btbridge.recovery --data … network-reset`. Factory reset also removes the network files. |
+| device unreachable anyway | SD card: a file `hifi-recovery` with `network-reset` in the boot partition (journaled, exactly once, power-cut safe, DECISIONS #58/#64): forgets the client Wi-Fi and every fixed address, keeps country and hotspot credentials; `hifi-status.txt` names the hotspot and `http://10.42.0.1/`. Console: `python3 -m btbridge.recovery --data … network-reset`. Factory reset also removes the network files; made while the service runs, the restarted bridge then sends the agent `reset`, which applies the defaults and is refused while a `network.json` exists (DECISIONS #150). |
 
 ## 11. Evidence and hardware tests still needed
 | Check | Label |

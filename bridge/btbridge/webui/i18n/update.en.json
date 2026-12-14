@@ -49,6 +49,8 @@
  "bak.title": "Backup and restore",
  "settings.backup": "Backup and restore",
  "settings.update": "Software update",
+ "upd.bootenv.text": "The boot loader's settings were damaged and have been reset, so the last slot choice is lost. This device may be running an older fallback version. Running now: {version}. Compare it with the version you expect below; nothing was switched by this page.",
+ "upd.bootenv.title": "Check the running version",
  "upd.cancel": "Keep the current version",
  "upd.cancel_download": "Cancel download",
  "upd.cancelled": "The device stays on the current version.",

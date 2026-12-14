@@ -87,6 +87,9 @@ fault, a playback session journal and an update upload and fails on any other fi
 | `setup-code.txt` | the one-time setup code | first setup and password reset need it until the owner password exists | first start, password reset |
 | `session.json` | the LMS item the bridge currently owns: player id + stream URL (no title, no artist) | after a crash or power cut the next start releases exactly that item at Lyrion (ownership semantics, SERVICE_SUPERVISION.md) | playback session start and end; removed when the session ends |
 | `provision-journal.json`, `recovery-journal.json` | state of processing the provisioning file / a recovery request | exactly once across power cuts | once per provisioning / request |
+| `service.lock` | lock of the running service (appliance or shared) | a console reset must know a service runs (DECISIONS #150) | created once |
+| `reset-finish.json` (+ `reset-finish.json.tmp`) | a factory reset made while the service ran; deleted by the next start | old in-memory state must not come back | once per such reset |
+| `bond-wipe.json` (+ `bond-wipe.json.tmp` while it is written) | a factory reset asked to remove all Bluetooth bonds; deleted once BlueZ confirms (DECISIONS #148) | bonds need BlueZ, which the reset paths do not have | once per factory reset |
 | `certs/ca.key`, `certs/ca.crt` | device CA (the key never leaves the card) | device certificates (trust of the local HTTPS) | first start |
 | `certs/server.key`, `certs/server.crt`, `certs/custom.key`, `certs/custom.crt`, `certs/state.json` | HTTPS certificate (own or owner-supplied) and its state | as above | issue/renewal, owner upload |
 | `ota/state.json`, `ota/state.lock` | update state machine; empty lock file shared with the health check | OTA/rollback state | per update step |

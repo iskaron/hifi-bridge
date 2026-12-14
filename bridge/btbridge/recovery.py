@@ -9,7 +9,8 @@ Never reachable from the WebUI or MQTT.
     python3 -m btbridge.recovery --data /var/lib/hifi-bridge boot-request --boot /boot     # processes /boot/hifi-recovery once
 
 Factory reset removes ONLY the bridge's own known files in the data directory (settings, secrets, certificates, journals, faults, setup code,
-network configuration); it never deletes the directory itself or anything it does not know.
+network configuration); it never deletes the directory itself or anything it does not know. It also requests the removal of all
+Bluetooth bonds, which the bridge service carries out through BlueZ (``btbridge.bonds``).
 
 A boot request runs **exactly once** and is **power-cut safe** (review decision on P8): a journal in the data directory (which the factory
 reset deliberately keeps) records "running" before the action and "done" after it; the request file is removed only after "done". A power
@@ -24,6 +25,20 @@ import json
 import os
 import sys
 import time
+
+from . import bonds, livereset
+
+CONFIRM_TEXT = (
+    "refusing without --yes. A factory reset removes all settings, secrets and certificates AND, on the appliance, ALL Bluetooth "
+    "pairings (every phone must pair again).\n"
+    "Abgebrochen ohne --yes. Ein Werksreset entfernt alle Einstellungen, Geheimnisse und Zertifikate UND auf der Appliance ALLE "
+    "Bluetooth-Kopplungen (jedes Telefon muss neu gekoppelt werden).")
+BONDS_TEXT = (
+    "Bluetooth pairings are NOT removed yet: restart the device or the bridge service; the appliance then removes them and refuses "
+    "phones and pairing until none is left. Other installations keep the host's pairings (remove them with bluetoothctl).")
+BONDS_TEXT_DE = (
+    "Bluetooth-Kopplungen sind NOCH NICHT entfernt: Gerät oder Bridge-Dienst neu starten; die Appliance entfernt sie dann und lehnt "
+    "bis dahin Telefone und Kopplung ab. Andere Installationen behalten die Kopplungen des Rechners (mit bluetoothctl entfernen).")
 
 OWN_FILES = ("settings.json", "secrets.json", "session.json", "faults.jsonl", "setup-code.txt", "network.json", "provision-journal.json",
              "faults-respawn.log",
@@ -63,6 +78,40 @@ def reset_owner_password(data_dir: str) -> str:
 
 
 def factory_reset(data_dir: str) -> list[str]:
+    """Removes the bridge's own files and requests the removal of all Bluetooth bonds (carried out by the service, ``bonds``).
+    While a service runs, it also leaves the request that restarts it and repeats the removal (``livereset``). Raises on failure;
+    a failed reset never restarts anything."""
+    bonds.request(data_dir)                                # first: a power cut must not leave a reset device that keeps its bonds
+    if livereset.running(data_dir) is None:
+        return _remove_own_files(data_dir)
+    ident = f"{time.time_ns()}-{os.getpid()}"
+    livereset.mark(data_dir, "running", ident)             # killed from here on: the next start completes the confirmed reset
+    try:
+        removed = _remove_own_files(data_dir)
+    except Exception:
+        livereset.clear(data_dir)
+        raise
+    livereset.mark(data_dir, "done", ident)
+    return removed
+
+
+def finish_pending(data_dir: str, log=print) -> str:
+    """Start of the service or boot step, BEFORE anything reads the data: none | finished | failed. Never raises (a failure must
+    not become a restart loop); a failed request stays and is retried at the next start."""
+    if livereset.request(data_dir) is None:
+        return "none"
+    try:
+        bonds.request(data_dir)
+        removed = _remove_own_files(data_dir)
+        livereset.clear(data_dir)
+    except OSError as e:
+        log(f"factory reset: could not be completed ({type(e).__name__}: {e}); retried at the next start")
+        return "failed"
+    log(f"factory reset completed at start: {len(removed)} file(s) written by the old process removed")
+    return "finished"
+
+
+def _remove_own_files(data_dir: str) -> list[str]:
     removed = []
     for name in OWN_FILES:
         p = os.path.join(data_dir, name)
@@ -175,7 +224,8 @@ def boot_request(data_dir: str, boot_dir: str, hooks: dict | None = None) -> str
         text = f"{stamp} {network_reset(data_dir)}\n"
     else:
         removed = factory_reset(data_dir)
-        text = f"{stamp} factory reset: {len(removed)} file(s) removed. A new setup code is created on the next start.\n"
+        text = (f"{stamp} factory reset: {len(removed)} file(s) removed. A new setup code is created on the next start.\n"
+                f"   {BONDS_TEXT}\n")
     hooks.get("after_action", lambda: None)()
     _write_status(boot_dir, text)
     _set_journal(data_dir, {"state": "done", "digest": digest, "action": action, "at": stamp})
@@ -198,6 +248,50 @@ def write_boot_status(boot_dir: str, lines: list[str]) -> None:
         return
     stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     _write_status(boot_dir, "".join(f"{stamp} {line}\n" for line in lines))
+
+
+RESTART_WAIT_S, BONDS_WAIT_S = 90.0, 30.0
+
+
+def _wait(cond, timeout: float) -> bool:
+    end = time.monotonic() + timeout
+    while not cond():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.2)
+    return True
+
+
+def _report_reset(data_dir: str, kind: str | None) -> int:
+    """After a successful console reset: what happens to a running service. 0 = nothing left to do or confirmed, 5 = the restart
+    was not seen, 6 = restarted but the pairings are not confirmed removed. ``kind``: the service that was running BEFORE the reset."""
+    if kind == livereset.SHARED:
+        print("The bridge service is still running with the OLD settings in memory: restart it now. This installation shares the "
+              "host's Bluetooth: its pairings are kept.\n"
+              "Der Bridge-Dienst läuft noch mit den ALTEN Einstellungen: jetzt neu starten. Diese Installation teilt sich das "
+              "Bluetooth des Rechners: dessen Kopplungen bleiben erhalten.")
+        return 0
+    code_file = os.path.join(data_dir, "setup-code.txt")
+    if kind is None:
+        print(BONDS_TEXT)
+        print(BONDS_TEXT_DE)
+        return 0
+    print("restarting the bridge service / Bridge-Dienst wird neu gestartet ...", flush=True)
+    if not _wait(lambda: livereset.request(data_dir) is None and livereset.running(data_dir) == livereset.APPLIANCE
+                 and os.path.isfile(code_file), RESTART_WAIT_S):
+        print("ERROR: the settings were removed, but the restarted bridge service was not seen. Restart the device.\n"
+              "FEHLER: Die Einstellungen sind entfernt, aber der neu gestartete Dienst wurde nicht beobachtet. Gerät neu starten.",
+              file=sys.stderr)
+        return 5
+    with open(code_file) as fh:
+        print(f"bridge service restarted. New setup code / neuer Einrichtungscode: {fh.read().strip()}")
+    print("Network settings are reset as well (Ethernet with DHCP). hifi-status.txt is updated at the next boot.")
+    if not _wait(lambda: not bonds.pending(data_dir), BONDS_WAIT_S):
+        print("WARNING: the Bluetooth pairings are NOT confirmed removed yet; the service keeps retrying and refuses phones.\n"
+              "WARNUNG: Die Bluetooth-Kopplungen sind noch NICHT bestätigt entfernt; der Dienst versucht es weiter.", file=sys.stderr)
+        return 6
+    print("all Bluetooth pairings removed / alle Bluetooth-Kopplungen entfernt")
+    return 0
 
 
 def _drop_to(uid: int, gid: int) -> None:
@@ -241,10 +335,17 @@ def main(argv=None) -> int:
         print(f"owner password removed; new setup code: {reset_owner_password(a.data)}")
     elif a.cmd == "factory-reset":
         if not a.yes:
-            print("refusing without --yes (this removes all settings, secrets and certificates)", file=sys.stderr)
+            print(CONFIRM_TEXT, file=sys.stderr)
             return 3
-        removed = factory_reset(a.data)
+        try:
+            kind = livereset.running(a.data)
+            removed = factory_reset(a.data)
+        except OSError as e:
+            print(f"ERROR: factory reset FAILED or incomplete ({type(e).__name__}: {e}); nothing was restarted. Fix the cause and "
+                  f"run it again.\nFEHLER: Werksreset fehlgeschlagen oder unvollständig; nichts wurde neu gestartet.", file=sys.stderr)
+            return 1
         print(f"factory reset: removed {len(removed)} file(s): {', '.join(removed) or '-'}")
+        return _report_reset(a.data, kind)
     elif a.cmd == "network-reset":
         print(network_reset(a.data))
     else:

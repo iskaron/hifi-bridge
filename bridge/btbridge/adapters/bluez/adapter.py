@@ -14,7 +14,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-from .bus import IF_ADAPTER, BlueZBus, BusError, Rejected, ServiceAppeared
+from .bus import IF_ADAPTER, IF_DEVICE, BlueZBus, BusError, Rejected, ServiceAppeared
 from .model import BluezModel
 from .pcm import PcmCapture
 
@@ -29,6 +29,7 @@ class BluezAdapter:
         self.cb = None
         self.model: BluezModel | None = None
         self.pairable = False
+        self.locked = False                                 # True while bonds are being removed: no phone, no pairing
         self.active_address: str | None = None
         self.errors: list[str] = []
         self._lock = threading.RLock()
@@ -44,6 +45,8 @@ class BluezAdapter:
         class Wrapped:                                      # same callbacks, plus PCM lifecycle
             @staticmethod
             def on_connect(dev):
+                if adapter.locked:
+                    return False                            # the model disconnects the device
                 ok = cb.on_connect(dev)
                 if ok is not False:
                     adapter.active_address = dev
@@ -88,6 +91,8 @@ class BluezAdapter:
         self.bus.close()
 
     def set_pairable(self, enabled: bool) -> None:
+        if enabled and self.locked:
+            raise BusError("pairing is locked until the old Bluetooth bonds are removed")
         self.pairable = bool(enabled)
         self._apply_pairable(self.pairable)
 
@@ -119,6 +124,32 @@ class BluezAdapter:
             return False
         self.bus.call(self.adapter_path, IF_ADAPTER, "RemoveDevice", "o", (path,))
         return True
+
+    def remove_all_bonds(self) -> int:
+        """Factory reset: ``Adapter1.RemoveDevice`` for every bonded or trusted device of every adapter, then ask BlueZ again.
+        Returns the number of bonds removed; raises ``BusError`` unless BlueZ confirms that none is left."""
+        def bonded() -> list[tuple[str, str]]:
+            objects = self.bus.managed_objects()            # a fresh snapshot, never the event model
+            if not any(IF_ADAPTER in ifaces for ifaces in objects.values()):
+                raise BusError("no Bluetooth adapter present: stored bonds cannot be checked")
+            out = []
+            for path, ifaces in objects.items():
+                d = ifaces.get(IF_DEVICE)
+                if d is not None and (d.get("Paired") or d.get("Bonded") or d.get("Trusted")):
+                    out.append((str(d.get("Adapter") or path.rsplit("/", 1)[0]), path))
+            return out
+
+        found = bonded()
+        errors = []
+        for adapter_path, path in found:
+            try:
+                self.bus.call(adapter_path, IF_ADAPTER, "RemoveDevice", "o", (path,))
+            except BusError as e:
+                errors.append(str(e))                       # go on: remove as many as possible, the check below decides
+        left = bonded()
+        if left:
+            raise BusError(f"{len(left)} of {len(found)} bond(s) still present" + (f": {errors[0]}" if errors else ""))
+        return len(found)
 
     def set_alias(self, name: str) -> None:
         self.bus.set_property(self.adapter_path, IF_ADAPTER, "Alias", "s", name)
@@ -184,6 +215,8 @@ class BluezAdapter:
     def _agent(self, method: str, device_path: str, args: tuple) -> None:
         """BlueZ Agent1 (capability NoInputNoOutput = 'Just Works'): authorise only while the pairing window is open
         or for an already known/connected device."""
+        if self.locked:
+            raise Rejected(f"{method} while old bonds are being removed")
         known = self.model is not None and device_path in self.model.devices and self.model.devices[device_path].get("Paired")
         if method in ("RequestAuthorization", "AuthorizeService", "RequestConfirmation"):
             if self.pairable or known:

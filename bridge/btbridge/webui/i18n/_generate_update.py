@@ -223,6 +223,14 @@ for c, en, de in [
          "erneut.")]:
     k(f"bak.error.{c}", en, de)
 
+k("upd.bootenv.title", "Check the running version", "Laufende Version prüfen")
+k("upd.bootenv.text",
+  "The boot loader's settings were damaged and have been reset, so the last slot choice is lost. This device may be running an older "
+  "fallback version. Running now: {version}. Compare it with the version you expect below; nothing was switched by this page.",
+  "Die Einstellungen des Bootloaders waren beschädigt und wurden zurückgesetzt; die letzte Slot-Wahl ist verloren. Dieses Gerät läuft "
+  "möglicherweise mit einer älteren Ausweichversion. Jetzt aktiv: {version}. Vergleichen Sie das unten mit der erwarteten Version; "
+  "diese Seite hat nichts umgeschaltet.")
+
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     for lang, dct in (("en", E), ("de", D)):

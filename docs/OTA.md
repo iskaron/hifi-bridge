@@ -76,8 +76,9 @@ polish P2 the Linux side uses **libubootenv** with a complete image default envi
 passes `hifi.bootenv=reset` on the kernel command line of that boot. `panic=10` makes a slot whose kernel loads but cannot run restart, so
 the attempt counter can fall back. Residual risks (HARDWARE-PENDING, G2 P3-5/P3-6):
 * both copies invalid at once (FAT damage, not a single torn write): the previous slot choice is lost; A is tried first, so the device may
-  run the older version after an update (the update page still shows both slots and offers the switch). The marker is visible only in
-  `/proc/cmdline` and the U-Boot console today (OPEN_QUESTIONS proposal: show it on the update page);
+  run the older version after an update (the update page still shows both slots and offers the switch). The marker is on
+  `/proc/cmdline` and the U-Boot console; the update page warns about a possible fallback version when the exact token is present
+  (`bootenv_reset` in the update status, DECISIONS #149; display only);
 * ~~Linux-side: if fw_setenv ever saw both copies invalid it would write uboot-tools' **generic** default environment (`bootcmd=bootp ...`
   NFS boot)~~ **fixed in P2** (DECISIONS #133, section 4.1): libubootenv then stores the image's complete default environment
   (`/etc/u-boot-initial-env`: U-Boot's own defaults + A then B, three attempts each, no `hifi_env`), so the next boot fails safe exactly

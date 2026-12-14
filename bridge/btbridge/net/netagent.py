@@ -10,6 +10,7 @@ decisions through ``netsys.LinuxSystem``. The bridge talks to it over a UNIX str
     {"op": "revert"}                      -> roll the pending change back now
     {"op": "scan"}                        -> refresh the Wi-Fi network list
     {"op": "hostname"}                    -> re-read local_hostname and apply it (system host name, Avahi)
+    {"op": "reset"}                       -> after a factory reset: apply the defaults; refused while a network.json exists
 
 One JSON object per connection, at most 4 KiB, only from uid 0 or the bridge's uid (SO_PEERCRED). The agent never writes into the
 bridge's data directory; the bridge promotes or deletes its pending file after the agent's answer.
@@ -40,7 +41,7 @@ from .netmanager import NetworkManager
 
 SOCKET_NAME = "agent.sock"
 MAX_REQUEST = 4096
-OPS = ("status", "trial", "confirm", "revert", "scan", "hostname")
+OPS = ("status", "trial", "confirm", "revert", "scan", "hostname", "reset")
 _ID = re.compile(r"[0-9a-f]{64}")
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 STATUS_WAIT_S = 0.25
@@ -117,6 +118,8 @@ class Agent:
             return self.status()
         if op == "hostname":
             return {"hostname": self.apply_hostname()}
+        if op == "reset":
+            return self.reset()
         if op != "trial":
             with self.lock:
                 if op == "scan":
@@ -145,6 +148,17 @@ class Agent:
             with self._snap_lock:
                 if self._applying == req["id"]:
                     self._applying = None
+
+    def reset(self) -> dict:
+        """Only ever leads to the defaults: it cannot be used to apply a configuration without the confirmation trial."""
+        with self.lock:
+            if os.path.lexists(os.path.join(self.data, netconfig.FILE_NAME)):
+                return {"error": "mismatch"}
+            self.apply_hostname()
+            self.config_error = None
+            self.manager.reset(netconfig.defaults())
+            self._publish()
+        return {"ok": True}
 
     def status(self) -> dict:
         busy = not self.lock.acquire(timeout=STATUS_WAIT_S)

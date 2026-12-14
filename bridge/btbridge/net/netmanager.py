@@ -135,6 +135,12 @@ class NetworkManager:
         self.system.ethernet(cfg["ethernet"])
         self._plan(now, boot=True)
 
+    def reset(self, cfg: dict) -> None:
+        """Factory reset while running: forget the trial, the history and the scan list, then start over with ``cfg``."""
+        self.trial = self.scan = self.failure = self.reason = self.next_probe = None
+        self.scan_wanted, self.probe_index = False, 0
+        self.load(cfg)
+
     def _event(self, ev: str) -> None:
         if "CTRL-EVENT-SSID-TEMP-DISABLED" in ev and "reason=WRONG_KEY" in ev:
             self.reason = "wrong_password"

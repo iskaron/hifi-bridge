@@ -60,6 +60,8 @@ test: docs/PILOT.md. Same supervision layers as the table above; the unit's sand
 
 ## Recovery entry points (stabilisation package)
 * `python3 -m btbridge.recovery --data <dir> reset-owner-password | factory-reset --yes | boot-request --boot <dir>` - console only.
+  On the appliance a successful `factory-reset` restarts the running service by itself (exit code 75, `Restart=always`; DECISIONS #150);
+  the new process completes the reset and removes all Bluetooth pairings (#148). On a shared host restart it yourself; pairings stay.
   On the image the boot FAT is root-owned and writable only through the group of `hifi-bridge-boot.service` (review N-14); the tool drops
   to the data owner without supplementary groups, so `boot-request --boot /boot` cannot write there - use
   `systemctl restart hifi-bridge-boot.service` (the image has no console login anyway).

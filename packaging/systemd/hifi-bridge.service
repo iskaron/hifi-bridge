@@ -11,7 +11,7 @@ StartLimitBurst=20
 [Service]
 Type=notify
 NotifyAccess=main
-ExecStart=/usr/bin/python3 -m btbridge.appliance --data /var/lib/hifi-bridge --run-dir /run/hifi-bridge --source bluez --http-port 80 --https-port 443 --updates rauc
+ExecStart=/usr/bin/python3 -m btbridge.appliance --data /var/lib/hifi-bridge --run-dir /run/hifi-bridge --source bluez --own-bluetooth --http-port 80 --https-port 443 --updates rauc
 Environment=PYTHONPATH=/usr/lib/hifi-bridge PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # health() not 'failed' -> WATCHDOG=1 every 15 s; a hung control loop stops the pings -> SIGABRT + restart
 WatchdogSec=30

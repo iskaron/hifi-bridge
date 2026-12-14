@@ -1,5 +1,5 @@
 # Root-side network agent (docs/NETWORK.md): client Wi-Fi XOR setup hotspot, Ethernet/Wi-Fi addresses, firewall, host name.
-# The unprivileged bridge talks to it over /run/hifi-net/agent.sock (uid-checked, six requests). Verified with systemd-analyze only.
+# The unprivileged bridge talks to it over /run/hifi-net/agent.sock (uid-checked, seven requests). Verified with systemd-analyze only.
 [Unit]
 Description=Hi-Fi Bridge network agent
 Documentation=file:///usr/share/doc/hifi-bridge/NETWORK.md

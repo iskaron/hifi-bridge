@@ -9,7 +9,7 @@ from fakes_ota import FakeRaucClient, ReleaseServer
 
 from btbridge.config.store import SCHEMA_VERSION
 from btbridge.ota import manager as M
-from btbridge.ota.manager import RebootRequest, StateFile, UpdateError, UpdateManager, prepare_data, reconcile
+from btbridge.ota.manager import boot_env_reset, RebootRequest, StateFile, UpdateError, UpdateManager, prepare_data, reconcile
 from btbridge.ota.source import UpdateSource
 
 C = "hifi-bridge-rpi3"
@@ -984,3 +984,32 @@ def test_a_restore_failing_in_the_middle_of_a_directory_copy_leaves_no_partial_c
     assert prepare_data(str(data), version=__version__, log=lambda m: None) == "failed" and meta
     assert (data / "network.json").read_bytes() == before and (data / "certs" / "ca.crt").read_text() == "current CA"
     assert (data / "secrets.json").read_text() == '{"stream_token": "current"}' and not list(data.glob("*.restore"))
+
+
+# ---------------------------------------------------------------- boot environment reset (OQ #79)
+@pytest.mark.parametrize("cmdline,expected", [
+    ("console=tty1 rauc.slot=A hifi.bootenv=reset\n", True),
+    ("hifi.bootenv=reset console=tty1", True),
+    ("console=tty1 rauc.slot=A", False),
+    ("", False),
+    ("hifi.bootenv=resetx", False),
+    ("xhifi.bootenv=reset", False),
+    ("hifi.bootenv=reset,quiet", False),
+    ("hifi.bootenv=RESET", False),
+    ("hifi_bootenv=reset hifi.bootenv= reset", False)])
+def test_only_the_exact_boot_token_counts(tmp_path, cmdline, expected):
+    p = tmp_path / "cmdline"; p.write_text(cmdline)
+    assert boot_env_reset(str(p)) is expected
+
+
+def test_an_unreadable_cmdline_is_unknown_not_a_warning(tmp_path):
+    assert boot_env_reset(str(tmp_path / "missing")) is None
+    assert boot_env_reset(str(tmp_path)) is None                       # a directory: read error
+    (tmp_path / "bin").write_bytes(b"\xff\xfe\x00")
+    assert boot_env_reset(str(tmp_path / "bin")) in (None, False)
+
+
+def test_info_exposes_the_boot_environment_reset(env):
+    for value in (True, False, None):
+        env.m.bootenv_reset = lambda v=value: v
+        assert env.m.info()["bootenv_reset"] is value

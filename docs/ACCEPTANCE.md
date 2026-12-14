@@ -47,9 +47,21 @@ None of it has been executed; no compatibility may be claimed before it is.
 | Local access: stable name, HTTPS, DNS-rebinding protection | **Done (follow-up):** mDNS `hifi-bridge.local` (interop with real Avahi), local CA with name constraints, renewal, own certificates, reverse proxy, HTTPS-only with lock-out protection, Host validation; real TLS clients + WebKit/Chromium. Real phones' browsers: not tested. |
 | Service supervision | **Prepared:** sd_notify watchdog on health heartbeats, crash-recovery journal, systemd unit verified with systemd-analyze, respawn wrapper. Real systemd on the image: phase 2b. |
 | Ownership/volume across phones and rooms | Ownership: verified against real LMS. Phone volume: hardware gate. |
-| Buildroot images, OTA, flash tool, network fallback, Wi-Fi/hotspot, mDNS | **Not started** (2b, explicitly out of scope). |
+| Buildroot images, OTA, flash tool, network fallback, Wi-Fi/hotspot, mDNS | Out of scope in 2a. **Done in software in 2b** (table below). |
 | Resource budgets, RF coexistence, boot | Hardware gate (`hwkit/`, plan E/A). |
-| Automated tests/CI, docs, security review, licences | Docker suites + `scripts/run_all.sh` (10 suites); `.github/workflows/ci.yml` prepared and actionlint-clean (never run on GitHub: repo unpublished); docs/SECURITY.md (self-review, no pentest); docs/THIRD_PARTY.md. |
+| Automated tests/CI, docs, security review, licences | Docker suites + `scripts/run_all.sh` (10 suites); `.github/workflows/ci.yml` (runs on GitHub Actions since 2026-11-17); docs/SECURITY.md (self-review, no pentest); docs/THIRD_PARTY.md. |
+
+## Status after phase 2b and the pilot (2026-12-14)
+
+| Area | Status |
+|---|---|
+| Images, A/B OTA and rollback, network fallback, flash tool | **Built and software-verified in Docker; never booted / never run against real cards.** Gates G2-G4 outstanding. |
+| Audio with a real phone and real players | **Partial, operator-reported** on stock Pi OS (not on our image); G1 and G1-S not passed, audio work paused. |
+| iPhone, AVRCP vs. notifications, absolute volume, measured timing, soak | **Outstanding** (hardware). |
+| Private pilot | docs/PILOT.md; unit behaviour and smoke test S0-S8 have no recorded results. |
+| Factory reset removes all Bluetooth pairings; boot-environment warning | **Software done** (DECISIONS #148-#150; simulated BlueZ, RAUC and supervisor); gates P8-2/P8-4 outstanding. |
+
+No checkbox above is ticked by software evidence alone.
 
 ## Reporting convention
 

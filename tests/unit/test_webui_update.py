@@ -494,3 +494,21 @@ def test_every_update_key_exists_in_both_languages():
             assert prefix + v in en and prefix + v in de, prefix + v
     upd = json.load(open(i18n._DIR + "/update.en.json"))
     assert set(upd) == set(json.load(open(i18n._DIR + "/update.de.json")))
+
+
+@pytest.mark.parametrize("lang,title,text", [
+    ("en", "Check the running version", "may be running an older fallback version"),
+    ("de", "Laufende Version prüfen", "möglicherweise mit einer älteren Ausweichversion")])
+def test_a_reset_boot_environment_is_announced_first_and_accessibly(u, lang, title, text):
+    """OQ #79: a display only - slots and the update state are not touched."""
+    u.svc.store.update({"language": lang})
+    for value in (False, None):
+        u.svc.ota.bootenv_reset = lambda v=value: v
+        assert 'id="bootenv-reset"' not in u.c.get("/settings/update").body
+    calls = list(getattr(u.rauc, "calls", []))
+    u.svc.ota.bootenv_reset = lambda: True
+    page = u.c.get("/settings/update").body
+    card = re.search(r'<section class="card warn" role="alert" id="bootenv-reset">(.*?)</section>', page, re.S)
+    assert card and title in card.group(1) and text in card.group(1) and "0.3.0" in card.group(1)
+    assert page.index('id="bootenv-reset"') < page.index("<dl")
+    assert [c for c in getattr(u.rauc, "calls", [])[len(calls):] if "mark" in str(c) or "install" in str(c)] == []

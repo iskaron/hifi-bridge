@@ -231,6 +231,15 @@ def rollback_card(req, i) -> str:
     return f'<section class="card"><h2>{esc(t("upd.rollback"))}</h2>{inner}</section>'
 
 
+def bootenv_card(req, i) -> str:
+    """Prominent warning for this boot: the boot loader lost its slot choice (display only, nothing is changed)."""
+    if i.get("bootenv_reset") is not True:
+        return ""
+    t = req.t
+    return (f'<section class="card warn" role="alert" id="bootenv-reset"><h2>{esc(t("upd.bootenv.title"))}</h2>'
+            f'<p>{esc(t("upd.bootenv.text", version=i["version"]))}</p></section>')
+
+
 def unmanaged_card(req) -> str:
     from .. import __version__
     t = req.t
@@ -243,7 +252,7 @@ def update_get(req):
     if m is None:
         return _page(req, "upd.title", unmanaged_card(req))
     i = m.info()
-    inner = status_card(req, i) + software_card(req, i) + check_card(req, i) + upload_card(req, i) + rollback_card(req, i)
+    inner = bootenv_card(req, i) + status_card(req, i) + software_card(req, i) + check_card(req, i) + upload_card(req, i) + rollback_card(req, i)
     return _page(req, "upd.title", inner)
 
 

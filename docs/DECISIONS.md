@@ -524,3 +524,27 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      Lyrion 9.1.2). The Buildroot images carry `lame` (`BR2_PACKAGE_LAME`); the pilot's installer never installs packages itself (`sudo apt install lame`
      is an owner action, `pilot_service.sh mp3-check` measures it). Not verified: Pi 3 B+ CPU/start-up/stall behaviour, Squeezebox Classic, ESP32 and Nest
      displays. Reversible: WebUI → Playback → WAV, both ICY boxes off.
+
+## Owner decisions of 2026-12-14 - factory reset bonds and boot-environment warning
+148. **A confirmed factory reset removes ALL Bluetooth bonds of the appliance (owner; resolves OPEN_QUESTIONS #39).** Implementation: every
+     reset path (console `factory-reset --yes`, boot request `hifi-recovery`) first stores the request `bond-wipe.json` in the data
+     directory; the request is never written by restart, update, password reset, network reset or settings. The bridge service carries it
+     out at its next start through BlueZ (`Adapter1.RemoveDevice` for every paired, bonded or trusted device of every adapter), because the
+     bond store is root's and neither the reset tool nor the boot step may or can touch it. It then asks BlueZ again and clears the request
+     only when no bond is left; until then phones are disconnected, pairing is refused, the UI shows it (DE/EN) and the removal is retried.
+     Only an installation started with `--own-bluetooth` (the appliance image's unit) does this; on a shared OS nothing is removed and the
+     log says so. Limits: the BlueZ name cache is not touched (#91); bonds of an adapter that is not present cannot be seen; a slot with an
+     older version ignores a pending request. Not verified on real BlueZ (gate P8-2).
+149. **A reset boot environment is shown on the update page (resolves OPEN_QUESTIONS #79):** only the exact kernel command line token
+     `hifi.bootenv=reset` counts; an unreadable command line shows nothing. Display only: no change to boot or slot selection (gate P8-4).
+150. **A successful factory reset restarts the running appliance service (owner; resolves OPEN_QUESTIONS #120 and #121).** The service holds
+     `service.lock` (says `appliance` or `shared`). A console reset made while it is held writes `reset-finish.json`; on the appliance the
+     service sees the finished request and exits with code 75, and the supervisor (`Restart=always`) starts a new one. Before the new process
+     reads anything it repeats the deletion, so nothing the old process wrote survives, then removes the bonds (#148) and asks `hifi-netd` to
+     apply the default network (`reset`, which is refused while a `network.json` exists). The command waits and prints the new setup code:
+     exit 0 confirmed, 1 the reset failed (nothing restarted), 5 the restart was not seen, 6 the pairings are not yet confirmed removed.
+     No restart for a cancelled reset, password or network reset, a boot-partition request (handled before the service starts) or a shared
+     host (#120: its pairings stay untouched). A completion that fails at start does not loop: the service runs, reports
+     `factory_reset_incomplete` and retries at the next start; a failed network reset is reported as `network_reset_pending`. A service
+     restart, not a reboot: `hifi-status.txt` and name announcements by other daemons follow at the next boot. Verified only in Docker with
+     a stand-in supervisor, fake BlueZ and a simulated network system (gate P8-2).

@@ -161,3 +161,12 @@ def test_remove_device_and_alias_over_dbus(rig):
     assert wait(lambda: rig.ad.paired_devices() == [])
     rig.ad.set_alias("Wohnzimmer Hi-Fi")
     assert props_of(rig.fb, ADAPTER, "org.bluez.Adapter1")["Alias"] == "Wohnzimmer Hi-Fi"
+
+
+def test_factory_reset_removes_every_bond_over_dbus(rig):
+    rig.ad.start()
+    for n in (1, 2, 3):
+        rig.fb.add_device(n, connected=n == 1)
+    assert rig.ad.remove_all_bonds() == 3
+    assert not [p for p, i in rig.fb.objects.items() if "org.bluez.Device1" in i]
+    assert rig.ad.remove_all_bonds() == 0

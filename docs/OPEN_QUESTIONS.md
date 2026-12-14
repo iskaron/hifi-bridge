@@ -114,8 +114,8 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
     line, or design a two-phase update? (PHASE2B_PLAN §6)
 37. **vfat in-place overwrite:** scrubbing assumes vfat keeps the clusters on a same-length in-place write. Verify on a Pi (G2 P6-3).
 38. **Release CA:** who creates it, on which hardware token, and the rehearsal (G4 K-1). Until it exists, "official" trust cannot be built.
-39. **Factory reset and Bluetooth pairings:** should a factory reset also remove `/var/lib/bluetooth`? Today it removes only the bridge's own
-    files (G2 P8-2).
+39. ~~**Factory reset and Bluetooth pairings**~~ **resolved by DECISIONS #148** (owner, 2026-12-14): a factory reset removes ALL
+    Bluetooth bonds of the appliance. Real BlueZ behaviour stays HARDWARE-PENDING (gate P8-2). Open rest: the BlueZ name cache (#91).
 40. **Revocation:** no CRL; a compromised key is handled by shipping a new keyring. Is that enough for v1? (UPDATE_TRUST §5)
 41. ~~Project LICENSE file~~ **resolved by DECISIONS #72** (official AGPL-3.0 text; `HIFI_BRIDGE_LICENSE_FILES` set).
 
@@ -219,7 +219,8 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
 ## Added by package 7 - final QA (2026-11-19)
 78. ~~**Wizard network step:** network settings are reachable before setup via a link (DECISIONS #105). Is a dedicated network step in the
     setup wizard wanted instead?~~ **resolved by DECISIONS #122 (owner), implemented in P3 (#137-#140, docs/NETWORK.md 12).**
-79. Show a boot with a reset U-Boot environment (`hifi.bootenv=reset`) on the update page?
+79. ~~Show a boot with a reset U-Boot environment (`hifi.bootenv=reset`) on the update page?~~ **resolved by DECISIONS #149** (owner,
+    2026-12-14): warning on the update page; display only. Gate P8-4.
 80. ~~Switch the image to libubootenv with `/etc/u-boot-initial-env` as its default~~ **resolved by DECISIONS #123/#133 (P2):** libubootenv
     0.3.7 + one patch, `/etc/u-boot-initial-env` = U-Boot's default + fail-safe slot state. Evidence (SIMULATED, image check of all three
     boards and tests/os): 13 corruption cases on the image's own copies; both copies bad -> `bootcmd=bootflow scan`, fail-safe boot; the
@@ -403,3 +404,9 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
      `os_sbom_*.cdx.json` come from the image-build step (`scripts/os_build.sh sbom`, needs the built tree's `VERSION_ID`) and still describe the previous package set.
      Regenerate with the next image build. No image was rebuilt or booted for this change; the Buildroot `lame` frontend (the `lame` binary) is inferred from the pinned
      package (`--enable-dynamic-frontends`, default frontend) and unconfirmed until an image is built.
+
+## Added with the factory-reset bond removal (2026-12-14, DECISIONS #148)
+120. ~~**Installations on a shared OS** (hwkit, the Pi OS pilot): should the pilot claim the adapter?~~ **resolved (owner, 2026-12-14):
+     no.** The Pi OS pilot and every shared host keep their pairings; only the appliance unit passes `--own-bluetooth`.
+121. ~~**Console factory reset while the service runs**~~ **resolved by DECISIONS #150** (owner, 2026-12-14): on the appliance the running
+     service restarts by itself after a successful reset. A shared-host service is not restarted; the command says to do it.

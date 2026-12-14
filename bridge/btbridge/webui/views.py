@@ -428,7 +428,8 @@ def fmt(v, unit="") -> str:
 
 def pairing_open(req):
     if not req.ui.svc.open_pairing():
-        return _srv().redirect(safe_back(req, "/"), req.t("error.pairing_adapter"), req.secure, error=True)
+        key = "error.pairing_reset" if req.ui.svc.bond_reset_pending else "error.pairing_adapter"
+        return _srv().redirect(safe_back(req, "/"), req.t(key), req.secure, error=True)
     return _srv().redirect(safe_back(req, "/"), req.t("flash.pairing_opened"), req.secure)
 
 

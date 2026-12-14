@@ -49,6 +49,8 @@
  "bak.title": "Sicherung und Wiederherstellung",
  "settings.backup": "Sicherung und Wiederherstellung",
  "settings.update": "Software-Update",
+ "upd.bootenv.text": "Die Einstellungen des Bootloaders waren beschädigt und wurden zurückgesetzt; die letzte Slot-Wahl ist verloren. Dieses Gerät läuft möglicherweise mit einer älteren Ausweichversion. Jetzt aktiv: {version}. Vergleichen Sie das unten mit der erwarteten Version; diese Seite hat nichts umgeschaltet.",
+ "upd.bootenv.title": "Laufende Version prüfen",
  "upd.cancel": "Aktuelle Version behalten",
  "upd.cancel_download": "Download abbrechen",
  "upd.cancelled": "Das Gerät bleibt bei der aktuellen Version.",

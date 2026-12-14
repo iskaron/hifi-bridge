@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Callable
 
-from . import __version__, privacy
+from . import __version__, bonds, livereset, privacy
 from .app import BridgeRuntime, RuntimeConfig
 from .config import ConfigStore
 from .core.controller import Config
@@ -141,7 +141,14 @@ class ApplianceService:
     def __init__(self, data_dir: str, source=None, stream_port: int = 8090, advertise_host: str = "auto",
                  lms_factory: Callable[[str], object] = LmsClient, monitor: SystemMonitor | None = None,
                  mqtt_factory: Callable | None = None, discover: Callable = discovery.discover, echo=print, auth_iterations: int | None = None,
-                 run_dir: str | None = None):
+                 run_dir: str | None = None, own_bluetooth: bool = False):
+        self.data_dir, self.own_bluetooth = data_dir, own_bluetooth
+        self.bond_reset_pending = False
+        self._bond_error = ""
+        self._bond_thread: threading.Thread | None = None
+        self.restart_requested = threading.Event()      # a factory reset was made while this process runs (livereset)
+        self.factory_reset_incomplete = self.network_reset_pending = False
+        self._old_request = (livereset.request(data_dir) or {}).get("id")    # one that was there at start never restarts us
         self.logs = LogBuffer(run_dir, echo=echo)      # never the data directory (DECISIONS #121); run_dir is a tmpfs on the image
         self.store = ConfigStore(data_dir, log=self.logs)
         salt = self.store.secret("log_salt")
@@ -214,9 +221,62 @@ class ApplianceService:
         self.logs("recovered: released the stream item a previous (crashed) process left at Lyrion")
         return "released"
 
+    # ------------------------------------------------------------------ factory reset: Bluetooth bonds (btbridge.bonds)
+    def _prepare_bond_reset(self) -> None:
+        if not bonds.pending(self.data_dir):
+            return
+        if not self.own_bluetooth:
+            self.logs.fault("bluetooth_reset", "factory reset: pairings NOT removed, this installation shares the host's Bluetooth "
+                                               "(remove them with bluetoothctl)")
+            try:
+                bonds.clear(self.data_dir)
+            except OSError as e:
+                self.logs(f"could not clear the bond removal request: {e}")
+            return
+        self.bond_reset_pending = True
+        if self.source is not None:
+            self.source.locked = True
+
+    def remove_bonds_if_pending(self) -> None:
+        """Retried by the watch loop until BlueZ confirms. In its own thread: many D-Bus calls against a hung bluetoothd must not
+        stall start-up or the watch loop (and with it the service watchdog)."""
+        if not self.bond_reset_pending or (self._bond_thread is not None and self._bond_thread.is_alive()):
+            return
+        self._bond_thread = threading.Thread(target=self._remove_bonds, daemon=True, name="bond-reset")
+        self._bond_thread.start()
+
+    def _remove_bonds(self) -> None:
+        """Success is claimed only after BlueZ confirmed it and the request is cleared."""
+        try:
+            remove = getattr(self.source, "remove_all_bonds", None)
+            if remove is None:
+                raise RuntimeError("the audio source cannot remove Bluetooth bonds")
+            count = remove()
+            bonds.clear(self.data_dir)
+        except Exception as e:
+            msg = f"{type(e).__name__}: {e}"
+            if msg != self._bond_error:                   # once per cause, not on every retry
+                self._bond_error = msg
+                self.logs.fault("bluetooth_reset", f"Bluetooth pairings not removed yet, retrying: {msg}")
+            return
+        self.bond_reset_pending, self._bond_error = False, ""
+        self.source.locked = False
+        self.logs(f"factory reset: {count} Bluetooth pairing(s) removed")
+
+    def check_factory_reset(self) -> None:
+        """Appliance only: a successful reset by another process ends this one; the supervisor starts a clean one."""
+        if not self.own_bluetooth or self.restart_requested.is_set():
+            return
+        req = livereset.request(self.data_dir)
+        if req and req.get("state") == "done" and req.get("id") != self._old_request:
+            self.logs("factory reset: restarting the service")
+            self.restart_requested.set()
+
     def start(self) -> None:
         self.recover_stale_session()
+        self._prepare_bond_reset()                      # before the source starts: no old phone gets in first
         self.runtime.start()
+        self.remove_bonds_if_pending()
         if self.source is not None and hasattr(self.source, "set_alias"):
             try:
                 self.source.set_alias(self.store.get("device_name"))
@@ -386,10 +446,12 @@ class ApplianceService:
         while not self._stop.wait(0.5):
             self.watch_heartbeat = time.monotonic()
             try:
+                self.check_factory_reset()
                 now = time.monotonic()
                 if now >= next_thermal:
                     next_thermal = now + THERMAL_CHECK_S
                     self.check_thermal()
+                    self.remove_bonds_if_pending()
                     if self.journal.pending() and self.runtime.controller.session is None:
                         self.recover_stale_session()
                 if now >= next_sys:
@@ -458,6 +520,12 @@ class ApplianceService:
                         name = d["name"]
             dev = {"address": device_addr, "name": name or device_addr}
         degraded = []
+        if self.bond_reset_pending:
+            degraded.append("bluetooth_reset_pending")
+        if self.factory_reset_incomplete:
+            degraded.append("factory_reset_incomplete")
+        if self.network_reset_pending:
+            degraded.append("network_reset_pending")
         if not self.configured():
             degraded.append("not_configured")
         elif b["lyrion_reachability"] == "unreachable":
@@ -493,6 +561,8 @@ class ApplianceService:
 
     @staticmethod
     def _headline(b: dict, degraded: list[str]) -> str:
+        if "bluetooth_reset_pending" in degraded:            # phones are refused: never "ready"
+            return "bluetooth_reset"
         if "not_configured" in degraded:
             return "not_configured"
         if b["audio_permission"] == "blocked":
@@ -511,7 +581,11 @@ class ApplianceService:
 
     # ------------------------------------------------------------------ owner actions
     def open_pairing(self) -> bool:
-        """False when the Bluetooth adapter refused the change (retried in the background, shown as degraded)."""
+        """False when the Bluetooth adapter refused the change (retried in the background, shown as degraded), or while the
+        bonds of before a factory reset are not removed yet (nothing is retried then)."""
+        if self.bond_reset_pending:
+            self.logs("pairing window refused: old Bluetooth pairings are not removed yet")
+            return False
         ok = self.runtime.pairing.open()
         self.logs("pairing window opened" if ok else f"pairing window: the adapter refused to open ({self.runtime.pairing.error}); retrying")
         return ok

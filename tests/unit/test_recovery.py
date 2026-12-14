@@ -30,7 +30,7 @@ def test_factory_reset_removes_only_own_known_files(tmp_path):
     setup_device(tmp_path)
     removed = R.factory_reset(str(tmp_path))
     assert {"settings.json", "secrets.json", "session.json", "faults.jsonl", "certs/ca.key", "certs/ca.crt"} <= set(removed)
-    assert sorted(os.listdir(tmp_path)) == ["unrelated.txt"] and (tmp_path / "unrelated.txt").read_text() == "keep me"
+    assert sorted(os.listdir(tmp_path)) == ["bond-wipe.json", "unrelated.txt"]           # the request for the service (#148) and (tmp_path / "unrelated.txt").read_text() == "keep me"
     assert ConfigStore(str(tmp_path)).get("device_name") == "Hi-Fi Bridge"                   # defaults again
 
 
