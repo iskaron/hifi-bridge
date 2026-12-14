@@ -524,9 +524,9 @@ def check_media_profile(r, root):
     if os.path.isfile(unit):
         with open(unit) as fh:
             exec_start = next((x for x in fh.read().splitlines() if x.startswith("ExecStart=")), "")
-    r.check("media.mp3-only", " --mp3-only " in exec_start, "hifi-bridge.service starts with --mp3-only")
+    r.add("media.mp3-only", " --mp3-only " in exec_start, "hifi-bridge.service starts with --mp3-only")
     lame = os.path.join(root, "usr/bin/lame")
-    r.check("media.mp3-encoder", os.path.isfile(lame) and os.access(lame, os.X_OK), "usr/bin/lame present and executable")
+    r.add("media.mp3-encoder", os.path.isfile(lame) and os.access(lame, os.X_OK), "usr/bin/lame present and executable")
 
 
 def check_audio_access(r, root):

@@ -17,15 +17,9 @@ def results(tmp_path, exec_args, lame):
         (tmp_path / "usr/bin").mkdir()
         (tmp_path / "usr/bin/lame").write_text("")
         (tmp_path / "usr/bin/lame").chmod(0o755)
-    seen = {}
-
-    class R:
-        def check(self, name, ok, detail=""):
-            seen[name] = bool(ok)
-
-    image_check.check_media_profile(R(), str(tmp_path))
-    return seen
-
+    report = image_check.Report()                     # the real one: a stand-in once hid a wrong method name
+    image_check.check_media_profile(report, str(tmp_path))
+    return {c["id"]: c["status"] == "PASS" for c in report.checks}
 
 @pytest.mark.parametrize("args,lame,expected", [
     ("--data /d --mp3-only --updates rauc", True, (True, True)),
