@@ -135,6 +135,7 @@ def write_card(image: BinaryIO, manifest: dict, target: Target, expected_identit
             progress("write", pos, size)
         if pos != size or h.hexdigest() != manifest["sha256"]:
             raise WriteError("the image does not match its signed manifest (damaged or modified download)")
+        progress("flush", size, size)          # writing back to the card can take minutes; the bar must not look stuck at 100 %
         target.flush()
         h2, pos = hashlib.sha256(), 0
         while pos < size:

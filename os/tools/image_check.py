@@ -506,6 +506,48 @@ def unit_values(text, key):
     return [v.strip() for k, _, v in (ln.partition("=") for ln in text.splitlines()) if k.strip() == key]
 
 
+def check_bridge_readable(r, root):
+    """The service user must be able to read every module (a source file created 0600 would otherwise ship that way)."""
+    base = os.path.join(root, "usr/lib/hifi-bridge")
+    bad = []
+    for top, dirs, files in os.walk(base):
+        bad += [os.path.join(top, d) for d in dirs if os.stat(os.path.join(top, d)).st_mode & 0o005 != 0o005]
+        bad += [os.path.join(top, f) for f in files if not os.lstat(os.path.join(top, f)).st_mode & 0o004]
+    r.add("files.bridge-readable", os.path.isdir(base) and not bad,
+          f"not readable by the service user: {sorted(os.path.relpath(p, root) for p in bad)[:10] or 'none'}")
+
+
+def check_media_profile(r, root):
+    """The appliance offers MP3 only: the unit says so and the encoder is in the image."""
+    unit = os.path.join(root, "usr/lib/systemd/system/hifi-bridge.service")
+    exec_start = ""
+    if os.path.isfile(unit):
+        with open(unit) as fh:
+            exec_start = next((x for x in fh.read().splitlines() if x.startswith("ExecStart=")), "")
+    r.check("media.mp3-only", " --mp3-only " in exec_start, "hifi-bridge.service starts with --mp3-only")
+    lame = os.path.join(root, "usr/bin/lame")
+    r.check("media.mp3-encoder", os.path.isfile(lame) and os.access(lame, os.X_OK), "usr/bin/lame present and executable")
+
+
+def check_audio_access(r, root):
+    """The bridge user can reach the system PipeWire socket of THIS image: group of the socket unit, mode, membership, unit."""
+    def read(path):
+        try:
+            with open(os.path.join(root, path)) as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    socket = read("usr/lib/systemd/system/pipewire.socket")
+    group = next(iter(unit_values(socket, "SocketGroup")), "")
+    mode = next(iter(unit_values(socket, "SocketMode")), "0")
+    r.add("audio.pipewire-socket", bool(group) and int(mode, 8) & 0o060 == 0o060, f"pipewire.socket group {group or '?'}, mode {mode}")
+    members = next((ln.split(":")[3].split(",") for ln in read("etc/group").splitlines()
+                    if ln.split(":")[0] == group and ln.count(":") >= 3), [])
+    r.add("audio.bridge-in-socket-group", "hifi-bridge" in members, f"members of {group or '?'}: {members}")
+    supplementary = [g for v in unit_values(read("usr/lib/systemd/system/hifi-bridge.service"), "SupplementaryGroups") for g in v.split()]
+    r.add("audio.unit-socket-group", group in supplementary, f"hifi-bridge.service SupplementaryGroups: {supplementary}")
+
+
 def check_boot_fat_access(r, root):
     """Review N-14: the boot FAT is root-owned; only the group hifi-boot (no members) may write it, and only the boot step joins it."""
     fstab = [ln.split() for ln in open(os.path.join(root, "etc/fstab")) if ln.strip() and not ln.startswith("#")]
@@ -959,6 +1001,9 @@ def main(argv=None):
     check_env_tools(r, a.rootfs, a.file_list)
     check_radio_firmware(r, a.rootfs, a.boot, cfgv.get("BR2_PACKAGE_HIFI_BRIDGE_COMPATIBLE"))
     check_boot_fat_access(r, a.rootfs)
+    check_audio_access(r, a.rootfs)
+    check_bridge_readable(r, a.rootfs)
+    check_media_profile(r, a.rootfs)
     check_users(r, a.rootfs)
     check_setuid(r, a.rootfs)
     check_bridge(r, a.rootfs)

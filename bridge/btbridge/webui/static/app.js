@@ -21,6 +21,23 @@
     if (msg && !window.confirm(msg)) ev.preventDefault();
   });
 
+  // Some browsers download an attachment outside the page's trust decision and fail on the device's own CA ("check your internet
+  // connection"). Fetch it with the page's authenticated connection and save the blob; if that fails, follow the plain link.
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest ? ev.target.closest("a[data-blob-download]") : null;
+    if (!a || ev.defaultPrevented || !window.fetch || !window.URL || !window.URL.createObjectURL) return;
+    ev.preventDefault();
+    fetch(a.getAttribute("href"), { credentials: "same-origin", cache: "no-store", redirect: "error" }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url; link.download = a.getAttribute("download") || "download";
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+    }).catch(function () { window.location.href = a.getAttribute("href"); });
+  });
+
   var countdown = document.querySelector(".countdown[data-remaining]");
   // the Bluetooth name guests select (review M6: the header shows the product name, not this one)
   var deviceName = countdown ? (countdown.getAttribute("data-name") || "") : "";
@@ -56,6 +73,8 @@
         var dev = st.bluetooth.connected_device; text("live-device", dev ? dev.name : t("state.no_device"));
         text("live-now", st.now_playing || "–");
       }
+      var confirm = document.getElementById("live-confirm");          // a number to compare appeared or went away
+      if (confirm && confirm.getAttribute("data-request") !== (st.bluetooth.pairing_request || "")) window.location.reload();
       var pairingOpenOnPage = !!document.getElementById("live-pairing");
       if (pairingOpenOnPage !== st.bluetooth.pairing_open) window.location.reload();   // window opened/closed elsewhere (e.g. MQTT)
     }).catch(function () { setOffline(true); });

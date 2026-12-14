@@ -188,6 +188,19 @@ def test_failed_install_keeps_the_bundle_for_a_retry(env):
     assert os.path.exists(env.m.bundle_path) and i["install"] is None and env.rauc.primary_slot == "rootfs.0"
 
 
+def test_a_busy_rauc_during_installation_is_not_called_unreachable(env):
+    upload(env.m, env.rauc)
+    assert env.m.info()["rauc"]["available"] is True
+    with env.m.state.edit() as st:
+        st["phase"] = "installing"
+    env.rauc.down = True                                              # too busy writing to answer
+    view = env.m.info()["rauc"]
+    assert view["available"] is True and view["busy"] is True and view["slots"]
+    with env.m.state.edit() as st:
+        st["phase"] = "idle"
+    assert env.m.info()["rauc"]["available"] is False                  # outside an installation it is reported as before
+
+
 def test_rauc_refusing_the_install_call(env):
     env.rauc.plan = {"refuse": "Already processing a different method"}
     upload(env.m, env.rauc)

@@ -132,6 +132,7 @@
  "write.stage.elevate": "Warte auf Administratorrechte…",
  "write.stage.prepare": "Karte wird vorbereitet (aushängen)…",
  "write.stage.write": "Schreiben…",
+ "write.stage.flush": "Schreiben auf die Karte wird abgeschlossen… das kann einige Minuten dauern.",
  "write.stage.verify": "Zurücklesen und prüfen…",
  "write.cancelling": "Wird abgebrochen…",
  "write.failed": "Die Karte wurde nicht geschrieben.",

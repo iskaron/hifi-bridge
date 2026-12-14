@@ -35,6 +35,7 @@ from .webui.auth import Auth
 TELEMETRY_S = 300          # MQTT/system metrics every 5 min (DECISIONS #11, #36)
 SYSTEM_SAMPLE_S = 30       # full system sample for the UI
 THERMAL_CHECK_S = 10       # fast, independent over-temperature check (DECISIONS #36): a warning never waits for telemetry
+AUDIO_CHECK_S, AUDIO_RETRY_S = 60.0, 10.0     # audio stack probe: while usable / while not
 HISTORY_SAMPLES = 240      # 2 h of 30 s samples for the trend graphs (PRODUCT_SPEC: "CPU graphs secondary")
 
 
@@ -141,8 +142,9 @@ class ApplianceService:
     def __init__(self, data_dir: str, source=None, stream_port: int = 8090, advertise_host: str = "auto",
                  lms_factory: Callable[[str], object] = LmsClient, monitor: SystemMonitor | None = None,
                  mqtt_factory: Callable | None = None, discover: Callable = discovery.discover, echo=print, auth_iterations: int | None = None,
-                 run_dir: str | None = None, own_bluetooth: bool = False):
-        self.data_dir, self.own_bluetooth = data_dir, own_bluetooth
+                 run_dir: str | None = None, own_bluetooth: bool = False, mp3_only: bool = False):
+        self.data_dir, self.own_bluetooth, self.mp3_only = data_dir, own_bluetooth, mp3_only
+        self._policy_lock = threading.RLock()
         self.bond_reset_pending = False
         self._bond_error = ""
         self._bond_thread: threading.Thread | None = None
@@ -157,6 +159,8 @@ class ApplianceService:
             self.store.set_secret("log_salt", salt)
         privacy.configure(bytes.fromhex(salt))
         self.logs.secrets = [self.store.secret("stream_token") or ""]
+        if mp3_only:
+            self._apply_media_profile()                 # before the runtime reads the format
         self.auth = Auth(self.store, log=self.logs, **({"iterations": auth_iterations} if auth_iterations else {}))
         self.lms_factory, self.discover, self.advertise_cfg = lms_factory, discover, advertise_host
         self.monitor = monitor or SystemMonitor(data_dir=data_dir)
@@ -190,7 +194,24 @@ class ApplianceService:
         self._thermal = {"state": "unknown", "temperature_c": None, "checked_at": None}
         self.watch_heartbeat = time.monotonic()
         self.watch_ident: int | None = None
+        self.audio_stack = {"state": "unknown", "reason": ""}          # unknown | ok | unavailable (audio_probe of the source)
+        self._audio_thread: threading.Thread | None = None
         self.history: collections.deque = collections.deque(maxlen=HISTORY_SAMPLES)    # (t, cpu %, temp C, memory %) for the trend graphs
+
+    def _apply_media_profile(self) -> None:
+        """Appliance image (``--mp3-only``): MP3 320 kbit/s is the one format. WAV/FLAC settings of an earlier version move to
+        MP3; titles wanted on WAV stay on. A device whose setup is not finished starts with titles on (they can be switched off)."""
+        c = self.store.all()
+        changes = {}
+        if c["stream_format"] != "mp3" and c["icy_metadata"]:
+            changes["icy_mp3"] = True
+        if not c["setup_complete"]:
+            changes["icy_mp3"] = True
+        if c["stream_format"] != "mp3":
+            self.logs(f"stream format {c['stream_format']} changed to mp3 (MP3 320 kbit/s is the only format of this device)")
+        if changes:
+            self.store.update(changes)
+        self.store.pin({"stream_format": "mp3"})
 
     # ------------------------------------------------------------------ lifecycle
     def _journal_event(self, name: str, detail: str) -> None:
@@ -220,6 +241,10 @@ class ApplianceService:
         self.journal.clear_if(j["url"])                  # a session started meanwhile keeps its own entry
         self.logs("recovered: released the stream item a previous (crashed) process left at Lyrion")
         return "released"
+
+    def bluetooth_unavailable(self) -> bool:
+        """The real adapter could not be brought up (yet). Sources without that notion (simulator) are always available."""
+        return getattr(self.source, "ready", True) is False
 
     # ------------------------------------------------------------------ factory reset: Bluetooth bonds (btbridge.bonds)
     def _prepare_bond_reset(self) -> None:
@@ -275,6 +300,8 @@ class ApplianceService:
     def start(self) -> None:
         self.recover_stale_session()
         self._prepare_bond_reset()                      # before the source starts: no old phone gets in first
+        self._apply_pairing_mode()                      # before the source starts: the agent is registered with it
+        self._apply_device_policy()                     # ... and no switched-off phone gets in first
         self.runtime.start()
         self.remove_bonds_if_pending()
         if self.source is not None and hasattr(self.source, "set_alias"):
@@ -282,10 +309,15 @@ class ApplianceService:
                 self.source.set_alias(self.store.get("device_name"))
             except Exception as e:
                 self.logs(f"could not set Bluetooth name: {type(e).__name__}: {e}")
+        if self.bluetooth_unavailable():
+            self.logs.fault("bluetooth", f"Bluetooth is not available, retrying: {getattr(self.source, 'error', '')}")
         self.last_system = self.monitor.sample()
         self._threads = [threading.Thread(target=self._watch, daemon=True, name="service-watch")]
         for t in self._threads:
             t.start()
+        if callable(getattr(self.source, "audio_probe", None)):
+            self._audio_thread = threading.Thread(target=self._watch_audio, daemon=True, name="audio-probe")
+            self._audio_thread.start()
         self._restart_mqtt()
         self._restart_syslog()
         self.logs(f"service started (version {__version__})")
@@ -340,6 +372,10 @@ class ApplianceService:
                 self.source.set_alias(ch["device_name"])
             except Exception as e:
                 self.logs(f"could not set Bluetooth name: {type(e).__name__}: {e}")
+        if "pairing_mode" in ch:
+            self._apply_pairing_mode()
+        if "device_policy" in ch:
+            self._step("device policy", self._apply_device_policy)
         if "pairing_seconds" in ch:
             rt.pairing.duration = float(ch["pairing_seconds"])
         with ctl.lock:
@@ -439,6 +475,28 @@ class ApplianceService:
                 self.logs(f"thermal state back to {state} ({temp} C)")
             self._emit("thermal", self.thermal())
 
+    def check_audio_stack(self) -> None:
+        try:
+            res = self.source.audio_probe()
+        except Exception as e:                                 # a broken probe must be visible, never fatal
+            res = (False, f"audio probe failed: {type(e).__name__}")
+        if res is None:
+            return
+        ok, reason = res
+        state = "ok" if ok else "unavailable"
+        if state != self.audio_stack["state"]:
+            if not ok:
+                self.logs.fault("audio", f"audio system is not usable, no sound can be captured: {reason}")
+            elif self.audio_stack["state"] == "unavailable":
+                self.logs("audio system is usable now")
+        self.audio_stack = {"state": state, "reason": "" if ok else reason}
+
+    def _watch_audio(self) -> None:
+        wait = 2.0                                             # let the session manager connect after boot
+        while not self._stop.wait(wait):
+            self.check_audio_stack()                           # own thread: pw-dump may take seconds
+            wait = AUDIO_CHECK_S if self.audio_stack["state"] == "ok" else AUDIO_RETRY_S
+
     def _watch(self) -> None:
         next_sys = time.monotonic() + 2.0                 # second sample soon: CPU % needs two /proc/stat readings
         next_thermal = time.monotonic()
@@ -451,7 +509,11 @@ class ApplianceService:
                 if now >= next_thermal:
                     next_thermal = now + THERMAL_CHECK_S
                     self.check_thermal()
+                    if self.bluetooth_unavailable() and self.source.ensure_ready():
+                        self.logs("Bluetooth is available now")
                     self.remove_bonds_if_pending()
+                    getattr(self.source, "enforce_pairing", lambda: None)()
+                    self.enforce_devices()
                     if self.journal.pending() and self.runtime.controller.session is None:
                         self.recover_stale_session()
                 if now >= next_sys:
@@ -520,6 +582,10 @@ class ApplianceService:
                         name = d["name"]
             dev = {"address": device_addr, "name": name or device_addr}
         degraded = []
+        if self.bluetooth_unavailable():
+            degraded.append("bluetooth_unavailable")
+        if self.audio_stack["state"] == "unavailable":
+            degraded.append("audio_unavailable")
         if self.bond_reset_pending:
             degraded.append("bluetooth_reset_pending")
         if self.factory_reset_incomplete:
@@ -532,8 +598,8 @@ class ApplianceService:
             degraded.append("lyrion_unreachable")
         if b["blocked_reason"] == "stream_address_unavailable":
             degraded.append("stream_address_unavailable")
-        if b["blocked_reason"] == "stream_encoder_unavailable":
-            degraded.append("stream_encoder_unavailable")
+        if b["blocked_reason"] == "stream_encoder_unavailable" or (self.mp3_only and rt.stream.encoder_error()):
+            degraded.append("stream_encoder_unavailable")       # mp3_only: nothing can play, visible before anyone tries
         if self._thermal["state"] in ("warning", "critical"):
             degraded.append("thermal_" + self._thermal["state"])
         if (self.mqtt and not self.mqtt.state().get("connected")) or (self.mqtt is None and self.mqtt_failed):
@@ -547,10 +613,14 @@ class ApplianceService:
             "setup_complete": self.store.get("setup_complete"),
             "configured": self.configured(),
             "degraded": degraded,
+            "audio_stack": dict(self.audio_stack),
             "bridge": {k: b[k] for k in ("bluetooth_connection", "bt_media_activity", "audio_permission", "lyrion_reachability",
                                           "target_ownership", "stream_transport", "blocked_reason")},
             "bluetooth": {"name": self.store.get("device_name"), "pairing_open": rt.pairing.is_open(),
-                          "pairing_remaining_s": int(rt.pairing.remaining()), "connected_device": dev},
+                          "pairing_remaining_s": int(rt.pairing.remaining()), "connected_device": dev,
+                          "pairing_mode": self.store.get("pairing_mode"),
+                          "pairing_request": self._pairing_request_id(),      # an id, never the number
+                          "pairing_refusal": getattr(self.source, "pairing_refusal", "")},
             "lyrion": {"server": f"{self.store.get('lms_host')}:{self.store.get('lms_port')}" if self.store.get("lms_host") else None,
                        "target": self.store.get("target_player") or None},
             "now_playing": rt.stream.title or None,
@@ -565,6 +635,12 @@ class ApplianceService:
             return "bluetooth_reset"
         if "not_configured" in degraded:
             return "not_configured"
+        if "bluetooth_unavailable" in degraded:
+            return "bluetooth_unavailable"
+        if "audio_unavailable" in degraded:                  # never "ready" or "playing" when nothing can be captured
+            return "audio_unavailable"
+        if "stream_encoder_unavailable" in degraded:         # ... or when nothing can be sent
+            return "stream_encoder_unavailable"
         if b["audio_permission"] == "blocked":
             return "audio_disabled"
         if "lyrion_unreachable" in degraded:
@@ -578,6 +654,37 @@ class ApplianceService:
         if b["bt_media_activity"] == "paused":
             return "paused"
         return "connected"
+
+    # ------------------------------------------------------------------ strict pairing (numeric comparison)
+    def _apply_pairing_mode(self) -> None:
+        set_mode = getattr(self.source, "set_pairing_mode", None)
+        if not callable(set_mode):
+            return
+        try:
+            set_mode(self.store.get("pairing_mode"))
+        except Exception as e:                          # the adapter is now "not ready" and retried; never silently open
+            self.logs.fault("bluetooth", f"pairing mode not applied: {type(e).__name__}: {e}")
+
+    def _pairing_request_id(self) -> str:
+        approvals = getattr(self.source, "approvals", None)
+        p = approvals.pending() if approvals is not None else None
+        return p.id if p is not None else ""
+
+    def pairing_request(self) -> dict | None:
+        """The pending comparison, for the owner's page only: the one place besides the agent that sees the number."""
+        approvals = getattr(self.source, "approvals", None)
+        p = approvals.pending() if approvals is not None else None
+        if p is None:
+            return None
+        code = p.code
+        return {"id": p.id, "name": p.name, "code": code,
+                "remaining_s": max(0, int(p.deadline - approvals.clock.now()))} if code else None
+
+    def decide_pairing(self, request_id: str, allow: bool) -> bool:
+        decide = getattr(self.source, "decide_pairing", None)
+        ok = bool(callable(decide) and decide(request_id, allow))
+        self.logs(f"pairing request {'allowed' if allow else 'denied'} by the owner" if ok else "pairing answer for a request that is gone")
+        return ok
 
     # ------------------------------------------------------------------ owner actions
     def open_pairing(self) -> bool:
@@ -607,21 +714,86 @@ class ApplianceService:
         except Exception as e:
             self.logs(f"paired_devices failed: {type(e).__name__}: {e}")
             return []
-        labels = self.store.get("device_labels")
-        return [dict(d, label=labels.get(str(d["address"]).upper(), "")) for d in devs]
+        labels, policy = self.store.get("device_labels"), self.store.get("device_policy")
+        return [dict(d, label=labels.get(str(d["address"]).upper(), ""), enabled=policy.get(str(d["address"]).upper()) != "off")
+                for d in devs]
 
     def remove_device(self, address: str) -> bool:
-        ok = bool(self.source is not None and hasattr(self.source, "remove_device") and self.source.remove_device(address))
-        labels = self.store.get("device_labels")
-        if labels.pop(str(address).upper(), None) is not None:
-            self.store.update({"device_labels": labels})
+        try:
+            ok = bool(self.source is not None and hasattr(self.source, "remove_device") and self.source.remove_device(address))
+        except Exception as e:                          # the bond is still there: keep its name and its switch
+            self.logs(f"paired device not removed: {type(e).__name__}: {e}")
+            return False
+        with self._policy_lock:
+            labels, policy = self.store.get("device_labels"), self.store.get("device_policy")
+            changes = {}
+            if labels.pop(str(address).upper(), None) is not None:
+                changes["device_labels"] = labels
+            if policy.pop(str(address).upper(), None) is not None:
+                changes["device_policy"] = policy
+            if changes:
+                self.store.update(changes)
         self.logs(f"paired device removed: {'ok' if ok else 'not found'}")
         return ok
 
     def set_device_label(self, address: str, label: str) -> None:
-        labels = self.store.get("device_labels")
-        labels[str(address).upper()] = label
-        self.store.update({"device_labels": labels})
+        with self._policy_lock:
+            labels = self.store.get("device_labels")
+            labels[str(address).upper()] = label
+            self.store.update({"device_labels": labels})
+
+    # ------------------------------------------------------------------ switching a bonded device off and on
+    def can_disable_devices(self) -> bool:
+        return callable(getattr(self.source, "set_device_policy", None))
+
+    def set_device_enabled(self, address: str, enabled: bool) -> str:
+        """"ok" | "pending" (stored and refused by the bridge, BlueZ not yet updated) | "unknown" (no such paired device).
+        The bond stays; switching on never connects anything."""
+        address = str(address).upper()
+        d = next((d for d in self.paired_devices() if d["address"].upper() == address), None)
+        if not self.can_disable_devices() or d is None:
+            return "unknown"
+        with self._policy_lock:
+            policy = self.store.get("device_policy")
+            if enabled and address not in policy and not d.get("blocked"):
+                return "ok"
+            policy[address] = "unblock" if enabled else "off"
+            self.store.update({"device_policy": policy})          # the listener applies it
+        self.logs(f"paired device {'switched on' if enabled else 'switched off'} by the owner")
+        self.enforce_devices()
+        d = next((d for d in self.paired_devices() if d["address"].upper() == address), None)
+        return "pending" if d is not None and bool(d.get("blocked", not enabled)) == enabled else "ok"
+
+    def _apply_device_policy(self) -> None:
+        set_policy = getattr(self.source, "set_device_policy", None)
+        if not callable(set_policy):
+            return
+        policy = self.store.get("device_policy")
+        try:
+            set_policy({a for a, v in policy.items() if v == "off"}, {a for a, v in policy.items() if v == "unblock"})
+        except Exception as e:                          # the watch loop enforces again
+            self.logs.fault("bluetooth", f"device switches not applied yet: {type(e).__name__}: {e}")
+
+    def enforce_devices(self) -> None:
+        """Retry what BlueZ has not taken yet, and drop the entries of devices that are switched on and unblocked."""
+        enforce = getattr(self.source, "enforce_devices", None)
+        if not callable(enforce):
+            return
+        policy = self.store.get("device_policy")
+        if not policy:
+            return
+        if any(v == "unblock" for v in policy.values()):
+            self._apply_device_policy()
+        try:
+            done = enforce() or set()
+        except Exception as e:
+            self.logs(f"device switches: {type(e).__name__}: {e}")
+            return
+        with self._policy_lock:
+            policy = self.store.get("device_policy")
+            left = {a: v for a, v in policy.items() if not (v == "unblock" and a in done)}
+            if left != policy:
+                self.store.update({"device_policy": left})
 
     def discover_servers(self, timeout: float = 2.0) -> list[dict]:
         """LMS servers answering the discovery broadcast. Answers come from the LAN (untrusted): one with a malformed port is
@@ -695,6 +867,8 @@ class ApplianceService:
         cfg = self.store.export_redacted()
         labels = cfg["settings"].get("device_labels") or {}
         cfg["settings"]["device_labels"] = f"{len(labels)} label(s), not included"
+        policy = cfg["settings"].get("device_policy") or {}
+        cfg["settings"]["device_policy"] = f"{sum(v == 'off' for v in policy.values())} device(s) switched off, not included"
         st = self.status()
         if st["bluetooth"].get("connected_device"):
             st["bluetooth"]["connected_device"] = {"address": st["bluetooth"]["connected_device"]["address"]}

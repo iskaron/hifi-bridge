@@ -90,7 +90,8 @@ block roughly every 0.2 s); WAV keeps 16384 and its repeat-every-block behaviour
 that would end the field early becomes `’`; a title longer than one block is cut on a character boundary. A client that does not send
 `Icy-MetaData: 1` gets the plain MP3 stream (verified byte-for-byte: removing the ICY blocks leaves a clean frame stream).
 
-**Switches (both default OFF; DECISIONS #18 stands):** `icy_metadata` = titles on **WAV** (unchanged, never enable it for the Classic
+**Switches (default OFF in lab and self-built installations; the appliance image is MP3 only and starts new setups with `icy_mp3` on,
+DECISIONS #155):** `icy_metadata` = titles on **WAV** (unchanged, never enable it for the Classic
 without a test). `icy_mp3` = titles on **MP3** only. They are separate so that rolling back to WAV can never change what a legacy
 player receives. FLAC never carries ICY.
 

@@ -8,6 +8,7 @@ import urllib.parse
 
 from .. import PRODUCT_NAME, SOURCE_URL, __version__
 from ..config import SettingError
+from ..config.schema import _MAC
 from .auth import AuthError
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -393,6 +394,32 @@ def logout_post(req):
     return _srv().redirect("/login", req.t("flash.logged_out"), req.secure).cookie(_srv().COOKIE, "", req.secure, max_age=0)
 
 
+def pairing_confirm_card(req) -> str:
+    """The number to compare and the two answers; empty without a pending request. Also carries the last refusal."""
+    t, svc = req.t, req.ui.svc
+    st = svc.status()["bluetooth"]
+    r = svc.pairing_request()
+    if r is None:
+        why = st.get("pairing_refusal")
+        return (f'<section class="card warn wide" role="alert"><p>{esc(t("pairing.refused." + why))}</p></section>'
+                if why and st["pairing_open"] else "")
+    answer = lambda value, key, cls: (f'<form method="post" action="/pairing/confirm" class="inline">{csrf(req)}'
+                                      f'<input type="hidden" name="id" value="{esc(r["id"])}"><input type="hidden" name="value" value="{value}">'
+                                      f'<button class="{cls}">{esc(t(key))}</button></form>')
+    return (f'<section class="card wide pair-confirm" role="alertdialog" aria-labelledby="pair-h">'
+            f'<h2 id="pair-h">{esc(t("pairing.confirm.title", device=r["name"]))}</h2>'
+            f'<p class="passkey" translate="no">{esc(r["code"])}</p>'
+            f'<p>{esc(t("pairing.confirm.help", seconds=r["remaining_s"]))}</p>'
+            f'{answer("allow", "pairing.confirm.allow", "primary")}{answer("deny", "pairing.confirm.deny", "danger")}</section>')
+
+
+def pairing_confirm(req):
+    allow = req.form.get("value") == "allow"
+    ok = req.ui.svc.decide_pairing(req.form.get("id", ""), allow)
+    key = ("flash.pairing_confirmed" if allow else "flash.pairing_denied") if ok else "error.pairing_request_gone"
+    return _srv().redirect(safe_back(req, "/pairing"), req.t(key), req.secure, error=not ok)
+
+
 # ============================================================== dashboard
 def dashboard(req):
     t, svc = req.t, req.ui.svc
@@ -407,6 +434,7 @@ def dashboard(req):
     degraded = "".join(f'<li>{esc(t("degraded." + d))}</li>' for d in st["degraded"])
     sysd = st["system"] or {}
     body = f"""{headline_card(req, st)}
+<div id="live-confirm" data-request="{esc(p["pairing_request"])}">{pairing_confirm_card(req)}</div>
 {f'<section class="card warn" role="alert"><h2>{esc(t("dash.attention"))}</h2><ul>{degraded}</ul></section>' if degraded else ''}
 <div class="grid three">
 <section class="card"><h2>{esc(t("dash.pairing"))}</h2>{pairing}</section>
@@ -459,23 +487,51 @@ def local_path(p: str, default: str = "/") -> str:
 
 
 # ============================================================== pairing page
+def device_row(req, d: dict) -> str:
+    t = req.t
+    shown = d.get("label") or d["name"] or d["address"]
+    hidden = f'<input type="hidden" name="address" value="{esc(d["address"])}">'
+    status, switch = t("state.connected") if d["connected"] else t("state.not_connected"), ""
+    if req.ui.svc.can_disable_devices() and _MAC.match(str(d["address"]).upper()):   # the policy is kept per Bluetooth address
+        on = d.get("enabled", True) and not d.get("blocked")        # blocked in BlueZ without a switch: offer "on"
+        if not d.get("enabled", True):
+            status = t("pairing.disabled.pending" if d.get("blocked") is False else "pairing.disabled")
+        elif d.get("blocked"):
+            status = t("pairing.enabled.pending")
+        confirm = f' data-confirm="{esc(t("pairing.disable.confirm"))}"' if on else ""
+        switch = (f'<form method="post" action="/devices/enabled"{confirm}>{csrf(req)}{hidden}'
+                  f'<input type="hidden" name="enabled" value="{"0" if on else "1"}">'
+                  f'<button class="small" aria-label="{esc(t("pairing.disable.name" if on else "pairing.enable.name", device=shown))}">'
+                  f'{esc(t("pairing.disable" if on else "pairing.enable"))}</button></form>')
+    return f"""<li class="device"><div><strong>{esc(shown)}</strong>
+<small>{esc(d["address"])} · {esc(status)}</small></div>
+<form method="post" action="/devices/label" class="inline">{csrf(req)}{hidden}
+<label><span class="sr">{esc(t("pairing.label"))}</span><input name="label" value="{esc(d.get("label", ""))}" maxlength="40" placeholder="{esc(t("pairing.label"))}"></label>
+<button class="small">{esc(t("action.save"))}</button></form>
+{switch}<form method="post" action="/devices/remove" data-confirm="{esc(t("pairing.remove.confirm"))}">{csrf(req)}
+{hidden}<button class="danger small">{esc(t("pairing.remove"))}</button></form></li>"""
+
+
+def device_enabled(req):
+    want = req.form.get("enabled", "")
+    result = req.ui.svc.set_device_enabled(req.form.get("address", ""), want == "1") if want in ("0", "1") else "unknown"
+    key = {"ok": "flash.device_enabled" if want == "1" else "flash.device_disabled", "pending": "flash.device_pending",
+           "unknown": "flash.device_not_found"}[result]
+    return _srv().redirect("/pairing", req.t(key), req.secure, error=result == "unknown")
+
+
 def pairing_page(req):
     t, svc = req.t, req.ui.svc
     st = svc.status()["bluetooth"]
     devs = svc.paired_devices()
-    rows = "".join(f"""<li class="device"><div><strong>{esc(d.get("label") or d["name"] or d["address"])}</strong>
-<small>{esc(d["address"])} · {esc(t("state.connected") if d["connected"] else t("state.not_connected"))}</small></div>
-<form method="post" action="/devices/label" class="inline">{csrf(req)}<input type="hidden" name="address" value="{esc(d["address"])}">
-<label class="sr">{esc(t("pairing.label"))}<input name="label" value="{esc(d.get("label", ""))}" maxlength="40" placeholder="{esc(t("pairing.label"))}"></label>
-<button class="small">{esc(t("action.save"))}</button></form>
-<form method="post" action="/devices/remove" data-confirm="{esc(t("pairing.remove.confirm"))}">{csrf(req)}
-<input type="hidden" name="address" value="{esc(d["address"])}"><button class="danger small">{esc(t("pairing.remove"))}</button></form></li>""" for d in devs)
+    rows = "".join(device_row(req, d) for d in devs)
     win = (toggle_form(req, "/pairing/close", t("pairing.close"), "off", True,
                        f'<input type="hidden" name="back" value="/pairing"><p class="countdown" data-remaining="{st["pairing_remaining_s"]}" data-name="{esc(st["name"])}" '
                        f'id="live-pairing">{esc(t("pairing.open_for", name=st["name"], seconds=st["pairing_remaining_s"]))}</p>')
            if st["pairing_open"] else toggle_form(req, "/pairing/open", t("pairing.open", duration=duration_text(req, svc.store.get("pairing_seconds"))), "on", False,
                                                   f'<input type="hidden" name="back" value="/pairing"><p class="help">{esc(t("pairing.help", name=st["name"]))}</p>'))
-    body = f"""<h1>{esc(t("nav.pairing"))}</h1><div class="grid two">
+    body = f"""<h1>{esc(t("nav.pairing"))}</h1>
+<div id="live-confirm" data-request="{esc(st["pairing_request"])}">{pairing_confirm_card(req)}</div><div class="grid two">
 <section class="card"><h2>{esc(t("pairing.window"))}</h2>{win}<p class="help">{esc(t("pairing.guest_hint", name=st["name"]))}</p></section>
 <section class="card wide"><h2>{esc(t("pairing.devices"))}</h2>{f'<ul class="devices">{rows}</ul>' if rows else f'<p class="muted">{esc(t("pairing.no_devices"))}</p>'}
 <p class="help">{esc(t("pairing.one_source"))}</p></section></div>"""
@@ -526,7 +582,7 @@ def section_summary(req, name: str) -> str:
     if name == "lyrion":
         return f'{c["lms_host"] or t("state.not_configured")} · {c["target_label"] or c["target_player"] or "–"}'
     if name == "playback":
-        return f'{t("choice.pause_strategy." + c["pause_strategy"])} · {c["stream_format"].upper()}'
+        return f'{t("choice.pause_strategy." + c["pause_strategy"])} · {"MP3 320 kbit/s" if svc.mp3_only else c["stream_format"].upper()}'
     if name == "bluetooth":
         return f'{c["device_name"]} · {t("summary.pairing_minutes", minutes=c["pairing_seconds"] // 60)}'
     if name == "access":
@@ -585,19 +641,25 @@ def settings_lyrion_get(req):
 
 def settings_playback_get(req):
     c = req.ui.svc.store.all()
+    if req.ui.svc.mp3_only:                                   # the appliance: one format, only its title switch
+        media = (f'<p class="help">{esc(req.t("help.mp3_only"))}</p>' +
+                 field(req, "icy_mp3", c["icy_mp3"], "checkbox", help_key="help.icy_mp3"))
+    else:
+        media = (select(req, "stream_format", c["stream_format"], ("wav", "flac", "mp3"), "help.stream_format") +
+                 field(req, "icy_metadata", c["icy_metadata"], "checkbox", help_key="settings.playback.help") +
+                 field(req, "icy_mp3", c["icy_mp3"], "checkbox", help_key="help.icy_mp3"))
     return section_page(req, "playback", form_card(req, "settings.playback", "/settings/playback",
                         field(req, "override_lms", c["override_lms"], "checkbox", help_key="help.override_lms") +
                         select(req, "pause_strategy", c["pause_strategy"], ("drop_restart", "keepalive_silence"), "help.pause_strategy") +
-                        select(req, "stream_format", c["stream_format"], ("wav", "flac", "mp3"), "help.stream_format") +
-                        field(req, "icy_metadata", c["icy_metadata"], "checkbox", help_key="settings.playback.help") +
-                        field(req, "icy_mp3", c["icy_mp3"], "checkbox", help_key="help.icy_mp3")))
+                        media))
 
 
 def settings_bluetooth_get(req):
     c = req.ui.svc.store.all()
     return section_page(req, "bluetooth", form_card(req, "settings.bluetooth", "/settings/bluetooth",
                         field(req, "device_name", c["device_name"], maxlength="32", help_key="help.device_name") +
-                        field(req, "pairing_seconds", c["pairing_seconds"], "number", min="60", max="1800", step="30")))
+                        field(req, "pairing_seconds", c["pairing_seconds"], "number", min="60", max="1800", step="30") +
+                        select(req, "pairing_mode", c["pairing_mode"], ("open", "confirm"), "help.pairing_mode")))
 
 
 def settings_mqtt_get(req):
@@ -713,13 +775,15 @@ def settings_target(req):
 
 def settings_playback(req):
     from ..stream.encoders import mp3_encoder_path
+    if req.ui.svc.mp3_only:                                   # the other switches are not on the page: leave them as they are
+        return _save(req, ("pause_strategy",), ("override_lms", "icy_mp3"), back="/settings/playback")
     if req.form.get("stream_format") == "mp3" and req.ui.svc.store.get("stream_format") != "mp3" and mp3_encoder_path() is None:
         return _srv().redirect("/settings/playback", req.t("error.encoder_missing"), req.secure, error=True)   # never select what cannot play
     return _save(req, ("pause_strategy", "stream_format"), ("override_lms", "icy_metadata", "icy_mp3"), back="/settings/playback")
 
 
 def settings_bluetooth(req):
-    return _save(req, ("device_name", "pairing_seconds"), back="/settings/bluetooth")
+    return _save(req, ("device_name", "pairing_seconds", "pairing_mode"), back="/settings/bluetooth")
 
 
 def settings_mqtt(req):
@@ -912,7 +976,7 @@ def diagnostics_page(req):
 <p class="help">{esc(t("diag.lyrion.help"))}</p></section>
 <section class="card"><h2>{esc(t("diag.states"))}</h2><dl class="facts">{states}</dl></section>
 <section class="card"><h2>{esc(t("diag.bundle"))}</h2><p class="help">{esc(t("diag.bundle.help"))}</p>
-<a class="button" href="/api/diagnostics" download>{esc(t("diag.download"))}</a></section>
+<a class="button" href="/api/diagnostics" download="bridge-diagnostics.json" data-blob-download>{esc(t("diag.download"))}</a></section>
 <section class="card wide"><h2>{esc(t("diag.faults"))}</h2>{f"<ul class=faults>{faults}</ul>" if faults else f'<p class="muted">{esc(t("diag.no_faults"))}</p>'}</section>
 <section class="card wide"><h2>{esc(t("diag.logs"))}</h2><pre class="log" tabindex="0">{esc(logs)}</pre></section></div>"""
     return page(req.ui, req, t("nav.diagnostics"), body, active="/diagnostics")
@@ -1001,8 +1065,9 @@ def routes(ui):
         ("GET", "/setup/finish"): setup_finish_get, ("POST", "/setup/finish"): setup_finish_post,
         ("GET", "/login"): login_get, ("POST", "/login"): login_post, ("POST", "/logout"): logout_post,
         ("GET", "/"): dashboard, ("POST", "/pairing/open"): pairing_open, ("POST", "/pairing/close"): pairing_close,
+        ("POST", "/pairing/confirm"): pairing_confirm,
         ("POST", "/audio"): audio_post, ("GET", "/pairing"): pairing_page, ("POST", "/devices/remove"): device_remove,
-        ("POST", "/devices/label"): device_label, ("GET", "/settings"): settings_page, ("POST", "/settings/lyrion"): settings_lyrion,
+        ("POST", "/devices/label"): device_label, ("POST", "/devices/enabled"): device_enabled, ("GET", "/settings"): settings_page, ("POST", "/settings/lyrion"): settings_lyrion,
         ("GET", "/settings/lyrion"): settings_lyrion_get, ("GET", "/settings/playback"): settings_playback_get,
         ("GET", "/settings/bluetooth"): settings_bluetooth_get, ("GET", "/settings/access"): settings_access_get,
         ("GET", "/settings/mqtt"): settings_mqtt_get, ("GET", "/settings/appearance"): settings_appearance_get,

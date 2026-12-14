@@ -125,6 +125,7 @@ def test_write_verify_provision_through_the_helper(setup):
     assert raw[off:off + P.SLOT_SIZE] == s.prov and raw[:off] == s.im["data"][:off]
     stages = [e[0] for e in events]
     assert stages[0] == "prepare" and "write" in stages and "verify" in stages
+    assert stages.index("write") < stages.index("flush") < stages.index("verify")      # announced before the long write-back
     assert events[-1][1] == events[-1][2]
     assert s.adapter.calls == [("prepare", s.sd), ("open", s.sd), ("finish", s.sd)]
 

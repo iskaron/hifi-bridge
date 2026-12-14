@@ -548,3 +548,33 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      `factory_reset_incomplete` and retries at the next start; a failed network reset is reported as `network_reset_pending`. A service
      restart, not a reboot: `hifi-status.txt` and name announcements by other daemons follow at the next boot. Verified only in Docker with
      a stand-in supervisor, fake BlueZ and a simulated network system (gate P8-2).
+151. **The WebUI never depends on Bluetooth at start.** A missing `bluetoothd` or adapter no longer ends the service: it runs, reports
+     `bluetooth_unavailable` (headline and diagnostics, DE/EN) and retries until the adapter is there. The health check of the FIRST boot of
+     an update additionally requires Bluetooth, so an image that lost it still rolls back; an established slot is confirmed without it.
+152. **Operator updates use the existing owner WebUI only** (`scripts/ota_push.py`: HTTPS against the device CA, owner password from a
+     0600 file or a prompt, one command per step). No new interface on the device. `/api/update` (authenticated) also reports version,
+     staged version and last result.
+153. **The bridge user is a member of `pipewire`, and a broken audio system is visible** (hardware finding 2026-12-14). The system
+     PipeWire socket is `pipewire:pipewire` 0660; `hifi-bridge` was not in that group, so `pw-dump` exited 255 and no audio was ever
+     captured while the UI said "Ready". Image user, unit (`SupplementaryGroups`, `PIPEWIRE_RUNTIME_DIR`), an image check and a test with
+     the service's uid against a real daemon cover it. A probe (PipeWire reachable, WirePlumber connected; every 60 s, every 10 s while
+     failing) reports `audio_unavailable` in headline, diagnostics and `/healthz` (degraded, no restart and no rollback). "ok" does not
+     claim that a phone's audio arrives.
+154. **Optional numeric comparison, off by default** (owner; #102). `pairing_mode=confirm`: agent `DisplayYesNo`; the owner compares the
+     six digits in the WebUI (25 s, one request at a time); PIN, passkey entry and Just Works requests are refused; bonded phones
+     reconnect without prompt. BlueZ's agent alone cannot guarantee this: the kernel may finish Just Works without asking any agent
+     (`hci_user_confirm_request_evt`, peer without input/output while this side authenticates), so every new bond the owner did not
+     allow is removed again and never captured from. Between such a bond and its removal it exists for a moment. The number is held in
+     memory only and appears on the owner's page, nowhere else.
+155. **The appliance streams MP3 320 kbit/s only** (owner, 2026-12-14; supersedes the appliance default of #18 and #147's "test" status).
+     Hardware: WAV did not play on two Squeezelite-ESP32 players (`squeezeesp32 v1.0-500-32`): each reported its decoder finished (`STMd`)
+     right after buffering and never `STMs`; exact cause unproved. MP3 was audible on the same group. The image's unit passes
+     `--mp3-only`: WAV/FLAC settings (also from backups) move to MP3, titles wanted on WAV stay on (`icy_mp3`), an existing title choice
+     is otherwise kept, a new setup starts with titles on and may switch them off (this overrides #18 for new appliance setups; older
+     Squeezebox displays with MP3+ICY are untested). A missing `lame` is a visible fault, never a WAV fallback. Lab and self-built
+     installations keep WAV/FLAC and the old defaults.
+156. **A bonded phone can be switched off without forgetting it** (owner, 2026-12-14). The choice is stored (`device_policy`) and applied
+     as BlueZ `Device1.Blocked` (5.79: disconnects, kernel reject list, persisted); the bridge refuses such a phone itself as well
+     (connect, agent, capture), so a failed `Blocked` never gives it audio. Switching on lifts the block and connects nothing. BlueZ does
+     not lift the block on `RemoveDevice`, so removal and factory reset unblock first. Default on. **Rollback limit:** 0.3.3 and older do
+     not know the switch, but BlueZ keeps the block: switch every phone on before going back.

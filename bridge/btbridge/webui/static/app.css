@@ -64,7 +64,7 @@ h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
 .ring { flex: none; width: clamp(84px, 18vw, 132px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
         background: radial-gradient(circle at 38% 32%, #f3dfae, var(--accent) 55%, #5a431c 100%); box-shadow: inset 0 0 0 6px rgba(0,0,0,.08); }
 .ring span { width: 38%; aspect-ratio: 1; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 10px rgba(255,255,255,.08); }
-.state-ready .ring, .state-not_configured .ring, .state-audio_disabled .ring, .state-bluetooth_reset .ring { filter: grayscale(.85) brightness(.95); }
+.state-ready .ring, .state-not_configured .ring, .state-audio_disabled .ring, .state-bluetooth_reset .ring, .state-bluetooth_unavailable .ring, .state-audio_unavailable .ring, .state-stream_encoder_unavailable .ring { filter: grayscale(.85) brightness(.95); }
 .state-lyrion_unreachable .ring { filter: hue-rotate(-25deg) saturate(1.3); }
 .state-playing .ring span { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(.82); box-shadow: 0 0 0 18px rgba(255, 220, 150, .12); } }
@@ -133,7 +133,7 @@ button.link { background: none; border: 0; color: var(--muted); padding: .4rem; 
 .device { display: grid; gap: .6rem; grid-template-columns: 1fr; padding: .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
 .device small { display: block; color: var(--muted); }
 .device .inline { display: flex; gap: .5rem; }
-@media (min-width: 700px) { .device { grid-template-columns: 1fr auto auto; align-items: center; } }
+@media (min-width: 700px) { .device { grid-template-columns: 1fr auto auto auto; align-items: center; } }
 .log { max-height: 22rem; overflow: auto; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: .8rem;
        font: .8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
 .faults { margin: 0; padding-left: 1.1rem; }
@@ -178,3 +178,5 @@ code.fp { font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .flash.error { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); border-color: var(--danger); }
 .flash:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
 .check + .help, label + .help { margin-top: -.5rem; }
+.pair-confirm .passkey { font-size: 2.8rem; letter-spacing: .18em; font-variant-numeric: tabular-nums; margin: .3rem 0; }
+.pair-confirm form { display: inline-block; margin-right: .6rem; }

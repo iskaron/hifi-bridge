@@ -55,7 +55,9 @@ class ServiceAppeared:
 
 
 BusEvent = PropertiesChanged | InterfacesAdded | InterfacesRemoved | ServiceVanished | ServiceAppeared
-AgentHandler = Callable[[str, str, tuple], None]     # (method, device_path, args); raise Rejected to refuse
+# (method, device_path, args); raise Rejected to refuse. A returned callable is run off the signal thread and raises Rejected or
+# returns: the reply is sent when it does (a pairing that waits for the owner must not stall BlueZ's signals or its Cancel).
+AgentHandler = Callable[[str, str, tuple], "Callable[[], None] | None"]
 
 
 class Rejected(Exception):
@@ -73,4 +75,5 @@ class BlueZBus(Protocol):
     def set_property(self, path: str, interface: str, name: str, signature: str, value: Any) -> None: ...
     def register_agent(self, path: str, capability: str, handler: AgentHandler) -> None: ...
     def reregister_agent(self) -> None: ...
+    def set_agent_capability(self, capability: str) -> None: ...
     def close(self) -> None: ...

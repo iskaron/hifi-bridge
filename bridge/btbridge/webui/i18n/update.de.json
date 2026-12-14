@@ -126,6 +126,7 @@
  "upd.phase.uploading": "Update wird empfangen …",
  "upd.phase.verifying": "Signatur wird geprüft …",
  "upd.progress": "Fortschritt",
+ "upd.rauc_busy": "Der Update-Dienst schreibt gerade die neue Version; diese Ansicht ist von eben.",
  "upd.rauc_unavailable": "Der Update-Dienst (RAUC) ist nicht erreichbar.",
  "upd.reason.boot_failed": "Es hat den Start nicht abgeschlossen.",
  "upd.reason.health_check_failed": "Die Prüfung nach dem Start ist fehlgeschlagen.",

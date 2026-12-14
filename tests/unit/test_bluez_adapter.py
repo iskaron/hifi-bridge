@@ -90,6 +90,15 @@ def test_track_metadata_forwarded_once_per_change():
     assert rec.events == [("meta", "Song", "Band", "LP"), ("meta", "Next", "Band", "")]
 
 
+def test_the_avrcp_placeholder_is_not_shown_as_a_title():
+    m, bus, rec = model(); bus.handler = m.handle
+    bus.add_device(1, connected=True); bus.add_player(1, "playing"); rec.events.clear()
+    bus.player(1, Track={"Title": "Song", "Artist": "Band"})
+    bus.player(1, Track={"Title": "Not Provided"})                  # clears the old title instead of showing the filler
+    bus.player(1, Track={"Title": "Not Provided", "Artist": "Band"})
+    assert rec.events == [("meta", "Song", "Band", ""), ("meta", "", "", ""), ("meta", "", "Band", "")]
+
+
 def test_removed_transport_means_idle_and_removed_player_means_avrcp_unknown():
     m, bus, rec = model(); bus.handler = m.handle
     bus.add_device(1, connected=True); bus.add_transport(1, "active"); bus.add_player(1, "playing"); rec.events.clear()
@@ -370,7 +379,8 @@ def test_pairing_inside_the_window_marks_the_phone_trusted():
 def test_simulated_source_offers_the_same_device_management():
     from btkit.sim_a2dp import SimulatedA2dpSource
     sim = SimulatedA2dpSource(); rec = Recorder(); sim.attach(rec); sim.connect()
-    assert sim.paired_devices() == [{"address": "sim-phone-1", "name": "Simulated phone", "trusted": True, "connected": True}]
+    assert sim.paired_devices() == [{"address": "sim-phone-1", "name": "Simulated phone", "trusted": True, "connected": True, "enabled": True,
+                                     "blocked": False}]
     assert sim.remove_device("sim-phone-1") and ("disconnect", "sim-phone-1") in rec.events and sim.paired_devices() == []
     sim.set_alias("x"); assert sim.alias == "x"
 

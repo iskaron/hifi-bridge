@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMainWi
 
 from . import theme
 from .dialogs import AboutDialog, SettingsDialog
-from .i18n import I18n, resolve
+from .i18n import I18n, install_qt_translator, resolve
 from .pages import BoardPage, ConfirmPage, DiskPage, DonePage, ImagePage, ProvisionPage, State, WritePage, set_state
 from .services import Services
 
@@ -31,6 +31,7 @@ class MainWindow(QMainWindow):
         self.services = services
         self.i18n = i18n or I18n(resolve(services.settings["lang"]))
         self.ctx = Ctx(self.i18n, services, State())
+        install_qt_translator(self.i18n.lang)
         self._close_after_write = False
         self.resize(QSize(1040, 760))
         root = QWidget()
@@ -187,6 +188,7 @@ class MainWindow(QMainWindow):
     def apply_settings(self) -> None:
         self.apply_theme()
         self.i18n.set_lang(resolve(self.services.settings["lang"]))
+        install_qt_translator(self.i18n.lang)
         self.pages[1].entries = []                              # the source may have changed
         self.page().refresh()
         self.update_nav()

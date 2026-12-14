@@ -49,6 +49,11 @@ class FakeBus:
     def reregister_agent(self):
         self.agent_reregistered = getattr(self, 'agent_reregistered', 0) + 1
 
+    def set_agent_capability(self, capability):
+        if self.fail_calls:
+            raise BusError("simulated failure")
+        self.agent = (self.agent[0], capability, self.agent[2])
+
     def close(self):
         self.closed = True
 

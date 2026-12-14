@@ -34,6 +34,9 @@ def device_id(props: dict, path: str) -> str:
     return leaf[4:].replace("_", ":").upper() if leaf.startswith("dev_") else path
 
 
+METADATA_PLACEHOLDERS = ("Not Provided",)     # BlueZ/AVRCP filler for a missing attribute, not a title (seen on hardware)
+
+
 class BluezModel:
     def __init__(self, cb, bus: BlueZBus, log: Callable[[str], None] = lambda m: None):
         self.cb, self.bus, self.log = cb, bus, log
@@ -63,6 +66,16 @@ class BluezModel:
             self._removed(ev.path, ev.interfaces)
         elif isinstance(ev, ServiceVanished):
             self.reset()
+
+    def drop(self, path: str) -> None:
+        """Treat a device as gone without waiting for BlueZ (the owner switched it off); ignored until it disconnects."""
+        d = self.devices.get(path, {})
+        if not d.get("Connected"):
+            return
+        self.ignored.add(path)
+        if path == self.active:
+            self.active, self._last_track = None, None
+            self.cb.on_disconnect(device_id(d, path))
 
     def reset(self) -> None:
         """bluetoothd went away: every object is gone; an active phone is released like a disconnect."""
@@ -157,8 +170,9 @@ class BluezModel:
             self.cb.on_avrcp(PLAYER_STATUS.get(str(changed["Status"])))
         if "Track" in changed and isinstance(changed["Track"], dict):
             t = changed["Track"]
-            key = (str(t.get("Title", "")), str(t.get("Artist", "")), str(t.get("Album", "")))
-            if any(key) and key != self._last_track:
+            raw = (str(t.get("Title", "")), str(t.get("Artist", "")), str(t.get("Album", "")))
+            key = tuple("" if v in METADATA_PLACEHOLDERS else v for v in raw)
+            if any(raw) and key != self._last_track:            # a placeholder-only track clears the previous title
                 self._last_track = key
                 self.cb.on_metadata(*key)
 

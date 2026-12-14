@@ -53,7 +53,9 @@ def pw_dump(run=subprocess.run, timeout: float = 5.0) -> list:
     except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(f"pw-dump failed: {type(e).__name__}") from e
     if r.returncode != 0:
-        raise RuntimeError(f"pw-dump failed with exit status {r.returncode} (is PipeWire running for this user?)")
+        why = _last_line((r.stderr or "").encode())[:120]
+        raise RuntimeError(f"pw-dump failed with exit status {r.returncode} (is PipeWire running for this user?)"
+                           + (f": {why}" if why else ""))
     try:
         objs = json.loads(r.stdout or "[]")
     except ValueError as e:
@@ -61,6 +63,21 @@ def pw_dump(run=subprocess.run, timeout: float = 5.0) -> list:
     if not isinstance(objs, list):
         raise RuntimeError("pw-dump output is not a list")
     return objs
+
+
+def probe_audio_stack(run=subprocess.run) -> tuple[bool, str]:
+    """Can this process use the audio stack at all? Connects to PipeWire like the capture does and looks for the session manager
+    (without WirePlumber no Bluetooth audio node is ever created). Returns ``(ok, reason)``. Never raises. ``ok`` says nothing
+    about a phone's audio actually arriving."""
+    try:
+        dump = pw_dump(run)
+    except RuntimeError as e:
+        return False, str(e)
+    for o in dump:
+        if isinstance(o, dict) and o.get("type") == "PipeWire:Interface:Client":
+            if str(((o.get("info") or {}).get("props") or {}).get("wireplumber.daemon", "")).lower() == "true":
+                return True, ""
+    return False, "PipeWire is reachable but its session manager (WirePlumber) is not connected"
 
 
 def find_phone_node(address: str, dump: list | None = None, run=subprocess.run) -> tuple[str | None, str]:

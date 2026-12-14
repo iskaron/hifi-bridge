@@ -23,6 +23,8 @@ k("upd.slot.name", "Slot {slot}", "Bereich {slot}")
 for s, en, de in [("good", "bootable", "startfähig"), ("bad", "not bootable", "nicht startfähig"), ("unknown", "state unknown", "Zustand unbekannt"),
                   ("empty", "empty", "leer"), ("running", "running now", "läuft gerade"), ("next", "starts next", "startet als Nächstes")]:
     k(f"upd.slot.{s}", en, de)
+k("upd.rauc_busy", "The update service is busy writing the new version; this view is from a moment ago.",
+  "Der Update-Dienst schreibt gerade die neue Version; diese Ansicht ist von eben.")
 k("upd.rauc_unavailable", "The update service (RAUC) is not reachable.", "Der Update-Dienst (RAUC) ist nicht erreichbar.")
 k("upd.trust", "Accepted update signatures", "Akzeptierte Update-Signaturen")
 for m, en, de in [("official", "official releases only", "nur offizielle Releases"), ("own", "own update CA only", "nur eigene Update-CA"),

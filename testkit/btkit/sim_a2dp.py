@@ -62,7 +62,17 @@ class SimulatedA2dpSource:
         devs = getattr(self, "_paired", None)
         if devs is None:
             devs = self._paired = {self.device: {"address": self.device, "name": "Simulated phone", "trusted": True}}
-        return [dict(d, connected=(a == self.device and self.connected)) for a, d in sorted(devs.items())]
+        off = getattr(self, "disabled", set())
+        return [dict(d, connected=(a == self.device and self.connected), enabled=a.upper() not in off, blocked=a.upper() in off)
+                for a, d in sorted(devs.items())]
+
+    def set_device_policy(self, disabled, unblock=()):
+        self.disabled = set(disabled)
+        if self.device.upper() in self.disabled and self.connected:
+            self.disconnect()
+
+    def enforce_devices(self):
+        return set()
 
     def remove_device(self, address: str) -> bool:
         self.paired_devices()
@@ -82,6 +92,9 @@ class SimulatedA2dpSource:
 
     # --- phone-side controls ---------------------------------------------------
     def connect(self) -> bool:
+        if self.device.upper() in getattr(self, "disabled", set()):     # BlueZ Device1.Blocked
+            self.refused += 1
+            return False
         if not self.paired and not self.pairable:   # models the bridge's BlueZ agent: no pairing outside the window
             self.refused += 1
             return False

@@ -30,7 +30,7 @@ from .manager import StateFile, atomic_json, boot_id, confirm, load_json, reconc
 from .rauc import RaucClient, RaucError, RaucUnavailable
 
 
-def bridge_healthy(healthz: str, timeout: float = 5.0) -> bool:
+def bridge_healthy(healthz: str, timeout: float = 5.0, need_bluetooth: bool = False) -> bool:
     """GET the bridge's /healthz - plain HTTP to a loopback address only (the check never talks to anything else)."""
     u = urllib.parse.urlsplit(healthz)
     if u.scheme != "http" or u.hostname not in ("127.0.0.1", "::1", "localhost"):
@@ -45,12 +45,14 @@ def bridge_healthy(healthz: str, timeout: float = 5.0) -> bool:
             body = json.loads(r.read(65536).decode("utf-8"))
         finally:
             conn.close()
-        return isinstance(body, dict) and body.get("status") in ("ok", "degraded")
+        if not (isinstance(body, dict) and body.get("status") in ("ok", "degraded")):
+            return False
+        return not (need_bluetooth and "bluetooth_unavailable" in (body.get("degraded") or []))
     except (OSError, ValueError, http.client.HTTPException):   # refused, timeout, garbage
         return False
 
 
-def check_once(data_dir: str, data_mount: str, healthz: str, rauc, timeout: float = 5.0) -> dict:
+def check_once(data_dir: str, data_mount: str, healthz: str, rauc, timeout: float = 5.0, need_bluetooth: bool = False) -> dict:
     res = {"data_mounted": os.path.ismount(data_mount) if data_mount else True}
     probe = os.path.join(data_dir, "ota", ".health-probe")
     try:
@@ -64,6 +66,8 @@ def check_once(data_dir: str, data_mount: str, healthz: str, rauc, timeout: floa
     except OSError:
         res["data_writable"] = False
     res["bridge"] = bridge_healthy(healthz, timeout)
+    if need_bluetooth:        # first boot of an update only: an image that lost Bluetooth must roll back
+        res["bluetooth"] = bridge_healthy(healthz, timeout, need_bluetooth=True)
     try:
         rauc.properties()
         res["rauc"] = True
@@ -77,8 +81,9 @@ def run(data_dir: str, rauc, healthz: str = "http://127.0.0.1:80/healthz", data_
         log: Callable[[str], None] = print, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep) -> int:
     ota_dir = os.path.join(data_dir, "ota")
     t0 = clock()
+    trial_boot = StateFile(ota_dir).read()["phase"] in ("rebooting", "confirming")
     while True:
-        result = check_once(data_dir, data_mount, healthz, rauc)
+        result = check_once(data_dir, data_mount, healthz, rauc, need_bluetooth=trial_boot)
         if all(result.values()) or clock() - t0 >= timeout:
             break
         sleep(interval)

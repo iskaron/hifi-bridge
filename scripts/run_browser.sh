@@ -11,7 +11,7 @@ hb_ensure_images btbridge-lab:dev btbridge-browser:dev
 scripts/lab_up.sh >/dev/null
 cd docker || exit 1
 docker compose --profile browser rm -sf appliance appliance-setup >/dev/null 2>&1
-docker volume rm -f btbridge-lab_appliance-data >/dev/null 2>&1
+docker volume rm -f "${COMPOSE_PROJECT_NAME:-btbridge-lab}_appliance-data" >/dev/null 2>&1
 docker compose --profile browser up -d appliance appliance-setup >/dev/null
 for _ in $(seq 60); do docker compose --profile browser exec -T appliance test -f /data/setup-code.txt 2>/dev/null && break; sleep 0.5; done
 docker compose --profile browser run --rm -T browser python3 -m pytest -p no:cacheprovider -v tests/browser "$@"; rc=$?

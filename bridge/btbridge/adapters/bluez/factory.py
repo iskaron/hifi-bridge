@@ -11,8 +11,9 @@ from .pcm import PipeWireCapture
 
 
 def create_adapter(bus: str = "SYSTEM", adapter_path: str = ADAPTER_PATH_DEFAULT, log: Callable[[str], None] = print) -> BluezAdapter:
-    from .pcm import choose_capture, find_phone_node
+    from .pcm import choose_capture, find_phone_node, probe_audio_stack
     name, argv_for_node = choose_capture()
     log(f"capture tool: {name}; capture target: the phone's Audio/Source node found with pw-dump (docs/PIPEWIRE_CAPTURE.md G1)")
     capture = PipeWireCapture(resolve=find_phone_node, argv_for_node=argv_for_node, log=lambda m: log(m))
+    capture.probe = probe_audio_stack
     return BluezAdapter(JeepneyBus(bus=bus, log=log), capture, adapter_path=adapter_path, log=log)

@@ -117,6 +117,21 @@ def _labels(v: Any) -> dict:
     return out
 
 
+def _policy(v: Any) -> dict:
+    """Per bonded device: "off" = switched off by the owner; "unblock" = switched on again, BlueZ not yet told."""
+    if not isinstance(v, dict) or len(v) > 64:
+        raise ValueError("invalid_policy")
+    out = {}
+    for k, state in v.items():
+        k = str(k).upper()
+        if not _MAC.match(k):
+            raise ValueError("invalid_address")
+        if state not in ("off", "unblock"):
+            raise ValueError("invalid_policy")
+        out[k] = state
+    return out
+
+
 @dataclass(frozen=True)
 class Setting:
     key: str
@@ -133,6 +148,7 @@ class Setting:
 SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting("device_name", str, "Hi-Fi Bridge", check=_device_name, group="bluetooth"),
     Setting("pairing_seconds", int, 300, min=60, max=1800, group="bluetooth"),
+    Setting("pairing_mode", str, "open", choices=("open", "confirm"), group="bluetooth"),   # confirm = owner compares the number
     Setting("audio_allowed", bool, True, group="playback"),
     Setting("override_lms", bool, True, group="playback"),
     Setting("pause_strategy", str, "drop_restart", choices=("drop_restart", "keepalive_silence"), group="playback"),
@@ -173,6 +189,7 @@ SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting("mqtt_telemetry_s", int, 300, min=60, max=3600, group="mqtt", restart=True),
     Setting("mqtt_ca_pem", str, "", check=_pem_or_empty, group="mqtt", restart=True),
     Setting("device_labels", dict, {}, check=_labels, group="bluetooth"),
+    Setting("device_policy", dict, {}, check=_policy, group="bluetooth"),
     Setting("setup_complete", bool, False, group="system"),
     Setting("instance_id", str, "", check=_instance_id, group="system"),
 ]}

@@ -8,13 +8,15 @@ in German and English, reached under `hifi-bridge.local` over HTTPS with the dev
 
 > **Development status - please read.** Hi-Fi Bridge is unfinished software and there are no releases. Do not use it for anything
 > important yet.
-> * **Real hardware, partial (operator-reported):** a private pilot setup of the bridge on **stock Raspberry Pi OS Lite** on a Pi 3 B+ has
->   received audio from a phone (Pixel) over real Bluetooth and played it through real Lyrion players (`docs/PILOT.md`,
->   `reports/G1*.md`). The strict multi-room gate **G1-S is not passed**, the audio work is paused, no iPhone result is recorded, and the
->   pilot's systemd unit and the MP3 trial have no recorded Pi results.
-> * **Never booted:** the Buildroot appliance images are built but have **never** run on any board. Network management, A/B updates,
->   rollback, factory reset and the flash tool are verified only against simulated radios, Bluetooth, partitions and cards.
+> * **Appliance image on a Pi 3 B+, first day (2026-12-14):** flashed, set up, updated twice over the air (A/B), and a Pixel's music was
+>   audible on a Lyrion sync group of two Squeezelite-ESP32 players with **MP3 320 kbit/s**, for minutes, not hours. **WAV did not play**
+>   on those players (cause unknown). Not tested on hardware: rollback, power cut, Wi-Fi/hotspot, factory reset, strict pairing, the
+>   per-phone switch, other player types, any long run (`docs/HARDWARE_GATE_CHECKLIST.md`).
+> * **Earlier pilot (operator-reported)** on stock Raspberry Pi OS: `docs/PILOT.md`, `reports/G1*.md`. The strict multi-room gate **G1-S is
+>   not passed** and no iPhone result is recorded.
+> * The Pi Zero 2 W and Pi 4 images have **never** run on a board.
 > * The gates in `docs/HARDWARE_GATE_CHECKLIST.md` are outstanding.
+> * First flash of an internal development image and later updates (German): `docs/FIRST_FLASH_AND_OTA.de.md`.
 
 **Try it now - interactive demo** (Docker + Compose + make, nothing else on the host; `docs/DEMO.md`, German: `docs/DEMO.de.md`).
 **Requirements: Docker Engine >= 24.0 and Docker Compose (v2 plugin) >= 2.20** - see `docs/DOCKER_REQUIREMENTS.md` for how these minimums were
@@ -121,11 +123,13 @@ docker compose run --rm -T runner curl -s http://appliance:8099/connect    # sim
 On a target device (untested on hardware): `python3 -m btbridge.appliance --data <dir> --source bluez --http-port 80 --https-port 443`.
 
 ## Design in one paragraph
-Phone PCM goes through `LiveFeeder` into a bounded `PcmRing`, then out over HTTP as `/s/<token>/<session>.wav|flac`, and LMS plays it via
-`playlist play`. The `Controller` only ever plays its own URL and removes its own URL; it never stops anything else and never powers players
+Phone PCM goes through `LiveFeeder` into a bounded `PcmRing`, then out over HTTP as `/s/<token>/<session>.mp3` (the appliance: MP3
+320 kbit/s only, `--mp3-only`; self-built installations may choose `wav` or `flac`), and LMS plays it via `playlist play`. The `Controller` only ever plays its own URL and removes its own URL; it never stops anything else and never powers players
 off. `ApplianceService` adds persistent settings (applied in place), owner authentication, monitoring, read-only-by-default MQTT/Home Assistant,
 local access (mDNS, HTTPS, Host validation), health checks and crash recovery. The WebUI and MQTT only talk to the service. See
 `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/SECURITY.md` and `docs/LOCAL_ACCESS_TLS.md`.
+
+Changes per development version: `docs/RELEASE_NOTES.md`.
 
 ## Git
 Central repository: **https://github.com/iskaron/hifi-bridge** (remote `origin`, DECISIONS #70; private until the owner releases it). CI runs on GitHub Actions, official

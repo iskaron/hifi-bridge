@@ -42,6 +42,7 @@ class DeviceManagement(Protocol):
     paired_devices() -> [{"address": "AA:..", "name": str, "connected": bool, "trusted": bool}]
     remove_device(address)   forget a paired phone (it must pair again inside a pairing window)
     set_alias(name)          the Bluetooth name guests see
+    set_device_policy(disabled, unblock) / enforce_devices()   optional: switch a bonded device off and on, bond kept
     """
     def paired_devices(self) -> list[dict]: ...
     def remove_device(self, address: str) -> bool: ...

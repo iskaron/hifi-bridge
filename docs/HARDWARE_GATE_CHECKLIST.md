@@ -173,6 +173,8 @@ that was not tested.
   A console reset while the service runs restarts it once without help (new PID, no loop, new setup code printed), and the network is
   back on Ethernet/DHCP with the old Wi-Fi gone (DECISIONS #150).
   *Software evidence (UNIT with a fake bus, INTEGRATION over a private D-Bus with a fake BlueZ; not a hardware result).*
+- [ ] P8-5 First start with Bluetooth unavailable (e.g. `bluetoothd` masked in a test image): WebUI reachable, "Bluetooth unavailable"
+  shown, recovers without a restart once BlueZ is back; a trial boot of an update without Bluetooth rolls back (DECISIONS #151).
 - [ ] P8-4 Boot-environment warning (DECISIONS #149): after P3-6/P3-12 the update page shows the fallback warning on the boot with
   `hifi.bootenv=reset`, and no longer after the next ordinary boot.
 - [ ] P8-3 Power cut during each request, 5×: each runs exactly once in effect (no second reset after completion).
@@ -183,6 +185,42 @@ that was not tested.
 - [ ] S-3 No secret in the image (scan the image for keys and passwords). Only public certificates in `/etc/rauc/keyring.pem`.
 
 ---
+
+### Reported by the owner, 2026-12-14 (Pi 3 B+, image 0.3.1-dev, OTA to 0.3.2-dev)
+Recorded from the owner's report; not reproduced or observed by the developer. It does not tick the boxes above where their wording asks
+for more than listed here.
+* Passed: flash with the Linux GUI (checksums, 31.7 GB card written, read back, provisioned; system NVMe with LUKS/LVM refused); boot as
+  `hifi-bridge.local`; device CA and HTTPS authenticated; owner wizard; Ethernet with DHCP, IPv6, mDNS, NTP, firewall, data partition
+  growth; Pixel pairing (Just Works), window closed afterwards.
+* Passed: RAUC update A (0.3.1-dev) -> B (0.3.2-dev): upload, signature, install, restart, confirmed; A still bootable; password, name,
+  Lyrion target and bond kept; Pixel reconnected with the window closed.
+* **Failed: no audio** (PipeWire not reachable for the service user; DECISIONS #153). AVRCP titles arrived, Lyrion was reachable.
+* Not tested: rollback, power cut, WLAN, hotspot.
+
+### 0.3.3-dev on the Pi, 2026-12-14
+OTA B (0.3.2-dev) -> A (0.3.3-dev), health check passed, settings and bond kept (observed by the developer through the device's HTTPS
+interface). So both directions of the A/B update have run once (A->B->A); **no rollback** was done.
+* **WAV: failed** on two Squeezelite-ESP32 players (`squeezeesp32 v1.0-500-32`): no sound, stream restarted every 2-4 s (DECISIONS #155,
+  OPEN_QUESTIONS #126).
+* **MP3 320: audible** (owner), quiet; measured for about 1.5 minutes without restart or new connection. Not a stability result.
+* Reported by the owner: with MP3 ICY on, a Nest Hub shows the title; a manual track change takes about 4 s (accepted).
+* Not tested: rollback, power cut, WLAN, hotspot, strict pairing, other player types (Classic, Squeezelite) with the appliance, a soak
+  run, reconnect behaviour after a reboot over time.
+
+### 0.3.4-dev (open)
+- [ ] P8-M1 Update from 0.3.3-dev with MP3+ICY set: both unchanged; no WAV/FLAC choice on the playback page; music audible.
+- [ ] P8-M2 MP3 soak: 30 minutes on the sync group with pause, resume and track changes; no restart, no drop-out.
+- [ ] P8-D1 Switch the connected, playing Pixel off: it disconnects, only our stream stops; it cannot connect, also with the pairing
+      window open and after a reboot.
+- [ ] P8-D2 Switch it on: nothing connects by itself; connecting from the phone works without pairing again.
+- [ ] P8-D3 With radio on the player, switching a phone off changes nothing on the player; a second bonded phone is unaffected.
+- [ ] P8-D4 Remove a switched-off phone, then pair it again: it pairs (no leftover block).
+
+### 0.3.3-dev (open)
+- [ ] P7-A1 After the update the diagnostics show `audio_stack: ok`; a phone's music is **audible** on the Lyrion player for 10 minutes.
+- [ ] P7-A2 With the audio service stopped (console) the dashboard says "No sound possible" within a minute.
+- [ ] P7-P1 Strict pairing on: a new Pixel shows the same six digits as the WebUI; allow -> bonded; deny and no answer -> not bonded.
+- [ ] P7-P2 Strict pairing on: the already bonded Pixel reconnects without a prompt; a device without display/keys cannot stay bonded.
 
 ## G3 – Flash tool on real computers (test computers and test cards, never the dev machine)
 - [ ] F-1 Disk list on Windows 11, macOS (Apple Silicon) and Ubuntu: only the SD card is offered; the system disk and USB hard disks are not.

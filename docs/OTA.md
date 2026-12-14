@@ -88,8 +88,10 @@ the attempt counter can fall back. Residual risks (HARDWARE-PENDING, G2 P3-5/P3-
 * the saved environment keeps board values U-Boot only sets when missing (`serial#`, `usbethaddr`/`ethaddr`, `fdtfile`) from the first Pi
   the card booted in (unchanged behaviour, noted for card moves between boards).
 
+Operator-triggered updates from a computer: `scripts/ota_push.py`, runbook docs/FIRST_FLASH_AND_OTA.de.md (DECISIONS #152).
+
 `hifi-bridge-health.service` (after `hifi-bridge.service`) waits up to 300 s until all checks pass: `/data` is a mount point, the
-state directory is writable (write + fsync + delete), `/healthz` on 127.0.0.1:80 says `ok` or `degraded` (this also proves the WebUI
+state directory is writable (write + fsync + delete), on the first boot of an update also Bluetooth (DECISIONS #151), `/healthz` on 127.0.0.1:80 says `ok` or `degraded` (this also proves the WebUI
 answers; `degraded` such as "Lyrion unreachable" is healthy on purpose) and RAUC answers. Then:
 
 | Situation | Action |

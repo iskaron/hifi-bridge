@@ -128,6 +128,8 @@ def software_card(req, i) -> str:
             rows.append((label, esc(f'{s["version"] or t("upd.slot.empty")} · {state}' + (f' · {" · ".join(tags)}' if tags else ""))))
     else:
         rows.append(("upd.slots", esc(t("upd.rauc_unavailable"))))
+    if rv.get("busy"):
+        rows.append(("upd.slots", esc(t("upd.rauc_busy"))))
     tr = i["trust"]
     rows.append(("upd.trust", esc(t("upd.trust." + (tr.get("mode") or "none")))))
     src = tr.get("official_source")
@@ -264,6 +266,8 @@ def api_update(req):
     i = m.info()
     pr = i.get("progress") or {}
     return _srv().json_response({"managed": True, "phase": i["phase"], "phase_text": req.t("upd.phase." + i["phase"]),
+                                 "version": i["version"], "staged_version": (i.get("staged") or {}).get("version"),
+                                 "result": (i.get("result") or {}).get("kind"),
                                  "progress": {"done": pr.get("done", 0), "total": pr.get("total", 0), "message": pr.get("message", "")},
                                  "reboot_required": i["reboot_required"], "error": (i.get("error") or {}).get("code")})
 

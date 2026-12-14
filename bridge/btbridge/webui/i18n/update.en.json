@@ -126,6 +126,7 @@
  "upd.phase.uploading": "Receiving the update …",
  "upd.phase.verifying": "Checking the signature …",
  "upd.progress": "Progress",
+ "upd.rauc_busy": "The update service is busy writing the new version; this view is from a moment ago.",
  "upd.rauc_unavailable": "The update service (RAUC) is not reachable.",
  "upd.reason.boot_failed": "It did not finish starting.",
  "upd.reason.health_check_failed": "The check after the start failed.",

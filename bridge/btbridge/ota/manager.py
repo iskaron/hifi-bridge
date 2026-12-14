@@ -422,12 +422,17 @@ class UpdateManager:
         return os.path.join(self.ota_dir, BUNDLE)
 
     # ---------------------------------------------------------------- read side
+    _last_rauc_view: dict | None = None
+
     def _rauc_view(self) -> dict:
         try:
             props = self.rauc.properties()
             slots = self.rauc.slots()
             primary = self.rauc.primary()
         except (RaucUnavailable, RaucError) as e:
+            # while it writes a slot RAUC can be too busy to answer (seen on hardware at 99 %): that is not "unreachable"
+            if self.state.read()["phase"] == "installing" and self._last_rauc_view:
+                return {**self._last_rauc_view, "busy": True}
             return {"available": False, "error": str(e)}
         known = load_json(os.path.join(self.ota_dir, "slots.json"), {}) or {}
         booted = props.get("BootSlot")
@@ -438,9 +443,10 @@ class UpdateManager:
             out.append({"name": s["name"], "bootname": b, "booted": b == booted, "primary": s["name"] == primary,
                         "boot_status": s.get("boot-status", "unknown"), "version": version,
                         "installed": s.get("installed.timestamp")})
-        return {"available": True, "compatible": props.get("Compatible"), "booted": booted, "operation": props.get("Operation"),
-                "last_error": props.get("LastError"), "progress": progress_of(props), "slots": out,
-                "primary": primary}
+        self._last_rauc_view = {"available": True, "compatible": props.get("Compatible"), "booted": booted,
+                                "operation": props.get("Operation"), "last_error": props.get("LastError"),
+                                "progress": progress_of(props), "slots": out, "primary": primary}
+        return self._last_rauc_view
 
     def info(self) -> dict:
         self._reboot_timeout()

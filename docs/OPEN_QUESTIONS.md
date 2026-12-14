@@ -410,3 +410,23 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
      no.** The Pi OS pilot and every shared host keep their pairings; only the appliance unit passes `--own-bluetooth`.
 121. ~~**Console factory reset while the service runs**~~ **resolved by DECISIONS #150** (owner, 2026-12-14): on the appliance the running
      service restarts by itself after a successful reset. A shared-host service is not restarted; the command says to do it.
+
+## Added with the first-flash preparation (2026-12-14, DECISIONS #151/#152)
+122. **The temporary development update CA expires 2027-11-18.** Devices flashed with it then refuse every bundle. Rotation through an
+     update (old signature, image trusting a new CA) is untested; decide before that date, or before release keys replace it.
+123. **First boot on hardware is unproven** (gate G2): no image of this tree has started on a board.
+
+## Added with 0.3.3-dev (2026-12-14, DECISIONS #153/#154)
+124. **Audio fix and strict pairing are unproven on hardware.** Open: audible capture on the Pi with a phone; that the Pixel negotiates
+     numeric comparison against `DisplayYesNo`; the time the phone waits for the owner (25 s assumed); behaviour with a device without
+     input/output (must end up unpaired); WirePlumber detection in diagnostics on the image (PipeWire 1.2.8; tested with 1.4.2).
+125. **Flash tool: first start from a shell with a Python venv showed no window** (hardware, 2026-12-14); after `deactivate` it worked.
+     Cause not established. Separately found and fixed: the bundled fontconfig broke the GTK platform theme (undefined symbol
+     `FcConfigSetDefaultSubstitute`). If it recurs: run with `QT_DEBUG_PLUGINS=1` and keep the output.
+126. **Why WAV does not play on the Squeezelite-ESP32 players is unknown** (hardware, 2026-12-14). Lyrion trace: buffer filled, `STMd`
+     0.1-2 s later without output, then `STMu` and stop; no `STMn`. Not examined: whether these players play other PCM/WAV sources, the
+     firmware's PCM decoder, WAV on a Squeezebox or Squeezelite target from the appliance.
+127. **The phone switch is unproven on hardware:** `Blocked` on the Pi's BlueZ/kernel, the Pixel's reaction, survival of a reboot and of an
+     A/B update, re-enable without re-pairing.
+128. **Low playback level** (2026-12-14): players at Lyrion volume 39; whether the captured signal is also attenuated by the phone's
+     volume is unmeasured.

@@ -28,6 +28,25 @@ def resolve(setting: str, locale: QLocale | None = None) -> str:
     return setting if setting in LANGS else system_language(locale)
 
 
+_QT_TRANSLATORS: list = []
+
+
+def install_qt_translator(lang: str) -> None:
+    """Qt's own texts (Save, Cancel, Yes, No, the file dialog) follow the language of the program, not only our strings."""
+    from PySide6.QtCore import QCoreApplication, QLibraryInfo, QTranslator
+    app = QCoreApplication.instance()
+    if app is None:
+        return
+    while _QT_TRANSLATORS:
+        app.removeTranslator(_QT_TRANSLATORS.pop())
+    if lang == "en":                                    # Qt's built-in texts
+        return
+    translator = QTranslator(app)
+    if translator.load(f"qtbase_{lang}", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+        _QT_TRANSLATORS.append(translator)
+
+
 class I18n(QObject):
     changed = Signal()
 

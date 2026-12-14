@@ -55,7 +55,7 @@ def dynamic_keys():
                                       "unreadable", "cancelled")}
     keys |= {f"src.err.{c}" for c in ("unreachable", "not_found_or_private", "forbidden", "http_error", "bad_response", "bad_url")}
     keys |= {f"image.{a}.{k}" for a in ("file", "browse") for k in ("image", "manifest", "signature")}
-    keys |= {"image.stage.download", "image.stage.verify", "write.stage.prepare", "write.stage.write", "write.stage.verify",
+    keys |= {"image.stage.download", "image.stage.verify", "write.stage.prepare", "write.stage.write", "write.stage.flush", "write.stage.verify",
              "confirm.kind.official", "confirm.kind.custom", "settings.key.official", "settings.key.custom", "image.ok.official",
              "image.ok.custom"}
     keys |= {"detail"}                                                    # the only key without a dot
@@ -325,3 +325,21 @@ def test_app_without_options_keeps_the_saved_theme(qtbot, env, capsys):
     env.services.settings.values["theme"] = "dark"
     assert APP.main(["--self-test"], services=env.services) == 0
     assert QApplication.instance().palette().window().color().name() == T.DARK["bg"]
+
+
+def test_qt_button_texts_follow_the_program_language(qtbot, qapp):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from hififlash.gui.i18n import install_qt_translator
+    B = QDialogButtonBox.StandardButton
+
+    def texts():
+        box = QDialogButtonBox(B.Save | B.Cancel)
+        qtbot.addWidget(box)
+        return {box.button(b).text().replace("&", "") for b in (B.Save, B.Cancel)}
+    try:
+        install_qt_translator("de")
+        assert texts() == {"Speichern", "Abbrechen"}
+    finally:
+        install_qt_translator("en")
+    assert texts() == {"Save", "Cancel"}

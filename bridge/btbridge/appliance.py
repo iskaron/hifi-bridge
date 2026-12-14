@@ -55,6 +55,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--dbus", default="SYSTEM")
     ap.add_argument("--own-bluetooth", action="store_true",
                     help="this installation owns the host's Bluetooth (appliance image): a factory reset removes ALL bonds")
+    ap.add_argument("--mp3-only", action="store_true",
+                    help="appliance image: MP3 320 kbit/s is the only stream format; WAV/FLAC settings are moved to it")
     ap.add_argument("--proc-root", default="/proc")
     ap.add_argument("--thermal-path", default="/sys/class/thermal/thermal_zone0/temp", help='"" disables temperature reading')
     ap.add_argument("--no-mqtt", action="store_true")
@@ -92,9 +94,14 @@ def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = Non
     """Start everything and block until SIGINT/SIGTERM (or until ``done`` is set - tests), or until a factory reset asks for a
     restart (exit code RESTART_EXIT)."""
     say = lambda m: print(m, flush=True)                     # noqa: E731
+    lock = livereset.ServiceLock(a.data)                     # FIRST: a console reset from here on restarts this process
+    own = getattr(a, "own_bluetooth", False)
     reset = "none"
-    if livereset.running(a.data) is None:                    # BEFORE anything reads or writes the data
-        reset = recovery.finish_pending(a.data, log=say)
+    if lock.acquire(livereset.APPLIANCE if own else livereset.SHARED):
+        reset = recovery.finish_pending(a.data, log=say)     # BEFORE anything reads or writes the data
+    else:
+        say("another process holds the data directory lock; a console factory reset will not restart this one")
+    stale_request = (livereset.request(a.data) or {}).get("id")      # only a completion that failed leaves one
     if reset == "finished" and getattr(a, "run_dir", None):   # the previous owner's fault history (RAM)
         try:
             os.unlink(os.path.join(a.run_dir, "faults.jsonl"))
@@ -113,14 +120,11 @@ def run(a, source, ready: Callable[[ApplianceService, WebUI], None] | None = Non
             ota_manager.prepare_data(a.data, log=lambda m: print(m, flush=True))
         except Exception as e:                                # review N-4: never keep the WebUI down (restart loop)
             print(f"snapshot restore step failed ({type(e).__name__}: {e}) - the bridge starts without it", file=sys.stderr, flush=True)
-    lock = livereset.ServiceLock(a.data)                     # after the boot files: a reset from /boot never asks for a restart
-    own = getattr(a, "own_bluetooth", False)
-    if not lock.acquire(livereset.APPLIANCE if own else livereset.SHARED):
-        say("another process holds the data directory lock; a console factory reset will not restart this one")
     svc = ApplianceService(a.data, source=source, stream_port=a.stream_port, advertise_host=a.advertise_host,
                            monitor=SystemMonitor(proc=a.proc_root, thermal=a.thermal_path or None, data_dir=a.data),
                            mqtt_factory=None if a.no_mqtt else MqttBridge, run_dir=getattr(a, "run_dir", None),
-                           own_bluetooth=getattr(a, "own_bluetooth", False))
+                           own_bluetooth=getattr(a, "own_bluetooth", False), mp3_only=getattr(a, "mp3_only", False))
+    svc._old_request = stale_request                        # a reset made while this process was starting still restarts it
     if a.no_mdns:
         svc.store.update({"mdns_enabled": False})
     svc.access = LocalAccess(svc.store, a.data, svc.instance_id(), a.http_port, a.https_port or 0, log=svc.logs)

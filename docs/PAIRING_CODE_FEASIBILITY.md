@@ -1,3 +1,6 @@
+> **Update 2026-12-14:** option B is implemented as an opt-in mode (DECISIONS #154), hardware validation open (OPEN_QUESTIONS #124).
+> The analysis below is the state of 2026-11-25; option D (fixed code) remains rejected.
+
 # Owner-defined pairing code — feasibility (feature B; analysis only, NOTHING prototyped, NOTHING implemented)
 
 Status 2026-11-25. Source: this repository's agent (`bridge/btbridge/adapters/bluez/adapter.py` l.76, 185–190:

@@ -77,12 +77,12 @@ def reset_owner_password(data_dir: str) -> str:
     return Auth(store).reset_with_new_setup_code()
 
 
-def factory_reset(data_dir: str) -> list[str]:
+def factory_reset(data_dir: str, live: bool = True) -> list[str]:
     """Removes the bridge's own files and requests the removal of all Bluetooth bonds (carried out by the service, ``bonds``).
     While a service runs, it also leaves the request that restarts it and repeats the removal (``livereset``). Raises on failure;
-    a failed reset never restarts anything."""
+    a failed reset never restarts anything. ``live=False``: a boot-partition request, processed before anything reads the data."""
     bonds.request(data_dir)                                # first: a power cut must not leave a reset device that keeps its bonds
-    if livereset.running(data_dir) is None:
+    if not live or livereset.running(data_dir) is None:
         return _remove_own_files(data_dir)
     ident = f"{time.time_ns()}-{os.getpid()}"
     livereset.mark(data_dir, "running", ident)             # killed from here on: the next start completes the confirmed reset
@@ -223,7 +223,7 @@ def boot_request(data_dir: str, boot_dir: str, hooks: dict | None = None) -> str
     elif action == "network-reset":
         text = f"{stamp} {network_reset(data_dir)}\n"
     else:
-        removed = factory_reset(data_dir)
+        removed = factory_reset(data_dir, live=False)
         text = (f"{stamp} factory reset: {len(removed)} file(s) removed. A new setup code is created on the next start.\n"
                 f"   {BONDS_TEXT}\n")
     hooks.get("after_action", lambda: None)()

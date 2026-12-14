@@ -200,6 +200,11 @@ def test_03_settings_overview_and_sections_on_a_phone(chromium):
     assert 'checkbox "Allow opening the pairing window via MQTT"' in mqtt_tree and "[checked]" not in mqtt_tree.split("pairing window via MQTT")[1][:20]
     for path, name in (("/pairing", "pairing"), ("/diagnostics", "diagnostics"), ("/system", "system"), ("/trust", "trust")):
         page.goto(BASE + path); no_overflow(page); axe_ok(page, name); shot(page, f"07-{name}-mobile-light")
+    page.goto(BASE + "/diagnostics")                                             # authenticated fetch -> blob, not a navigation download
+    with page.expect_download() as dl:
+        page.get_by_role("link", name="Download").click()
+    assert dl.value.url.startswith("blob:") and dl.value.suggested_filename == "bridge-diagnostics.json"
+    assert "audio_capture" in json.load(open(dl.value.path()))
     page.goto(BASE + "/system")
     expect(page.get_by_role("heading", name="Last 2 hours")).to_be_visible()      # trend card; graphs need >= 2 samples (30 s apart)
     graphs = page.locator("figure.spark svg[role=img]").count()
@@ -256,3 +261,39 @@ def test_05_https_trusted_after_installing_the_local_ca_refused_without_it(pw, c
     c.close()
     with open(f"{SHOTS}/axe-results.json", "w") as fh:
         json.dump(AUDITS, fh, indent=1, sort_keys=True)
+
+
+def test_06_device_switch_and_the_mp3_only_playback_page(chromium):
+    errors = []
+    ctx, page = new_page(chromium, errors, storage_state=STATE["storage"], **MOBILE)
+    page.goto(BASE + "/")                                                       # the language the earlier tests left
+    page.locator('form[action="/lang"] button[value="en"]').click() if page.locator('form[action="/lang"] button[value="en"]').count() else None
+    sim("connect")
+    page.goto(BASE + "/pairing")
+    german = page.locator("html").get_attribute("lang") == "de"
+    off, on, state = (("Deaktivieren", "Aktivieren", "Deaktiviert – kann sich nicht verbinden") if german
+                      else ("Switch off", "Switch on", "Switched off – cannot connect"))
+    row = page.locator("li.device").first
+    name = row.locator('input[name="label"]')
+    assert name.bounding_box()["width"] > 100, "the name field must be visible, not only present"
+    name.fill("Kitchen phone")
+    row.locator('form[action="/devices/label"] button').click()
+    expect(page.locator("li.device strong").first).to_have_text("Kitchen phone")
+    no_overflow(page); axe_ok(page, "pairing-switch"); shot(page, "15-pairing-device-switch-mobile")
+    page.once("dialog", lambda d: d.accept())
+    row.locator('form[action="/devices/enabled"] button').click()
+    expect(page.locator("li.device").first).to_contain_text(state)
+    expect(page.locator('li.device form[action="/devices/enabled"] button')).to_contain_text(on)
+    assert sim("connect")["status"]["bridge"]["bluetooth_connection"] == "disconnected", "a switched-off phone must not connect"
+    no_overflow(page); axe_ok(page, "pairing-switched-off"); shot(page, "16-pairing-switched-off-mobile")
+    page.locator('li.device form[action="/devices/enabled"] button').click()
+    expect(page.locator('li.device form[action="/devices/enabled"] button')).to_contain_text(off)
+    expect(page.locator("li.device strong").first).to_have_text("Kitchen phone")     # the name survived off and on
+    page.set_viewport_size({"width": 1000, "height": 800})
+    no_overflow(page); shot(page, "18-pairing-device-switch-wide")
+    page.goto(BASE + "/settings/playback")
+    assert page.locator('select[name="stream_format"]').count() == 0 and page.locator('input[name="icy_mp3"]').count() == 1
+    expect(page.locator("main")).to_contain_text("MP3 320 kbit/s")
+    no_overflow(page); axe_ok(page, "settings-playback-mp3-only"); shot(page, "17-settings-playback-mp3-only-mobile")
+    ctx.close()
+    assert not errors, errors

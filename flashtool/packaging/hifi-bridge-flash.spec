@@ -33,6 +33,13 @@ helper = Analysis([os.path.join(HERE, "entry_helper.py")], pathex=PATHS, datas=[
                                  "hififlash.platforms.win32api", "hififlash.platforms.simulated", "hififlash.platforms.posixio"],
                   excludes=["tkinter", "PySide6", "shiboken6", "cryptography"])
 
+if sys.platform.startswith("linux"):
+    # fontconfig and freetype must be the HOST's: the GTK platform theme loads the host's Pango, which needs a fontconfig at least as
+    # new as itself (seen on hardware: "libpangoft2: undefined symbol FcConfigSetDefaultSubstitute" with the bundled, older one).
+    HOST_LIBS = ("libfontconfig.so", "libfreetype.so")
+    gui.binaries = [b for b in gui.binaries if not os.path.basename(b[0]).startswith(HOST_LIBS)]
+    helper.binaries = [b for b in helper.binaries if not os.path.basename(b[0]).startswith(HOST_LIBS)]
+
 gui_exe = EXE(PYZ(gui.pure), gui.scripts, [], exclude_binaries=True, name="hifi-bridge-flash", console=False,   # noqa: F821
               icon=ICO if WIN and os.path.isfile(ICO) else None)
 helper_exe = EXE(PYZ(helper.pure), helper.scripts, [], exclude_binaries=True, name="hififlash-helper", console=True,   # noqa: F821

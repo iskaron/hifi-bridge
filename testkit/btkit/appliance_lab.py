@@ -107,7 +107,7 @@ def main(argv=None) -> int:
             print(f"boot files before the network agent: provisioning={r['provisioning']['result']}", flush=True)
         argv += ["--net-agent", start_sim_network(data, port)]
     a = appliance.parser().parse_args(argv)
-    sim = SimulatedA2dpSource()
+    sim = SimulatedA2dpSource(device="02:00:00:00:00:A1")      # an address, so the per-device switch is shown
     return appliance.run(a, sim, ready=lambda svc, ui: control(sim, svc, sim_port))
 
 

@@ -151,6 +151,14 @@ No signing key or certificate is in the repository; signing is an owner task (G3
 Actions with the owner's certificate in the protected environment `macos-signing` (setup guide docs/MACOS_SIGNING.md); Windows: open. AppImage/Flatpak were not chosen: the tarball +
 installer keeps pkexec's exact-path policy working (an AppImage mounts at a random path).
 
+**Linux runtime requirements** (measured on the 2026-12-14 build): x86_64, glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+), `pkexec`,
+and for X11 the XCB libraries `libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0
+libxcb-shape0` (not bundled). The entry points remove the bootloader's `LD_LIBRARY_PATH` (`hififlash/frozen.py`), so `lsblk`, `umount`
+and `pkexec` load the system's libraries, not the bundled ones.
+
+The package deliberately does **not** bundle fontconfig and FreeType: the GTK platform theme loads the computer's Pango, which needs
+its own (newer) fontconfig. Both libraries are present on every desktop installation.
+
 ## 10. Tested vs. not tested
 | Statement | Evidence |
 |---|---|

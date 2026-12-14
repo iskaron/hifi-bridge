@@ -773,12 +773,15 @@ class WritePage(Page):
 
     def _progress(self, stage: str, done, total) -> None:
         if self.stage_key != "write.cancelling":
-            self.stage_key = f"write.stage.{stage}" if stage in ("prepare", "write", "verify") else self.stage_key
+            self.stage_key = f"write.stage.{stage}" if stage in ("prepare", "write", "flush", "verify") else self.stage_key
+        busy = stage == "flush"                          # no byte count while the system writes its cache back
+        self.bar.setRange(0, 0 if busy else 1000)
         self.bar.setValue(int(1000 * done / total) if total else 0)
-        self.amount.setText(self.tr("write.amount", done=f"{done / MB:.0f}", total=f"{total / MB:.0f}"))
+        self.amount.setText("" if busy else self.tr("write.amount", done=f"{done / MB:.0f}", total=f"{total / MB:.0f}"))
         self.refresh()
 
     def _done(self, result: dict) -> None:
+        self.bar.setRange(0, 1000)
         self.state.result = result
         self.cancel.setEnabled(False)
         self.changed.emit()
@@ -787,6 +790,7 @@ class WritePage(Page):
     def _failed(self, e: Exception) -> None:
         self.cancel.setEnabled(False)
         self.stage_key = "write.failed"
+        self.bar.setRange(0, 1000)
         self.message.setText(error_text(self.tr, e))
         self.fail.setVisible(True)
         self.refresh()

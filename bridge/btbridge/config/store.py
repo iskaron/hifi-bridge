@@ -100,6 +100,7 @@ class ConfigStore:
         self._lock = threading.RLock()
         self._apply_lock = threading.RLock()            # one update (persist + listeners) at a time, in order (review L2)
         self._listeners: list[Callable[[dict], None]] = []
+        self._pinned: dict[str, Any] = {}               # values this installation does not let anyone change
         raw = _load(self.settings_path, log) or {}
         if stored_version(raw) is None:
             log(f"config: malformed schema_version {raw.get('schema_version')!r}; treated as version {SCHEMA_VERSION}")
@@ -146,6 +147,7 @@ class ConfigStore:
         Updates are serialised including their listeners, so the runtime applies them in the order they were stored (two
         concurrent saves used to reach the listeners in reverse order: review L2). Reads never wait for this."""
         clean = validate(changes)
+        clean.update({k: v for k, v in self._pinned.items() if k in clean})     # e.g. an old backup that says WAV
         with self._apply_lock:
             with self._lock:
                 changed = {k: v for k, v in clean.items() if self._settings.get(k) != v}
@@ -161,6 +163,11 @@ class ConfigStore:
                 except Exception as e:                  # a listener must never break persistence
                     self.log(f"config listener error: {type(e).__name__}: {e}")
         return changed
+
+    def pin(self, values: dict) -> None:
+        """Set these values now and keep them against every later change (WebUI, restore, provisioning)."""
+        self._pinned.update(validate(values))
+        self.update(values)
 
     def on_change(self, fn: Callable[[dict], None]) -> None:
         self._listeners.append(fn)

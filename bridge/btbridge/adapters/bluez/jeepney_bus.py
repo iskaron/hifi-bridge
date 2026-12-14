@@ -108,8 +108,25 @@ class JeepneyBus:
 
     def _register_agent_with_bluez(self) -> None:
         path, _, capability = self._agent
-        self.call("/org/bluez", IF_AGENT_MANAGER, "RegisterAgent", "os", (path, capability))
+        try:
+            self.call("/org/bluez", IF_AGENT_MANAGER, "RegisterAgent", "os", (path, capability))
+        except BusError as e:
+            if "AlreadyExists" not in str(e):               # a retry after a half-finished start
+                raise
         self.call("/org/bluez", IF_AGENT_MANAGER, "RequestDefaultAgent", "o", (path,))
+
+    def set_agent_capability(self, capability: str) -> None:
+        """BlueZ takes the IO capability from the default agent: unregister, then register again with the new one."""
+        if not self._agent:
+            return
+        path, handler, _ = self._agent
+        self._agent = (path, handler, capability)
+        try:
+            self.call("/org/bluez", IF_AGENT_MANAGER, "UnregisterAgent", "o", (path,))
+        except BusError as e:
+            if "DoesNotExist" not in str(e):
+                raise
+        self._register_agent_with_bluez()
 
     def reregister_agent(self) -> None:
         if self._agent:
@@ -159,14 +176,34 @@ class JeepneyBus:
         try:
             if member in ("Release", "Cancel"):
                 self.router.send(new_method_return(msg))
+                handler(member, "", ())
                 return
-            handler(member, device, tuple(msg.body))
+            later = handler(member, device, tuple(msg.body))
+            if callable(later):
+                threading.Thread(target=self._agent_reply_later, args=(msg, later), daemon=True, name="bluez-agent-wait").start()
+                return
             self.router.send(new_method_return(msg))
         except Rejected as e:
             self.router.send(new_error(msg, "org.bluez.Error.Rejected", "s", (str(e),)))
         except Exception as e:
             self.log(f"agent handler error: {type(e).__name__}: {e}")
             self.router.send(new_error(msg, "org.bluez.Error.Failed", "s", (str(e),)))
+
+    def _agent_reply_later(self, msg, wait) -> None:
+        from jeepney import new_error, new_method_return
+        try:
+            try:
+                wait()
+                reply = new_method_return(msg)
+            except Rejected as e:
+                reply = new_error(msg, "org.bluez.Error.Rejected", "s", (str(e),))
+            except Exception as e:
+                self.log(f"agent handler error: {type(e).__name__}: {e}")
+                reply = new_error(msg, "org.bluez.Error.Failed", "s", (type(e).__name__,))
+            if not self._stop.is_set():
+                self.router.send(reply)
+        except Exception as e:
+            self.log(f"agent reply failed: {type(e).__name__}: {e}")
 
     def close(self) -> None:
         self._stop.set()

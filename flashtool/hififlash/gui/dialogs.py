@@ -28,6 +28,7 @@ class SettingsDialog(QDialog):
         self.ctx = ctx
         tr = ctx.i18n.tr
         self.setWindowTitle(tr("settings.title"))
+        self.setMinimumWidth(680)                       # German labels, a URL and fingerprints: never cut off at the default size
         lay = QVBoxLayout(self)
         form = QFormLayout()
         self.lang = QComboBox()
@@ -39,6 +40,7 @@ class SettingsDialog(QDialog):
             self.theme.addItem(tr(f"settings.theme.{v}"), v)
         self.theme.setCurrentIndex(max(0, self.theme.findData(ctx.services.settings["theme"])))
         self.source = QLineEdit(ctx.services.settings["source"])
+        self.source.setCursorPosition(0)
         for key, w in (("settings.lang", self.lang), ("settings.theme", self.theme), ("settings.source", self.source)):
             lab = QLabel(tr(key))
             lab.setBuddy(w)
@@ -52,16 +54,19 @@ class SettingsDialog(QDialog):
         keys_label = QLabel(tr("settings.keys"))
         self.keys = QListWidget()
         self.keys.setAccessibleName(tr("settings.keys"))
+        self.keys.setWordWrap(True)
+        self.keys.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         keys_label.setBuddy(self.keys)
         lay.addWidget(keys_label)
         lay.addWidget(self.keys)
-        row = QHBoxLayout()
         self.key_name = QLineEdit()
         self.key_name.setPlaceholderText(tr("settings.key.name"))
         self.key_name.setAccessibleName(tr("settings.key.name"))
         self.add = QPushButton(tr("settings.key.add"))
         self.remove = QPushButton(tr("settings.key.remove"))
-        for w in (self.key_name, self.add, self.remove):
+        lay.addWidget(self.key_name)                    # its own line: beside two long buttons the placeholder was cut off
+        row = QHBoxLayout()
+        for w in (self.add, self.remove):
             row.addWidget(w)
         lay.addLayout(row)
         self.message = QLabel()

@@ -132,6 +132,7 @@
  "write.stage.elevate": "Waiting for administrator permission…",
  "write.stage.prepare": "Preparing the card (unmounting)…",
  "write.stage.write": "Writing…",
+ "write.stage.flush": "Finishing writing to the card… this can take several minutes.",
  "write.stage.verify": "Reading back and verifying…",
  "write.cancelling": "Cancelling…",
  "write.failed": "The card was not written.",

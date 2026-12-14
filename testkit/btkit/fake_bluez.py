@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import queue
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
@@ -58,10 +59,15 @@ class PrivateBus:
         self.proc = subprocess.Popen(["dbus-daemon", "--config-file", cfg, "--nofork", "--nopidfile"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         t0 = time.time()
-        while not os.path.exists(self.sock):
-            if time.time() - t0 > 5:
-                raise RuntimeError("private dbus-daemon did not start")
-            time.sleep(0.02)
+        while True:                                   # the socket file exists a moment before the daemon listens on it
+            try:
+                with socket.socket(socket.AF_UNIX) as probe:
+                    probe.connect(self.sock)
+                break
+            except OSError:
+                if time.time() - t0 > 5:
+                    raise RuntimeError("private dbus-daemon did not start")
+                time.sleep(0.02)
 
     def close(self):
         self.proc.terminate()
@@ -203,6 +209,9 @@ class FakeBluez:
                 if self.objects[dev].get("org.bluez.Device1", {}).get("Connected", ("b", False))[1]:
                     self.set_props(dev, "org.bluez.Device1", Connected=False)
                 self.remove_object(dev)
+            elif iface == "org.bluez.AgentManager1" and member == "UnregisterAgent":
+                self.agent = None
+                self.conn.send_message(new_method_return(msg))
             elif iface == "org.bluez.AgentManager1" and member == "RegisterAgent":
                 self.agent = (f[HeaderFields.sender], body[0])
                 self.agent_capability = body[1]

@@ -17,7 +17,7 @@ HIFI_BRIDGE_PACKAGING = $(BR2_EXTERNAL_HIFI_BRIDGE_PATH)/../../packaging
 
 define HIFI_BRIDGE_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/lib/hifi-bridge
-	rsync -a --delete --exclude '__pycache__' --exclude '*.pyc' --exclude '_generate*.py' \
+	rsync -a --chmod=D755,F644 --delete --exclude '__pycache__' --exclude '*.pyc' --exclude '_generate*.py' \
 		$(@D)/btbridge/ $(TARGET_DIR)/usr/lib/hifi-bridge/btbridge/
 endef
 
@@ -41,7 +41,7 @@ endef
 # hifi-boot (group only, no members): write access to the root-owned boot FAT (fstab in post-build.sh). Only hifi-bridge-boot.service
 # joins it (SupplementaryGroups); the service user itself is not a member (review N-14).
 define HIFI_BRIDGE_USERS
-	hifi-bridge 990 hifi-bridge 990 * /var/lib/hifi-bridge - bluetooth,audio Hi-Fi Bridge service
+	hifi-bridge 990 hifi-bridge 990 * /var/lib/hifi-bridge - bluetooth,audio,pipewire Hi-Fi Bridge service
 	- - hifi-boot 991 * - - - Hi-Fi Bridge boot partition writers
 endef
 

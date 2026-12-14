@@ -3,7 +3,7 @@
 [Unit]
 Description=Hi-Fi Bridge (Bluetooth audio for Lyrion)
 Documentation=file:///usr/share/doc/hifi-bridge/SERVICE_SUPERVISION.md
-After=network-online.target bluetooth.service pipewire.service wireplumber.service pipewire-pulse.service
+After=network-online.target bluetooth.service pipewire.socket pipewire.service wireplumber.service pipewire-pulse.service
 Wants=network-online.target bluetooth.service
 StartLimitIntervalSec=600
 StartLimitBurst=20
@@ -11,8 +11,9 @@ StartLimitBurst=20
 [Service]
 Type=notify
 NotifyAccess=main
-ExecStart=/usr/bin/python3 -m btbridge.appliance --data /var/lib/hifi-bridge --run-dir /run/hifi-bridge --source bluez --own-bluetooth --http-port 80 --https-port 443 --updates rauc
+ExecStart=/usr/bin/python3 -m btbridge.appliance --data /var/lib/hifi-bridge --run-dir /run/hifi-bridge --source bluez --own-bluetooth --mp3-only --http-port 80 --https-port 443 --updates rauc
 Environment=PYTHONPATH=/usr/lib/hifi-bridge PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+Environment=PIPEWIRE_RUNTIME_DIR=/run/pipewire
 # health() not 'failed' -> WATCHDOG=1 every 15 s; a hung control loop stops the pings -> SIGABRT + restart
 WatchdogSec=30
 Restart=always
@@ -22,7 +23,9 @@ TimeoutStopSec=15
 KillSignal=SIGTERM
 User=hifi-bridge
 Group=hifi-bridge
-SupplementaryGroups=bluetooth audio
+# pipewire: the system instance's socket is pipewire:pipewire 0660; without this group pw-dump/pw-cat get "Permission denied" and no
+# audio is captured (hardware finding 2026-12-14)
+SupplementaryGroups=bluetooth audio pipewire
 StateDirectory=hifi-bridge
 StateDirectoryMode=0700
 # RAM only (DECISIONS #121): the fault history survives a restart of the service, not a reboot; logs go to the volatile journal
