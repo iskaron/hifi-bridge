@@ -1,6 +1,6 @@
 # Release notes (development versions; there are no releases)
 
-## 0.3.4-dev (in progress; not built into an image, not on hardware)
+## 0.3.4-dev (on the owner's Pi 3 B+ since 2026-12-14; playback and the phone switch not yet tried there)
 * Appliance: MP3 320 kbit/s is the only stream format. WAV/FLAC settings move to MP3 on update; titles (ICY) stay as configured, new
   setups start with them on. A missing encoder is shown as a fault.
 * Pairing page: switch a paired phone off and on again without forgetting it. Removing or factory reset lifts the block first.

@@ -207,7 +207,10 @@ interface). So both directions of the A/B update have run once (A->B->A); **no r
 * Not tested: rollback, power cut, WLAN, hotspot, strict pairing, other player types (Classic, Squeezelite) with the appliance, a soak
   run, reconnect behaviour after a reboot over time.
 
-### 0.3.4-dev (open)
+### 0.3.4-dev (installed 2026-12-14)
+OTA A (0.3.3-dev) -> B (0.3.4-dev), health check passed, read through the device's HTTPS interface: slot B running, slot A (0.3.3-dev)
+bootable; settings unchanged (MP3, ICY on), one bond kept, `audio_stack: ok`, nothing degraded. No playback was started afterwards.
+None of the boxes below is ticked.
 - [ ] P8-M1 Update from 0.3.3-dev with MP3+ICY set: both unchanged; no WAV/FLAC choice on the playback page; music audible.
 - [ ] P8-M2 MP3 soak: 30 minutes on the sync group with pause, resume and track changes; no restart, no drop-out.
 - [ ] P8-D1 Switch the connected, playing Pixel off: it disconnects, only our stream stops; it cannot connect, also with the pairing

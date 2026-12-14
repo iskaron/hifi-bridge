@@ -124,7 +124,7 @@ Danach prüfen:
   vergleichen und erlauben. Bereits gekoppelte Telefone verbinden sich ohne Rückfrage.
 
 ### 0.3.4-dev (nur MP3, Telefone deaktivierbar)
-Noch kein Image oder Bundle gebaut. Beim ersten Start stellt das Gerät WAV/FLAC auf MP3 320 kbit/s um; wer Titel im WAV-Stream hatte,
+Am 2026-12-14 per OTA installiert (Slot B; 0.3.3-dev liegt als Rückfall in Slot A). Beim ersten Start stellt das Gerät WAV/FLAC auf MP3 320 kbit/s um; wer Titel im WAV-Stream hatte,
 behält sie (MP3+ICY); eine vorhandene MP3/ICY-Einstellung bleibt. Unter Kopplung lässt sich jedes Telefon deaktivieren.
 
 **Vor einem Zurückwechseln auf 0.3.3 oder älter: alle Telefone wieder aktivieren.** Die ältere Version kennt den Schalter nicht, BlueZ
