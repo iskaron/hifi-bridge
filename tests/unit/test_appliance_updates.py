@@ -2,7 +2,6 @@
 attached and reconciled, the image's trust record is read, and an owner-requested snapshot restore is applied before the configuration
 loads. Without ``--updates`` nothing changes (no update service)."""
 import json
-import socket
 import threading
 import time
 
@@ -12,13 +11,12 @@ from btbridge.config.store import SCHEMA_VERSION
 from btbridge.ota import manager as M
 from btkit.fake_bluez import PrivateBus
 from btkit.fake_rauc import FakeRauc
+from btkit.ports import free_port
 from btkit.sim_a2dp import SimulatedA2dpSource
 
 
 def free():
-    with socket.socket() as x:
-        x.bind(("127.0.0.1", 0))
-        return str(x.getsockname()[1])
+    return str(free_port())
 
 
 def start(a):

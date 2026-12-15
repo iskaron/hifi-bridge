@@ -129,7 +129,8 @@ off. `ApplianceService` adds persistent settings (applied in place), owner authe
 local access (mDNS, HTTPS, Host validation), health checks and crash recovery. The WebUI and MQTT only talk to the service. See
 `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/SECURITY.md` and `docs/LOCAL_ACCESS_TLS.md`.
 
-Changes per development version: `docs/RELEASE_NOTES.md`.
+Changes per development version: `docs/RELEASE_NOTES.md`. Home Assistant: `docs/MQTT_HOME_ASSISTANT.md`. Playback level:
+`docs/AUDIO_LEVEL.md`. Before a public beta: `docs/PUBLIC_BETA.md`.
 
 ## Git
 Central repository: **https://github.com/iskaron/hifi-bridge** (remote `origin`, DECISIONS #70; private until the owner releases it). CI runs on GitHub Actions, official

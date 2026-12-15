@@ -9,6 +9,7 @@ import time
 import pytest
 from ha import HA
 
+from btbridge import privacy
 from btbridge.mqtt import MqttBridge
 from btbridge.service import ApplianceService
 from btbridge.system import SystemMonitor
@@ -43,12 +44,13 @@ def thermal(tmp_path_factory):
     return p
 
 
-def start(data_dir, thermal, telemetry_s=3600, **settings):
-    svc = ApplianceService(str(data_dir), source=SimulatedA2dpSource(), stream_port=0, advertise_host="bridge", echo=None,
+def start(data_dir, thermal, telemetry_s=3600, source=None, **settings):
+    svc = ApplianceService(str(data_dir), source=source or SimulatedA2dpSource(), stream_port=0, advertise_host="bridge", echo=None,
                            auth_iterations=1000, monitor=SystemMonitor(thermal=str(thermal), data_dir=str(data_dir)),
                            mqtt_factory=lambda s: MqttBridge(s, telemetry_s=telemetry_s))
     svc.store.set_secret("mqtt_password", "lab-only-mqtt-password")
-    read_only = {"mqtt_allow_pairing": False, "mqtt_allow_audio": False, "mqtt_allow_test": False}   # product default unless asked
+    read_only = {"mqtt_allow_pairing": False, "mqtt_allow_audio": False, "mqtt_allow_test": False,
+                 "mqtt_allow_devices": False, "mqtt_expose_pairing_code": False}                 # product default unless asked
     svc.store.update({"device_name": DEV, **BROKER, **read_only, **settings})
     svc.start()
     return svc
@@ -201,4 +203,85 @@ def test_07_over_temperature_is_published_at_once_independent_of_telemetry(ha, d
                 open("/work/measurements/homeassistant_integration.json", "w"), indent=1)
     finally:
         thermal.write_text("45000")
+        svc.stop()
+
+
+def test_08_paired_phones_switches_stored_commands_and_removal(ha, data_dir, thermal):
+    """Two SIMULATED bonded phones (one offline): real HA entities, the switch reaches the service, a retained command replayed by the
+    real broker is ignored, a forgotten phone's entities disappear, and switching the feature off removes the rest."""
+    from btbridge.mqtt.client import MqttClient
+    phone, other = "02:00:00:00:00:A1", "02:00:00:00:00:B2"
+    source = SimulatedA2dpSource(device=phone)
+    source.paired_devices()
+    source._paired[other] = {"address": other, "name": "Offline phone", "trusted": True}
+    svc = start(data_dir, thermal, source=source, mqtt_allow_devices=True)
+    iid = svc.instance_id()
+    try:
+        names = ["Simulated phone enabled", "Simulated phone connected", "Offline phone enabled", "Offline phone connected"]
+        m = wait_online(ha, svc, names)
+        assert m and all(n in m for n in names), ha.entity_map(DEV, iid)
+        assert m["Offline phone enabled"].startswith("switch.") and m["Offline phone connected"].startswith("binary_sensor.")
+        assert phone.replace(":", "").lower() not in json.dumps(m).lower()
+        assert ha.wait(lambda: ha.state(m["Offline phone enabled"])["state"] == "on", 20)
+        ha.service("switch", "turn_off", {"entity_id": m["Offline phone enabled"]})
+        assert ha.wait(lambda: svc.store.get("device_policy") == {other: "off"}, 10)
+        assert ha.wait(lambda: ha.state(m["Offline phone enabled"])["state"] == "off", 10)
+        assert ha.state(m["Simulated phone enabled"])["state"] == "on"
+        # a stored (retained) ON at the broker must not switch the phone on again when the bridge (re)connects
+        did = privacy.entity_id(other)
+        pub = MqttClient("mosquitto", 1884, client_id="lab-attacker", username="bridge", password="lab-only-mqtt-password"); pub.start()
+        assert ha.wait(lambda: pub.connected, 10)
+        svc.mqtt.client.backoff = (3.0, 3.0)
+        svc.mqtt.client._close()
+        pub.publish(f"btbridge/{iid}/cmd/device/{did}", "ON", retain=True)
+        assert ha.wait(lambda: svc.mqtt.client.connected and ("ON", False) in [(v, ok) for _, v, ok in svc.mqtt.commands], 30), \
+            svc.mqtt.commands
+        time.sleep(2)
+        assert svc.store.get("device_policy") == {other: "off"}
+        pub.publish(f"btbridge/{iid}/cmd/device/{did}", "", retain=True)
+        pub.stop()
+        svc.set_device_label(other, "Kitchen")
+        assert ha.wait(lambda: "Kitchen enabled" in ha.entity_map(DEV, iid), 20)
+        assert ha.entity_map(DEV, iid)["Kitchen enabled"] == m["Offline phone enabled"]      # renamed, not re-created
+        assert svc.remove_device(other)
+        assert ha.wait(lambda: not any(n.startswith("Kitchen ") for n in ha.entity_map(DEV, iid)), 45), ha.entity_map(DEV, iid)
+        assert "Simulated phone enabled" in ha.entity_map(DEV, iid)
+        svc.store.update({"mqtt_allow_devices": False})
+        assert ha.wait(lambda: not any(n.startswith("Simulated phone ") for n in ha.entity_map(DEV, iid)), 30)
+    finally:
+        svc.stop()
+
+
+def test_09_pairing_number_is_shown_only_while_waiting(ha, data_dir, thermal):
+    """The number comes from a SIMULATED pending comparison (the real Approvals object)."""
+    from btbridge.core.confirm import Approvals
+    source = SimulatedA2dpSource()
+    source.approvals = Approvals(timeout_s=60)
+    svc = start(data_dir, thermal, source=source, mqtt_expose_pairing_code=True)
+    iid = svc.instance_id()
+    try:
+        m = ha.wait(lambda: (lambda x: x if {"Pairing code", "Pairing confirmation waiting"} <= set(x) else None)(ha.entity_map(DEV, iid)), 40)
+        assert m, ha.entity_map(DEV, iid)
+        assert ha.wait(lambda: ha.state(m["Pairing confirmation waiting"])["state"] == "off", 20)
+        p = source.approvals.open("x", "Guest", 4711)
+        assert ha.wait(lambda: ha.state(m["Pairing code"])["state"] == "004711", 10), ha.state(m["Pairing code"])
+        assert ha.wait(lambda: ha.state(m["Pairing confirmation waiting"])["state"] == "on", 10)
+        source.approvals.decide(p.id, False)
+        assert ha.wait(lambda: ha.state(m["Pairing code"])["state"] == "none", 10), ha.state(m["Pairing code"])
+        time.sleep(4)                                                           # let the recorder commit
+        history = lambda e: ha.call("GET", f"/api/history/period?filter_entity_id={e}")[1]
+        control = history(m["Pairing confirmation waiting"])                    # not excluded: proves that recording works
+        assert control and {"on", "off"} <= {x.get("state") for x in control[0]}, control
+        assert m["Pairing code"].startswith("sensor.") and m["Pairing code"].endswith("_pairing_code"), m["Pairing code"]
+        assert "004711" not in json.dumps(history(m["Pairing code"])) and history(m["Pairing code"]) == []
+        print(f"entity ids: {m['Pairing code']} / {m['Pairing confirmation waiting']}")
+        t0 = time.time()
+        assert ha.wait(lambda: ha.state(m["Pairing code"])["state"] == "unavailable", 45), ha.state(m["Pairing code"])
+        print(f"code entity unavailable {time.time() - t0:.0f} s after it was cleared (expire_after)")
+    finally:
+        svc.stop()
+    svc = start(data_dir, thermal)                                              # opt-in off again: the entities are gone
+    try:
+        assert ha.wait(lambda: not {"Pairing code", "Pairing confirmation waiting"} & set(ha.entity_map(DEV, svc.instance_id())), 30)
+    finally:
         svc.stop()

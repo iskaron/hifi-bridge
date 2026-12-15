@@ -207,6 +207,17 @@ interface). So both directions of the A/B update have run once (A->B->A); **no r
 * Not tested: rollback, power cut, WLAN, hotspot, strict pairing, other player types (Classic, Squeezelite) with the appliance, a soak
   run, reconnect behaviour after a reboot over time.
 
+### 0.3.5-dev (installed 2026-12-15)
+OTA B (0.3.4-dev) -> A (0.3.5-dev), health check passed, read through the device's HTTPS interface: slot A running and set to start next,
+slot B (0.3.4-dev) bootable; settings and the one bond unchanged, `audio_stack: ok`, nothing degraded, new options at their defaults
+(`bridge_gain_db` 0, meter off, MQTT off). No phone connected, no playback, no gain change and no Home Assistant were involved. The
+update itself was checked before with the real RAUC service and a simulated device (`.lab/artifacts/fw-0.3.5-dev/ota/acceptance.log`).
+None of the boxes below is ticked.
+- [ ] P9-L1 Meter on, phone at full media volume: note peak/RMS, `avrcp_volume` and node volumes from the diagnostics.
+- [ ] P9-L2 Gain +6 dB on quiet material: louder, no audible distortion; 0 dB sounds as before. CPU stays acceptable.
+- [ ] P9-M1 Home Assistant shows both paired phones; switching one off and on behaves like the web page.
+- [ ] P9-M2 With the Recorder exclusion in place: strict pairing shows the number in HA, and it is not in the history.
+
 ### 0.3.4-dev (installed 2026-12-14)
 OTA A (0.3.3-dev) -> B (0.3.4-dev), health check passed, read through the device's HTTPS interface: slot B running, slot A (0.3.3-dev)
 bootable; settings unchanged (MP3, ICY on), one bond kept, `audio_stack: ok`, nothing degraded. No playback was started afterwards.

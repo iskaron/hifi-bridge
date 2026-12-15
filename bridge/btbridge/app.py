@@ -16,6 +16,7 @@ from .core.pairing import PairingWindow
 from .core.ring import PcmRing
 from .lms.client import LmsClient
 from .stream.feeder import LiveFeeder, RATE
+from .core.level import LevelStage
 from .stream.icy import clean_title
 from .stream.server import StreamServer, redact
 from .stream.trace import StreamTrace, enabled_from_env
@@ -35,6 +36,8 @@ class RuntimeConfig:
     icy_metadata: bool = False            # ICY titles on WAV (default off, DECISIONS #18)
     icy_mp3: bool = False                 # ICY titles on MP3 (separate switch; default off)
     pairing_s: float = 300.0
+    gain_db: int = 0                      # the bridge's own gain before encoding; 0 = bit-exact
+    level_meter: bool = False             # aggregate peak/RMS of the phone's audio (no audio kept)
     stream_trace: bool | None = None      # opt-in audio-path trace; None = from the environment (HIFI_STREAM_TRACE=1), default off
 
 
@@ -53,6 +56,7 @@ class BridgeRuntime:
         self.logf = log
         self.ring = PcmRing(int(rcfg.ring_seconds * RATE))
         self.feeder = LiveFeeder(self.ring)
+        self.level = LevelStage(rcfg.gain_db, rcfg.level_meter)
         self.token = token or secrets.token_urlsafe(24)
         self._old_tokens: list[str] = []        # still redacted from logs after a rotation
         self.stream = StreamServer(self.ring, self.feeder, self.token, rcfg.stream_format, rcfg.lead_in_ms,
@@ -140,6 +144,7 @@ class BridgeRuntime:
         ok = self.controller.on_connected(dev)
         if ok:
             self.fusion.reset()
+            self.level.reset()
         return ok
 
     def _on_disconnect(self, dev: str) -> None:
@@ -161,8 +166,8 @@ class BridgeRuntime:
         first = self.fusion.last_pcm is None
         self.fusion.on_pcm()
         if self.trace:
-            self.trace.ingress(pcm)
-        self.feeder.push(pcm)
+            self.trace.ingress(pcm)                  # the trace sees what the phone delivered, before any gain
+        self.feeder.push(self.level.process(pcm))
         if first:
             self._refresh_media()
 

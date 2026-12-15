@@ -150,6 +150,8 @@ SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting("pairing_seconds", int, 300, min=60, max=1800, group="bluetooth"),
     Setting("pairing_mode", str, "open", choices=("open", "confirm"), group="bluetooth"),   # confirm = owner compares the number
     Setting("audio_allowed", bool, True, group="playback"),
+    Setting("bridge_gain_db", int, 0, min=-12, max=12, group="playback"),     # own gain before encoding, never the Lyrion volume
+    Setting("audio_meter", bool, False, group="playback"),                    # aggregate peak/RMS of the phone's audio
     Setting("override_lms", bool, True, group="playback"),
     Setting("pause_strategy", str, "drop_restart", choices=("drop_restart", "keepalive_silence"), group="playback"),
     Setting("stream_format", str, "wav", choices=("wav", "flac", "mp3"), group="playback", restart=True),   # mp3 = experimental live 320 kbit/s CBR (DECISIONS #147)
@@ -186,6 +188,8 @@ SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting("mqtt_allow_pairing", bool, False, group="mqtt", restart=True),
     Setting("mqtt_allow_audio", bool, False, group="mqtt", restart=True),
     Setting("mqtt_allow_test", bool, False, group="mqtt", restart=True),
+    Setting("mqtt_allow_devices", bool, False, group="mqtt", restart=True),        # list paired phones with their switches
+    Setting("mqtt_expose_pairing_code", bool, False, group="mqtt", restart=True),  # sensitive: the number of a pending pairing
     Setting("mqtt_telemetry_s", int, 300, min=60, max=3600, group="mqtt", restart=True),
     Setting("mqtt_ca_pem", str, "", check=_pem_or_empty, group="mqtt", restart=True),
     Setting("device_labels", dict, {}, check=_labels, group="bluetooth"),

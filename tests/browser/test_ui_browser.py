@@ -297,3 +297,30 @@ def test_06_device_switch_and_the_mp3_only_playback_page(chromium):
     no_overflow(page); axe_ok(page, "settings-playback-mp3-only"); shot(page, "17-settings-playback-mp3-only-mobile")
     ctx.close()
     assert not errors, errors
+
+
+def test_07_level_settings_meter_and_the_mqtt_opt_ins(chromium):
+    errors = []
+    ctx, page = new_page(chromium, errors, storage_state=STATE["storage"], **MOBILE)
+    page.goto(BASE + "/settings/playback")
+    assert page.locator('input[name="bridge_gain_db"]').input_value() == "0"
+    assert not page.locator('input[name="audio_meter"]').is_checked()
+    page.locator('input[name="audio_meter"]').check()
+    page.locator('input[name="bridge_gain_db"]').fill("-3")
+    page.locator('form[action="/settings/playback"] button').click()
+    sim("connect"); sim("play")
+    page.wait_for_timeout(11500)                                              # one full 10 s window of the simulated tone
+    page.goto(BASE + "/settings/playback")
+    expect(page.locator("main")).to_contain_text("dBFS")
+    no_overflow(page); axe_ok(page, "settings-playback-meter"); shot(page, "19-settings-playback-meter-mobile")
+    page.locator('input[name="audio_meter"]').uncheck()
+    page.locator('input[name="bridge_gain_db"]').fill("0")
+    page.locator('form[action="/settings/playback"] button').click()
+    sim("disconnect")
+    page.goto(BASE + "/settings/mqtt")
+    for name in ("mqtt_allow_devices", "mqtt_expose_pairing_code"):
+        box = page.locator(f'input[name="{name}"]')
+        assert box.is_visible() and not box.is_checked()
+    no_overflow(page); axe_ok(page, "settings-mqtt-optins"); shot(page, "20-settings-mqtt-optins-mobile")
+    ctx.close()
+    assert not errors, errors

@@ -131,6 +131,15 @@ behält sie (MP3+ICY); eine vorhandene MP3/ICY-Einstellung bleibt. Unter Kopplun
 behält die Sperre aber; das Telefon käme nicht mehr herein. (Notfalls in der alten Version entfernen, Gerät neu starten, neu koppeln.)
 Die ältere Version bleibt bei MP3, bietet WAV aber wieder an.
 
+### 0.3.5-dev (Pegel, Home Assistant, Telefone)
+Am 2026-12-15 per OTA installiert (Slot A; 0.3.4-dev liegt als Rückfall in Slot B). Einstellungen und Kopplung bleiben; neue Optionen sind
+aus oder neutral: Verstärkung 0 dB, Pegelmessung aus, „Gekoppelte Telefone“ und „Kopplungsnummer“ für MQTT aus. Das Gerät hat die neue
+Version nach dem Neustart bestätigt. Ton, ein echtes Telefon, die Verstärkung und Home Assistant sind auf dem Gerät noch **nicht**
+ausprobiert. Beschreibung: `docs/MQTT_HOME_ASSISTANT.md`, `docs/AUDIO_LEVEL.md`.
+
+Zurück auf 0.3.4 ist möglich; die Einstellungen von 0.3.5 bleiben dabei erhalten (getestet mit dem 0.3.4-Code). Vor einem Wechsel auf
+0.3.3 oder älter weiterhin alle Telefone aktivieren (siehe oben).
+
 ## 7. DEV-Vertrauen aufbewahren (wichtig)
 Das Image akzeptiert **nur** Updates, die mit der DEV-CA dieses Entwicklungsrechners signiert sind:
 `.lab/dev-update-ca/` (`ca.key`, `ca.pem`, `signing.key`, `signing.pem`; git-ignoriert, Schlüssel 0600).

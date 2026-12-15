@@ -173,7 +173,8 @@ class ApplianceService:
         c = self.store.all()
         rc = RuntimeConfig(lms_url=lms_url(c["lms_host"], c["lms_port"]) if c["lms_host"] else "http://127.0.0.1:9",
                            advertise_host="" if advertise_host == "auto" else advertise_host, stream_port=stream_port, stream_format=c["stream_format"],
-                           icy_metadata=c["icy_metadata"], icy_mp3=c["icy_mp3"], pairing_s=float(c["pairing_seconds"]))
+                           icy_metadata=c["icy_metadata"], icy_mp3=c["icy_mp3"], pairing_s=float(c["pairing_seconds"]),
+                           gain_db=c["bridge_gain_db"], level_meter=c["audio_meter"])
         cc = Config(target_player=c["target_player"], audio_allowed=c["audio_allowed"], override_lms=c["override_lms"],
                     pause_strategy=c["pause_strategy"])
         self.runtime = BridgeRuntime(rc, cc, source=source, lms=self._lms_for(c), log=self.logs, token=self.store.secret("stream_token"))
@@ -376,6 +377,8 @@ class ApplianceService:
             self._apply_pairing_mode()
         if "device_policy" in ch:
             self._step("device policy", self._apply_device_policy)
+        if {"bridge_gain_db", "audio_meter"} & set(ch):
+            self._step("level stage", rt.level.set, c["bridge_gain_db"], c["audio_meter"])
         if "pairing_seconds" in ch:
             rt.pairing.duration = float(ch["pairing_seconds"])
         with ctl.lock:
@@ -718,6 +721,17 @@ class ApplianceService:
         return [dict(d, label=labels.get(str(d["address"]).upper(), ""), enabled=policy.get(str(d["address"]).upper()) != "off")
                 for d in devs]
 
+    def known_devices(self) -> list[dict] | None:
+        """The paired devices, or None when they cannot be known right now (adapter missing, factory reset in progress, error).
+        "None" and "none paired" must stay apart for anything that deletes on absence (the MQTT device entities)."""
+        if self.source is None or not hasattr(self.source, "paired_devices") or self.bluetooth_unavailable() or self.bond_reset_pending:
+            return None
+        try:
+            self.source.paired_devices()
+        except Exception:
+            return None
+        return self.paired_devices()
+
     def remove_device(self, address: str) -> bool:
         try:
             ok = bool(self.source is not None and hasattr(self.source, "remove_device") and self.source.remove_device(address))
@@ -860,6 +874,15 @@ class ApplianceService:
         except Exception as e:                                 # diagnostics must never fail because of the audio plane
             return {"error": type(e).__name__}
 
+    def audio_levels(self) -> dict:
+        """Where the level could be lost: the phone's AVRCP volume, the PipeWire node's volume, the bridge gain, the meter."""
+        info = getattr(self.source, "audio_levels_info", None)
+        try:
+            src = info() if callable(info) else {}
+        except Exception as e:
+            src = {"error": type(e).__name__}
+        return {"bridge_gain_db": self.store.get("bridge_gain_db"), "meter": self.runtime.level.stats(), **src}
+
     def diagnostics_bundle(self) -> dict:
         """Owner download: everything needed to debug, nothing secret. No stream token or password hash; every MAC address
         (phones, players) is replaced by its salted per-device pseudonym as in the logs; device labels and phone names are left
@@ -881,5 +904,6 @@ class ApplianceService:
             "logs": [(round(t, 2), m) for t, m in self.logs.recent(300)], "faults": self.logs.faults(),
             "network": self.network.diagnostics() if self.network is not None else None,     # passwords redacted (netconfig.redact)
             "audio_capture": self._capture_status(),          # transport state + capture worker (G1); MACs pseudonymised below
+            "audio_levels": self.audio_levels(),
             "note": "stream token, password hash and other secrets are never included; MAC addresses are pseudonymised",
         })

@@ -122,6 +122,25 @@ def find_phone_node(address: str, dump: list | None = None, run=subprocess.run) 
     return None, f"no PipeWire node for {want} ({PHONE_PROFILE}) yet"
 
 
+def node_volume(node_name: str, dump: list | None = None, run=subprocess.run) -> dict | None:
+    """Volume settings PipeWire applies to the node ``node_name`` (linear factors, 1.0 = unchanged). None if unknown."""
+    if dump is None:
+        try:
+            dump = pw_dump(run)
+        except RuntimeError:
+            return None
+    for o in dump:
+        if not isinstance(o, dict) or o.get("type") != "PipeWire:Interface:Node":
+            continue
+        info = o.get("info") or {}
+        if (info.get("props") or {}).get("node.name") != node_name:
+            continue
+        for p in (info.get("params") or {}).get("Props") or []:
+            if "volume" in p or "channelVolumes" in p:
+                return {k: p[k] for k in ("volume", "mute", "channelVolumes", "softVolumes") if k in p}
+    return None
+
+
 NO_FALLBACK = ("node.dont-fallback=true", "node.dont-reconnect=true")     # never capture another source by accident
 
 
@@ -229,6 +248,9 @@ class PipeWireCapture:
         self.starts = 0                                   # how often the child was (re)started
         self._status = {"state": "stopped", "address": None, "node": None, "reason": "", "last_error": ""}
         self._last_logged, self._repeats = None, 0
+
+    def node_volume(self, node_name: str) -> dict | None:
+        return node_volume(node_name)
 
     def status(self) -> dict:
         """Bounded, non-secret capture state for diagnostics: stopped | waiting | capturing | restarting."""

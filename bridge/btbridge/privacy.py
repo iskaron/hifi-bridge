@@ -8,6 +8,7 @@ address cannot be read back from a log. The owner's own WebUI/MQTT views are not
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 
@@ -24,6 +25,13 @@ def configure(salt: bytes) -> None:
 def mac(address: str) -> str:
     norm = re.sub(r"[-_]", ":", str(address)).upper()
     return "dev-" + hashlib.sha256(_salt + norm.encode()).hexdigest()[:8]
+
+
+def entity_id(address: str) -> str:
+    """Stable id of a paired device in Home Assistant: unlinkable to the address without this device's salt, and different from
+    the pseudonym in the logs."""
+    norm = re.sub(r"[-_]", ":", str(address)).upper()
+    return hmac.new(_salt, b"mqtt-device:" + norm.encode(), hashlib.sha256).hexdigest()[:12]
 
 
 def scrub(text: str) -> str:

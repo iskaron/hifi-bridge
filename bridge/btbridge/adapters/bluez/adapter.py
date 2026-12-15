@@ -346,6 +346,20 @@ class BluezAdapter:
         st = getattr(self.pcm, "status", None)
         return {"transport": self._transport_state, "capturing_for": self._capturing_for, **(st() if callable(st) else {})}
 
+    def audio_levels_info(self) -> dict:
+        """For diagnostics: the transport's AVRCP volume (0-127, None without absolute volume) and the capture node's volume."""
+        out: dict = {"avrcp_volume": None, "node": None}
+        m = self.model
+        if m is None:
+            return out
+        with self._lock:
+            out["avrcp_volume"] = next((int(t["Volume"]) for t in m.transports.values() if "Volume" in t and m._belongs_to_active(t)), None)
+        node = (self.pcm.status() if callable(getattr(self.pcm, "status", None)) else {}).get("node")
+        volume = getattr(self.pcm, "node_volume", None)
+        if node and callable(volume):
+            out["node"] = volume(node)
+        return out
+
     def audio_probe(self) -> tuple[bool, str] | None:
         """(ok, reason) for the audio stack, None when the capture object cannot tell (simulated capture in tests)."""
         probe = getattr(self.pcm, "probe", None)

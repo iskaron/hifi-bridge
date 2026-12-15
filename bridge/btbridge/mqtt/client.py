@@ -78,6 +78,7 @@ class MqttClient:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.connected = False
+        self.retained = False                      # RETAIN flag of the message on_message is handling right now
         self.last_error: str | None = None
         self.connects = 0
         self.published = 0
@@ -218,6 +219,7 @@ class MqttClient:
                     with self._wlock:
                         s.sendall(packet(PUBACK, 0, pid))
                 if self.on_message:
+                    self.retained = bool(flags & 1)      # set by the broker for a stored message replayed on subscribing
                     try:
                         self.on_message(topic, rest)
                     except Exception as e:

@@ -39,7 +39,8 @@ class FakeStore:
     def __init__(self, **allow):
         self.v = {"mqtt_base_topic": "btbridge", "mqtt_discovery_prefix": "homeassistant", "mqtt_host": "b", "mqtt_port": 1883,
                   "mqtt_username": "", "mqtt_tls": False, "device_name": "Wohnzimmer", "mqtt_telemetry_s": 300, "mqtt_ca_pem": "",
-                  "mqtt_allow_pairing": False, "mqtt_allow_audio": False, "mqtt_allow_test": False, **allow}
+                  "mqtt_allow_pairing": False, "mqtt_allow_audio": False, "mqtt_allow_test": False,
+                  "mqtt_allow_devices": False, "mqtt_expose_pairing_code": False, **allow}
     def get(self, k): return self.v[k]
     def secret(self, k): return None
 

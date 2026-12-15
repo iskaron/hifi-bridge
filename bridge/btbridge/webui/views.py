@@ -591,7 +591,7 @@ def section_summary(req, name: str) -> str:
     if name == "mqtt":
         if not c["mqtt_enabled"]:
             return t("mqtt.disabled")
-        n = sum(1 for k in ("mqtt_allow_pairing", "mqtt_allow_audio", "mqtt_allow_test") if c[k])
+        n = sum(1 for k in ("mqtt_allow_pairing", "mqtt_allow_audio", "mqtt_allow_test", "mqtt_allow_devices") if c[k])
         return f'{c["mqtt_host"]} · ' + (t("summary.read_only") if n == 0 else t("summary.controls", n=n))
     if name == "appearance":
         return f'{t("choice.language." + c["language"])} · {t("choice.theme." + c["theme"])}'
@@ -648,10 +648,27 @@ def settings_playback_get(req):
         media = (select(req, "stream_format", c["stream_format"], ("wav", "flac", "mp3"), "help.stream_format") +
                  field(req, "icy_metadata", c["icy_metadata"], "checkbox", help_key="settings.playback.help") +
                  field(req, "icy_mp3", c["icy_mp3"], "checkbox", help_key="help.icy_mp3"))
+    level = (field(req, "bridge_gain_db", c["bridge_gain_db"], "number", help_key="help.bridge_gain_db", min="-12", max="12", step="1") +
+             field(req, "audio_meter", c["audio_meter"], "checkbox", help_key="help.audio_meter"))
     return section_page(req, "playback", form_card(req, "settings.playback", "/settings/playback",
                         field(req, "override_lms", c["override_lms"], "checkbox", help_key="help.override_lms") +
                         select(req, "pause_strategy", c["pause_strategy"], ("drop_restart", "keepalive_silence"), "help.pause_strategy") +
-                        media))
+                        media + level) + meter_card(req))
+
+
+def meter_card(req) -> str:
+    """The meter's numbers as they are now (reload to update); nothing when the meter is off."""
+    t, m = req.t, req.ui.svc.runtime.level.stats()
+    if m is None:
+        return ""
+    r = m["last_10_s"] or m["session"]
+    if not r["seconds"]:
+        return f'<section class="card"><h2>{esc(t("meter.title"))}</h2><p>{esc(t("meter.none"))}</p></section>'
+    show = lambda v: "–" if v is None else f"{v} dBFS"
+    rows = (("meter.peak", show(r["peak_dbfs"])), ("meter.rms", show(r["rms_dbfs"])), ("meter.clipped", r["clipped_samples"]),
+            ("meter.out_peak", show(r["output_peak_dbfs"])), ("meter.gain", f'{m["applied_gain_db"]} dB'))
+    return (f'<section class="card"><h2>{esc(t("meter.title"))}</h2><dl class="facts stacked">' +
+            "".join(f"<dt>{esc(t(k))}</dt><dd>{esc(v)}</dd>" for k, v in rows) + "</dl></section>")
 
 
 def settings_bluetooth_get(req):
@@ -675,7 +692,10 @@ def settings_mqtt_get(req):
     controls = (f'<fieldset><legend>{esc(req.t("settings.mqtt.controls"))}</legend>' +
                 field(req, "mqtt_allow_pairing", c["mqtt_allow_pairing"], "checkbox") +
                 field(req, "mqtt_allow_audio", c["mqtt_allow_audio"], "checkbox") +
-                field(req, "mqtt_allow_test", c["mqtt_allow_test"], "checkbox") + "</fieldset>")
+                field(req, "mqtt_allow_test", c["mqtt_allow_test"], "checkbox") +
+                field(req, "mqtt_allow_devices", c["mqtt_allow_devices"], "checkbox", help_key="help.mqtt_allow_devices") +
+                field(req, "mqtt_expose_pairing_code", c["mqtt_expose_pairing_code"], "checkbox", help_key="help.mqtt_expose_pairing_code") +
+                "</fieldset>")
     inner = (form_card(req, "settings.mqtt.connection", "/settings/mqtt", conn, "settings.mqtt.help") +
              form_card(req, "settings.mqtt.controls", "/settings/mqtt/controls", controls, "settings.mqtt.controls_help"))
     return section_page(req, "mqtt", inner)
@@ -776,10 +796,11 @@ def settings_target(req):
 def settings_playback(req):
     from ..stream.encoders import mp3_encoder_path
     if req.ui.svc.mp3_only:                                   # the other switches are not on the page: leave them as they are
-        return _save(req, ("pause_strategy",), ("override_lms", "icy_mp3"), back="/settings/playback")
+        return _save(req, ("pause_strategy", "bridge_gain_db"), ("override_lms", "icy_mp3", "audio_meter"), back="/settings/playback")
     if req.form.get("stream_format") == "mp3" and req.ui.svc.store.get("stream_format") != "mp3" and mp3_encoder_path() is None:
         return _srv().redirect("/settings/playback", req.t("error.encoder_missing"), req.secure, error=True)   # never select what cannot play
-    return _save(req, ("pause_strategy", "stream_format"), ("override_lms", "icy_metadata", "icy_mp3"), back="/settings/playback")
+    return _save(req, ("pause_strategy", "stream_format", "bridge_gain_db"), ("override_lms", "icy_metadata", "icy_mp3", "audio_meter"),
+                 back="/settings/playback")
 
 
 def settings_bluetooth(req):
@@ -794,7 +815,8 @@ def settings_mqtt(req):
 
 
 def settings_mqtt_controls(req):
-    return _save(req, (), ("mqtt_allow_pairing", "mqtt_allow_audio", "mqtt_allow_test"), back="/settings/mqtt")
+    return _save(req, (), ("mqtt_allow_pairing", "mqtt_allow_audio", "mqtt_allow_test", "mqtt_allow_devices",
+                          "mqtt_expose_pairing_code"), back="/settings/mqtt")
 
 
 def settings_appearance(req):

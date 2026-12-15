@@ -578,3 +578,9 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      (connect, agent, capture), so a failed `Blocked` never gives it audio. Switching on lifts the block and connects nothing. BlueZ does
      not lift the block on `RemoveDevice`, so removal and factory reset unblock first. Default on. **Rollback limit:** 0.3.3 and older do
      not know the switch, but BlueZ keeps the block: switch every phone on before going back.
+157. **Paired phones and the pairing number over MQTT** (owner, 2026-12-15; extends #36). Two further opt-ins, default off. Phones:
+     entity ids from a per-device HMAC, same service path as the web page, deleted only when positively gone. Number: only while a
+     request waits, never retained/logged/stored, `expire_after` 30 s; answering stays on the web page. Retained commands are ignored.
+     Home Assistant's own history is outside the bridge's reach: documented Recorder exclusion (`docs/MQTT_HOME_ASSISTANT.md`).
+158. **Manual bridge gain, default 0 dB** (owner, 2026-12-15). Before encoding, bit-exact at 0, slow boost, limiter at -1 dBFS that
+     never attenuates below unity; no automatic gain, no Lyrion volume change. Aggregate level meter opt-in, no audio kept.

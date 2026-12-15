@@ -1,7 +1,6 @@
 """UNIT (FAKE BlueZ bus, simulated network system, temporary directories): a factory reset while the bridge service runs
 (DECISIONS #150). No real service is restarted and no device is touched; "restart" is a second in-process ``appliance.run``."""
 import os
-import socket
 import subprocess
 import sys
 import threading
@@ -19,6 +18,7 @@ from btbridge import recovery as R
 from btbridge import service as SV
 from btbridge.adapters.bluez import BluezAdapter
 from btbridge.config import ConfigStore
+from btkit import ports
 from btbridge.net import netconfig as N
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,9 +34,7 @@ def wait(cond, t=20):
 
 
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return str(s.getsockname()[1])
+    return str(ports.free_port())
 
 
 class Supervisor:

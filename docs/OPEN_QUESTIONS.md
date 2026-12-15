@@ -430,3 +430,5 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
      A/B update, re-enable without re-pairing.
 128. **Low playback level** (2026-12-14): players at Lyrion volume 39; whether the captured signal is also attenuated by the phone's
      volume is unmeasured.
+129. **Level and MQTT features unproven on hardware** (2026-12-15): the node volume on the Pi, whether the Pixel uses absolute volume,
+     the meter's CPU cost on a Pi 3 B+, the gain by ear, the entities in the owner's Home Assistant, the Mosquitto ACL example.

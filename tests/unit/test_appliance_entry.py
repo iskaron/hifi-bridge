@@ -11,6 +11,7 @@ import pytest
 
 from btbridge import appliance as AP
 from btbridge.adapters import base
+from btkit.ports import free_port
 
 
 def test_simulator_and_bluez_adapter_implement_the_adapter_interfaces():
@@ -28,10 +29,7 @@ def test_simulator_and_bluez_adapter_implement_the_adapter_interfaces():
 def test_appliance_run_starts_https_healthz_and_stops_cleanly(tmp_path, monkeypatch):
     monkeypatch.setenv("NOTIFY_SOCKET", "")                              # no systemd here
     from btkit.sim_a2dp import SimulatedA2dpSource
-    import socket as _s
-    def free():
-        with _s.socket() as x:
-            x.bind(("127.0.0.1", 0)); return str(x.getsockname()[1])
+    free = lambda: str(free_port())
     a = AP.parser().parse_args(["--data", str(tmp_path / "data"), "--http-port", free(), "--https-port", free(), "--stream-port", "0",
                                 "--advertise-host", "127.0.0.1", "--source", "none", "--thermal-path", "", "--no-mdns", "--no-mqtt",
                                 "--boot-dir", str(tmp_path)])
