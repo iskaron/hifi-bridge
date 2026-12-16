@@ -18,6 +18,7 @@ from conftest import _pipewire_major
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PW_UID, PW_GID, AUDIO_GID, BT_GID, BRIDGE = 102, 103, 29, 112, 990
+BTLOG_GID = 993                           # hifi-btlog: reads the Bluetooth link diagnostics of hifi-btevents (os/.../hifi-bridge.mk)
 SOCKET_MODE = 0o660                       # Buildroot 2026.02 pipewire.socket: SocketUser/Group=pipewire, SocketMode=0660
 NODE = "bluez_input.11_22_33_44_55_66"
 pytestmark = pytest.mark.skipif(os.geteuid() != 0 or _pipewire_major() < 1, reason="needs root and PipeWire 1.x (as on the image)")
@@ -38,7 +39,7 @@ def service_env() -> dict:
 
 
 def service_groups() -> list[int]:
-    gids = {"pipewire": PW_GID, "audio": AUDIO_GID, "bluetooth": BT_GID}
+    gids = {"pipewire": PW_GID, "audio": AUDIO_GID, "bluetooth": BT_GID, "hifi-btlog": BTLOG_GID}
     return [gids[g] for line in unit("SupplementaryGroups") for g in line.split()]
 
 
