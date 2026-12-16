@@ -16,6 +16,7 @@ import time
 from typing import Callable
 
 from ...core.confirm import Approvals
+from ...diag.timeline import BtTimeline
 from .bus import (IF_ADAPTER, IF_DEVICE, BlueZBus, BusError, InterfacesAdded, InterfacesRemoved, PropertiesChanged, Rejected,
                   ServiceAppeared, ServiceVanished)
 from .model import BluezModel, device_id
@@ -34,6 +35,7 @@ class BluezAdapter:
         self.cb = None
         self.model: BluezModel | None = None
         self.pairable = False
+        self.timeline = BtTimeline()                        # bounded record of the link's life (diag/timeline.py)
         self.locked = False                                 # True while bonds are being removed: no phone, no pairing
         self.active_address: str | None = None
         self.errors: list[str] = []
@@ -91,6 +93,7 @@ class BluezAdapter:
             on_pcm = staticmethod(lambda b: cb.on_pcm(b))
 
         self.model = BluezModel(Wrapped, self.bus, self.log)
+        self.model.timeline = self.timeline
 
     def start(self) -> None:
         if self.model is None:
@@ -245,6 +248,7 @@ class BluezAdapter:
                 m.drop(path)                                 # releases our own playback at once, whatever BlueZ does
                 if not props.get("Blocked") and not self._set_blocked(path, True) and props.get("Connected"):
                     try:
+                        self.timeline.note("bridge_disconnect", addr, why="policy: device switched off")
                         self.bus.call(path, IF_DEVICE, "Disconnect")
                     except BusError as e:
                         self.log(f"could not disconnect a disabled device: {e}")
@@ -273,6 +277,7 @@ class BluezAdapter:
             return
         for path, props in m.devices.items():
             if str(props.get("Address", "")).upper() == device_id.upper() and props.get("Connected"):
+                self.timeline.note("bridge_disconnect", device_id.upper(), why="requested through the service")
                 self.bus.call(path, "org.bluez.Device1", "Disconnect")
 
     # ---- device management (DeviceManagement) ---------------------------------------------------------------
@@ -424,6 +429,7 @@ class BluezAdapter:
                     self.log(f"event error: {type(e).__name__}: {e}")
 
     def _apply_pairable(self, on: bool) -> None:
+        self.timeline.note("pairable", None, on=bool(on))
         try:
             self.bus.set_property(self.adapter_path, IF_ADAPTER, "Pairable", "b", on)
             self.bus.set_property(self.adapter_path, IF_ADAPTER, "Discoverable", "b", on)
@@ -442,6 +448,18 @@ class BluezAdapter:
             self.log(f"could not mark device trusted: {e}")
 
     def _agent(self, method: str, device_path: str, args: tuple):
+        """The decision is recorded (method and verdict only: the arguments may hold a pairing number)."""
+        who = device_id({}, device_path) if device_path else None
+        try:
+            out = self._agent_decide(method, device_path, args)
+        except Rejected:
+            self.timeline.note("agent", who, method=method, decision="rejected")
+            raise
+        if method not in ("Cancel", "Release"):
+            self.timeline.note("agent", who, method=method, decision="accepted")
+        return out
+
+    def _agent_decide(self, method: str, device_path: str, args: tuple):
         """BlueZ Agent1. "open" (NoInputNoOutput = Just Works): authorise only while the pairing window is open or for an already
         known/connected device. "confirm" (DisplayYesNo): see ``_agent_strict``."""
         if method == "Cancel" or method == "Release":

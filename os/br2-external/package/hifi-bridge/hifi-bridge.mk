@@ -41,8 +41,10 @@ endef
 # hifi-boot (group only, no members): write access to the root-owned boot FAT (fstab in post-build.sh). Only hifi-bridge-boot.service
 # joins it (SupplementaryGroups); the service user itself is not a member (review N-14).
 define HIFI_BRIDGE_USERS
-	hifi-bridge 990 hifi-bridge 990 * /var/lib/hifi-bridge - bluetooth,audio,pipewire Hi-Fi Bridge service
+	hifi-bridge 990 hifi-bridge 990 * /var/lib/hifi-bridge - bluetooth,audio,pipewire,hifi-btlog Hi-Fi Bridge service
 	- - hifi-boot 991 * - - - Hi-Fi Bridge boot partition writers
+	- - hifi-btlog 993 * - - - Hi-Fi Bridge link diagnostics: the collector writes, the bridge reads
+	hifi-btevents 992 hifi-btlog 993 * - /bin/false systemd-journal Hi-Fi Bridge Bluetooth link event collector
 endef
 
 $(eval $(generic-package))

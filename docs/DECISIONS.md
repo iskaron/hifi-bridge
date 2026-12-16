@@ -582,5 +582,20 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      entity ids from a per-device HMAC, same service path as the web page, deleted only when positively gone. Number: only while a
      request waits, never retained/logged/stored, `expire_after` 30 s; answering stays on the web page. Retained commands are ignored.
      Home Assistant's own history is outside the bridge's reach: documented Recorder exclusion (`docs/MQTT_HOME_ASSISTANT.md`).
+159. **Bluetooth link diagnostics through a separate collector** (owner, 2026-12-15). The kernel's BlueZ management events are the only source of a
+     disconnect reason, and reading them needs `CAP_NET_ADMIN`; the journal needs the `systemd-journal` group. The bridge process gets neither:
+     `hifi-btevents.service` (own user, `AF_BLUETOOTH`/`AF_UNIX` only, no network) listens passively, keeps bounded rings and a file in `/run`,
+     and the bridge reads it through the group `hifi-btlog`. Reason is reported as the kernel's class (not the raw HCI code), the initiator only
+     with the bridge's own record as evidence, otherwise "unknown". No raw packets (the HCI monitor channel was rejected for that reason).
+     Nothing is polled; no default verbose logging. `docs/BT_LINK_DIAGNOSTICS.md`.
 158. **Manual bridge gain, default 0 dB** (owner, 2026-12-15). Before encoding, bit-exact at 0, slow boost, limiter at -1 dBFS that
      never attenuates below unity; no automatic gain, no Lyrion volume change. Aggregate level meter opt-in, no audio kept.
+159a. **Pairing page: one card per phone, details behind disclosures** (owner roadmap step 2, 2026-12-15). Name, state and the on/off switch are the
+     card; rename and forget are separate `<details>`; the Bluetooth address is shown only inside "Rename". No new endpoints, no script,
+     no change to the forms' fields. Reversible: markup, CSS and five strings only.
+159b. **Pairing page 0.3.8-dev: one row per phone, icons** (owner P1 order, 2026-12-16). The disclosures of 159a were still too tall on a phone,
+     so each phone is a single row: state colour, name and state text, the permission switch (`role="switch"` inside the existing
+     `/devices/enabled` form) and two 38-40 px icon buttons. Rename uses a small script (`app.js`, no external code) to show the field;
+     without it the field is shown, so nothing is lost. Forget is a form with the unchanged confirmation. Header: one scrollable navigation row,
+     static on phones. No audio instrumentation or engine change (the crackle observation is deferred, see RELEASE_NOTES "Field observations").
+

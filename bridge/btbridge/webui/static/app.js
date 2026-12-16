@@ -21,6 +21,19 @@
     if (msg && !window.confirm(msg)) ev.preventDefault();
   });
 
+  // Paired phones: the rename field opens on demand. Without script the field simply stays visible and the toggle stays hidden.
+  document.querySelectorAll(".rename-toggle").forEach(function (b) {
+    var f = document.getElementById(b.getAttribute("aria-controls"));
+    if (!f) return;
+    function setOpen(open) { f.hidden = !open; b.setAttribute("aria-expanded", open ? "true" : "false"); }
+    b.hidden = false; setOpen(false);
+    b.addEventListener("click", function () {
+      var open = f.hidden; setOpen(open);
+      if (open) { var i = f.querySelector("input[name=label]"); if (i) i.focus(); }
+    });
+    f.addEventListener("keydown", function (ev) { if (ev.key === "Escape") { setOpen(false); b.focus(); } });
+  });
+
   // Some browsers download an attachment outside the page's trust decision and fail on the device's own CA ("check your internet
   // connection"). Fetch it with the page's authenticated connection and save the blob; if that fails, follow the plain link.
   document.addEventListener("click", function (ev) {

@@ -266,7 +266,7 @@ def test_a_block_without_a_switch_can_still_be_lifted(rig):
     from btbridge.webui.i18n import Translator
     req = SimpleNamespace(t=Translator("en"), ui=SimpleNamespace(svc=rig.svc), session={"csrf": "tok"})
     row = views.device_row(req, device(rig.svc, 1))
-    assert ">Switch on</button>" in row and "Still blocked in Bluetooth" in row
+    assert 'aria-checked="false"' in row and 'title="Switch on"' in row and "Still blocked in Bluetooth" in row
     assert rig.svc.set_device_enabled(addr(1), True) == "ok"
     assert not rig.bus.props_of(1)["Blocked"] and rig.svc.store.get("device_policy") == {}
 
@@ -302,8 +302,8 @@ def test_web_switch_needs_login_and_csrf_and_says_the_state_in_both_languages(ri
         assert c.post("/setup", {"code": code, "password": PW, "confirm": PW}, csrf=False).status == 303
         rig.svc.store.update({"setup_complete": True, "language": "en"})
         page = c.get("/pairing").body
-        assert 'action="/devices/enabled"' in page and ">Switch off</button>" in page and 'action="/devices/label"' in page
-        assert 'action="/devices/remove"' in page and 'aria-label="Switch off ' in page
+        assert 'action="/devices/enabled"' in page and 'role="switch"' in page and 'title="Switch off"' in page and 'action="/devices/label"' in page
+        assert 'action="/devices/remove"' in page and 'may connect and play"' in page
         form = {"address": addr(1), "enabled": "0"}
         assert Client(port).post("/devices/enabled", form, csrf=False).getheader("Location") == "/login"
         assert c.post("/devices/enabled", form, csrf=False).getheader("Location") == "/login"
@@ -313,11 +313,11 @@ def test_web_switch_needs_login_and_csrf_and_says_the_state_in_both_languages(ri
         assert c.post("/devices/enabled", form).getheader("Location") == "/pairing"
         assert rig.svc.store.get("device_policy") == {addr(1): "off"}
         page = c.get("/pairing").body
-        assert "Switched off – cannot connect" in page and ">Switch on</button>" in page
+        assert "Switched off – cannot connect" in page and 'aria-checked="false"' in page and 'title="Switch on"' in page
         rig.svc.store.update({"language": "de"})
         c.cookies.pop("bab_lang", None)
         page = c.get("/pairing").body
-        assert "Deaktiviert – kann sich nicht verbinden" in page and ">Aktivieren</button>" in page
+        assert "Deaktiviert – kann sich nicht verbinden" in page and 'title="Aktivieren"' in page
         c.post("/devices/enabled", {"address": addr(1), "enabled": "maybe"})
         assert rig.svc.store.get("device_policy") == {addr(1): "off"}
         c.post("/devices/enabled", {"address": addr(1), "enabled": "1"})

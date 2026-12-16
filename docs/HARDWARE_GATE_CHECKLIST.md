@@ -207,6 +207,12 @@ interface). So both directions of the A/B update have run once (A->B->A); **no r
 * Not tested: rollback, power cut, WLAN, hotspot, strict pairing, other player types (Classic, Squeezelite) with the appliance, a soak
   run, reconnect behaviour after a reboot over time.
 
+### 0.3.6-dev (built, signed; not installed)
+- [ ] P10-B1 After installing: `bt_link.collector.available` is true and `mgmt` is `ok` (permission and kernel support of the management socket).
+- [ ] P10-B2 A deliberate disconnect from the phone shows `remote_host`; a deliberate "switch off" in the web page shows `local_host` with `initiator` = the bridge.
+- [ ] P10-B3 `journal_excerpts` is non-empty for a link end and contains no address, number or key; `journalctl` works under the unit's sandbox.
+- [ ] P10-B4 Playing for 10 minutes with the collector running: no change in CPU/memory beyond noise, no audio difference.
+
 ### 0.3.5-dev (installed 2026-12-15)
 OTA B (0.3.4-dev) -> A (0.3.5-dev), health check passed, read through the device's HTTPS interface: slot A running and set to start next,
 slot B (0.3.4-dev) bootable; settings and the one bond unchanged, `audio_stack: ok`, nothing degraded, new options at their defaults

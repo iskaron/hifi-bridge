@@ -50,7 +50,7 @@ def test_base_firewall_comes_before_the_network():
 
 def test_units_packages_and_mounts_are_wired():
     pb = read(BOARD, "post-build.sh")
-    assert re.search(r"^for u in .*hifi-firewall\.service hifi-netd\.service; do", pb, re.M)
+    assert re.search(r"^for u in .*hifi-firewall\.service hifi-netd\.service hifi-btevents\.service; do", pb, re.M)
     assert "/data/timesync /var/lib/systemd/timesync none bind" in pb
     assert "/data/timesync" in unit("hifi-bridge-data.service")
     frag = read(REPO, "os", "br2-external", "fragments", "common.fragment")

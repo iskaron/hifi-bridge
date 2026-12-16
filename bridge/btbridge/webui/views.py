@@ -1,6 +1,7 @@
 """Pages and actions of the owner WebUI.  Every user-visible string goes through ``req.t`` (i18n/en.json, i18n/de.json)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import os
@@ -487,29 +488,42 @@ def local_path(p: str, default: str = "/") -> str:
 
 
 # ============================================================== pairing page
+_ICON_EDIT = ('<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4z" '
+              'fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>')
+_ICON_TRASH = ('<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" '
+               'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
 def device_row(req, d: dict) -> str:
+    """One compact row per bonded phone: state dot, name and status, the permission switch and two small icon buttons (rename,
+    forget). Renaming opens an inline field (app.js; without script the field is simply shown); forgetting always asks first.
+    The Bluetooth address is a detail inside the rename panel, not the headline."""
     t = req.t
     shown = d.get("label") or d["name"] or d["address"]
     hidden = f'<input type="hidden" name="address" value="{esc(d["address"])}">'
-    status, switch = t("state.connected") if d["connected"] else t("state.not_connected"), ""
+    uid = hashlib.sha256(str(d["address"]).encode()).hexdigest()[:8]
+    status, kind = (t("state.connected"), "connected") if d["connected"] else (t("state.not_connected"), "idle")
+    switch = ""
     if req.ui.svc.can_disable_devices() and _MAC.match(str(d["address"]).upper()):   # the policy is kept per Bluetooth address
         on = d.get("enabled", True) and not d.get("blocked")        # blocked in BlueZ without a switch: offer "on"
         if not d.get("enabled", True):
-            status = t("pairing.disabled.pending" if d.get("blocked") is False else "pairing.disabled")
+            status, kind = t("pairing.disabled.pending" if d.get("blocked") is False else "pairing.disabled"), "off"
         elif d.get("blocked"):
-            status = t("pairing.enabled.pending")
+            status, kind = t("pairing.enabled.pending"), "off"
         confirm = f' data-confirm="{esc(t("pairing.disable.confirm"))}"' if on else ""
-        switch = (f'<form method="post" action="/devices/enabled"{confirm}>{csrf(req)}{hidden}'
+        switch = (f'<form method="post" action="/devices/enabled" class="device-switch"{confirm}>{csrf(req)}{hidden}'
                   f'<input type="hidden" name="enabled" value="{"0" if on else "1"}">'
-                  f'<button class="small" aria-label="{esc(t("pairing.disable.name" if on else "pairing.enable.name", device=shown))}">'
-                  f'{esc(t("pairing.disable" if on else "pairing.enable"))}</button></form>')
-    return f"""<li class="device"><div><strong>{esc(shown)}</strong>
-<small>{esc(d["address"])} · {esc(status)}</small></div>
-<form method="post" action="/devices/label" class="inline">{csrf(req)}{hidden}
-<label><span class="sr">{esc(t("pairing.label"))}</span><input name="label" value="{esc(d.get("label", ""))}" maxlength="40" placeholder="{esc(t("pairing.label"))}"></label>
-<button class="small">{esc(t("action.save"))}</button></form>
-{switch}<form method="post" action="/devices/remove" data-confirm="{esc(t("pairing.remove.confirm"))}">{csrf(req)}
-{hidden}<button class="danger small">{esc(t("pairing.remove"))}</button></form></li>"""
+                  f'<button type="submit" class="sw" role="switch" aria-checked="{"true" if on else "false"}" '
+                  f'aria-label="{esc(t("pairing.allow.name", device=shown))}" title="{esc(t("pairing.disable" if on else "pairing.enable"))}"></button></form>')
+    return f"""<li class="device" data-state="{kind}"><div class="device-head"><div class="device-id"><strong class="device-name">{esc(shown)}</strong>
+<span class="device-status">{esc(status)}</span></div>{switch}
+<button type="button" class="icon rename-toggle" hidden aria-expanded="true" aria-controls="rename-{uid}" aria-label="{esc(t("pairing.rename.name", device=shown))}" title="{esc(t("pairing.rename"))}">{_ICON_EDIT}</button>
+<form method="post" action="/devices/remove" class="device-forget" data-confirm="{esc(t("pairing.remove.confirm"))}">{csrf(req)}{hidden}
+<button type="submit" class="icon danger" aria-label="{esc(t("pairing.forget.name", device=shown))}" title="{esc(t("pairing.forget"))}">{_ICON_TRASH}</button></form></div>
+<form method="post" action="/devices/label" class="device-rename" id="rename-{uid}">{csrf(req)}{hidden}
+<label><span class="sr">{esc(t("pairing.label"))}</span><input name="label" value="{esc(d.get("label", ""))}" maxlength="40" placeholder="{esc(t("pairing.label"))}" autocomplete="off"></label>
+<button class="small primary">{esc(t("action.save"))}</button>
+<p class="muted">{esc(t("pairing.address"))}: <code class="mac" translate="no">{esc(d["address"])}</code></p></form></li>"""
 
 
 def device_enabled(req):

@@ -46,6 +46,15 @@ class BluezModel:
         self.active: str | None = None                  # object path of the active device
         self.ignored: set[str] = set()                  # refused or not-a-phone devices (until they disconnect)
         self._last_track: tuple | None = None
+        self.timeline = None                            # diag.timeline.BtTimeline (optional): what BlueZ said, for the diagnostics export
+
+    def _note(self, kind: str, device: str | None = None, **fields) -> None:
+        if self.timeline is not None:
+            self.timeline.note(kind, device, **fields)
+
+    def _owner(self, props: dict) -> str | None:
+        path = props.get("Device")
+        return device_id(self.devices.get(path, {}), path) if path else None
 
     # ---- input ---------------------------------------------------------------------------------------------
     def load(self, objects: dict[str, dict[str, dict]]) -> None:
@@ -65,6 +74,7 @@ class BluezModel:
         elif isinstance(ev, InterfacesRemoved):
             self._removed(ev.path, ev.interfaces)
         elif isinstance(ev, ServiceVanished):
+            self._note("bluetoothd_vanished")
             self.reset()
 
     def drop(self, path: str) -> None:
@@ -91,15 +101,47 @@ class BluezModel:
             self._device(path, props, added)
         elif iface == IF_TRANSPORT:
             self.transports.setdefault(path, {}).update(props)
+            self._note_transport(path, props, added)
             self._forward_transport(path, props)
         elif iface == IF_PLAYER:
             self.players.setdefault(path, {}).update(props)
+            self._note_player(path, props, added)
             self._forward_player(path, props)
+
+    def _note_transport(self, path: str, props: dict, added: bool) -> None:
+        who = self._owner(self.transports[path])
+        if added:
+            self._note("transport", who, added=True, **({"state": str(props["State"])} if "State" in props else {}),
+                       **({"codec": int(props["Codec"])} if isinstance(props.get("Codec"), int) else {}))
+        elif "State" in props:
+            self._note("transport", who, state=str(props["State"]))
+        if "Volume" in props and not added:
+            try:
+                self._note("transport", who, volume=int(props["Volume"]))
+            except (TypeError, ValueError):
+                pass
+
+    def _note_player(self, path: str, props: dict, added: bool) -> None:
+        who = self._owner(self.players[path])
+        if added:
+            self._note("avrcp", who, added=True, **({"status": str(props["Status"])} if "Status" in props else {}))
+        elif "Status" in props:
+            self._note("avrcp", who, status=str(props["Status"]))
+        t = props.get("Track")
+        if isinstance(t, dict):             # whether metadata arrived and which fields were real: never the text itself
+            vals = [str(t.get(k, "")) for k in ("Title", "Artist", "Album")]
+            self._note("avrcp_track", who, title=bool(vals[0]) and vals[0] not in METADATA_PLACEHOLDERS,
+                       artist=bool(vals[1]) and vals[1] not in METADATA_PLACEHOLDERS,
+                       album=bool(vals[2]) and vals[2] not in METADATA_PLACEHOLDERS,
+                       placeholders=sum(v in METADATA_PLACEHOLDERS for v in vals))
 
     def _device(self, path: str, props: dict, added: bool) -> None:
         d = self.devices.setdefault(path, {})
         was = bool(d.get("Connected", False))
         d.update(props)
+        seen = {k: bool(props[k]) for k in ("Connected", "ServicesResolved", "Paired", "Blocked", "Trusted") if k in props}
+        if seen or added:
+            self._note("device", device_id(d, path), added=added, **seen)
         now = bool(d.get("Connected", False))
         if now and not was:
             self._connected(path)
@@ -126,6 +168,7 @@ class BluezModel:
 
     def _refuse(self, path: str, why: str) -> None:
         self.ignored.add(path)
+        self._note("bridge_disconnect", device_id(self.devices.get(path, {}), path), why=f"refused: {why}")
         self.log(f"refusing {device_id(self.devices.get(path, {}), path)}: {why}")
         try:
             self.bus.call(path, IF_DEVICE, "Disconnect")
@@ -177,6 +220,10 @@ class BluezModel:
                 self.cb.on_metadata(*key)
 
     def _removed(self, path: str, ifaces: tuple) -> None:
+        for iface, name in ((IF_TRANSPORT, "transport"), (IF_PLAYER, "avrcp"), (IF_DEVICE, "device")):
+            if iface in ifaces:
+                owner = {"transport": self.transports, "avrcp": self.players}.get(name, {}).get(path, {})
+                self._note(name, self._owner(owner) if name != "device" else device_id(self.devices.get(path, {}), path), removed=True)
         if IF_TRANSPORT in ifaces and path in self.transports:
             gone = self.transports.pop(path)
             if self._belongs_to_active(gone):

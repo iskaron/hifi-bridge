@@ -25,6 +25,7 @@ from . import __version__, bonds, livereset, privacy
 from .app import BridgeRuntime, RuntimeConfig
 from .config import ConfigStore
 from .core.controller import Config
+from .diag.timeline import export as btlink_export
 from .lms import discovery
 from .lms.client import LmsClient, LmsUnreachable, Observation, _Resolver
 from .stream.server import redact
@@ -874,6 +875,16 @@ class ApplianceService:
         except Exception as e:                                 # diagnostics must never fail because of the audio plane
             return {"error": type(e).__name__}
 
+    def bt_link(self) -> dict:
+        """Why and by whom a link ended: bounded, no audio, no titles, no pairing numbers. Never fails the diagnostics."""
+        try:
+            ctl = getattr(self.runtime, "controller", None)
+            out = btlink_export(getattr(self.source, "timeline", None))
+            out["controller_clock_now"] = round(ctl.clock.now(), 3) if ctl is not None else None     # the base of controller_events
+            return out
+        except Exception as e:                                  # noqa: BLE001
+            return {"error": type(e).__name__}
+
     def audio_levels(self) -> dict:
         """Where the level could be lost: the phone's AVRCP volume, the PipeWire node's volume, the bridge gain, the meter."""
         info = getattr(self.source, "audio_levels_info", None)
@@ -905,5 +916,6 @@ class ApplianceService:
             "network": self.network.diagnostics() if self.network is not None else None,     # passwords redacted (netconfig.redact)
             "audio_capture": self._capture_status(),          # transport state + capture worker (G1); MACs pseudonymised below
             "audio_levels": self.audio_levels(),
+            "bt_link": self.bt_link(),            # kernel link-end events, journal excerpts and the bridge's own timeline (docs/BT_LINK_DIAGNOSTICS.md)
             "note": "stream token, password hash and other secrets are never included; MAC addresses are pseudonymised",
         })

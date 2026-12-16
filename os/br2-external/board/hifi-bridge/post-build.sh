@@ -215,7 +215,7 @@ mkdir -p "$TARGET_DIR/boot" "$TARGET_DIR/data" "$TARGET_DIR/var/lib/hifi-bridge"
 # ---------------------------------------------------------------- enabled units
 wants="$TARGET_DIR/etc/systemd/system/multi-user.target.wants"
 mkdir -p "$wants"
-for u in hifi-bridge-boot.service hifi-bridge.service hifi-firewall.service hifi-netd.service; do
+for u in hifi-bridge-boot.service hifi-bridge.service hifi-firewall.service hifi-netd.service hifi-btevents.service; do
 	ln -sf "/usr/lib/systemd/system/$u" "$wants/$u"
 done
 for u in hifi-bridge-health.service hifi-bridge-reboot.path; do	# updates: confirm/roll back after boot, owner-confirmed restart

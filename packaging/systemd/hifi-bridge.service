@@ -25,7 +25,7 @@ User=hifi-bridge
 Group=hifi-bridge
 # pipewire: the system instance's socket is pipewire:pipewire 0660; without this group pw-dump/pw-cat get "Permission denied" and no
 # audio is captured (hardware finding 2026-12-14)
-SupplementaryGroups=bluetooth audio pipewire
+SupplementaryGroups=bluetooth audio pipewire hifi-btlog
 StateDirectory=hifi-bridge
 StateDirectoryMode=0700
 # RAM only (DECISIONS #121): the fault history survives a restart of the service, not a reboot; logs go to the volatile journal

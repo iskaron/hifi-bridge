@@ -271,23 +271,49 @@ def test_06_device_switch_and_the_mp3_only_playback_page(chromium):
     sim("connect")
     page.goto(BASE + "/pairing")
     german = page.locator("html").get_attribute("lang") == "de"
-    off, on, state = (("Deaktivieren", "Aktivieren", "Deaktiviert – kann sich nicht verbinden") if german
-                      else ("Switch off", "Switch on", "Switched off – cannot connect"))
+    state = "Deaktiviert – kann sich nicht verbinden" if german else "Switched off – cannot connect"
     row = page.locator("li.device").first
     name = row.locator('input[name="label"]')
-    assert name.bounding_box()["width"] > 100, "the name field must be visible, not only present"
+    sw = row.locator('form[action="/devices/enabled"] button[role="switch"]')
+    rename = row.locator("button.rename-toggle")
+    forget = row.locator('form[action="/devices/remove"] button')
+    assert not name.is_visible() and not row.locator("code.mac").is_visible(), "name field and address are details, closed by default"
+    assert sw.is_visible() and rename.is_visible() and forget.is_visible(), "switch and both icon buttons are in the row"
+    assert sw.get_attribute("aria-checked") == "true" and rename.get_attribute("aria-expanded") == "false"
+    assert row.bounding_box()["height"] < 70, f"a phone row must be compact, got {row.bounding_box()['height']}px"
+    for b in (sw, rename, forget):                                                  # touch targets and the row staying on one line
+        box = b.bounding_box(); assert box["width"] >= 40 and box["height"] >= 40, box
+        assert abs(box["y"] + box["height"] / 2 - (row.bounding_box()["y"] + 30)) < 30
+    # keyboard only: the switch, then rename, then forget are reached by Tab; Enter on rename opens the field with focus in it
+    sw.focus()
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.className").startswith("icon rename-toggle")
+    page.keyboard.press("Enter")
+    assert rename.get_attribute("aria-expanded") == "true" and page.evaluate("document.activeElement.name") == "label"
+    assert name.is_visible() and name.bounding_box()["width"] > 100 and row.locator("code.mac").is_visible()
+    page.keyboard.press("Escape")
+    assert not name.is_visible() and page.evaluate("document.activeElement.className").startswith("icon rename-toggle")
+    rename.click()
+    no_overflow(page); axe_ok(page, "pairing-rename-open"); shot(page, "19-pairing-rename-open-mobile")
     name.fill("Kitchen phone")
-    row.locator('form[action="/devices/label"] button').click()
+    page.keyboard.press("Enter")                                              # Enter in the field saves, as with any form
     expect(page.locator("li.device strong").first).to_have_text("Kitchen phone")
+    row = page.locator("li.device").first
+    forget = row.locator('form[action="/devices/remove"] button')
+    page.once("dialog", lambda d: d.dismiss())                                 # forgetting always asks first
+    forget.click()
+    assert page.locator("li.device strong").first.inner_text() == "Kitchen phone", "a dismissed confirmation forgets nothing"
     no_overflow(page); axe_ok(page, "pairing-switch"); shot(page, "15-pairing-device-switch-mobile")
+    sw = row.locator('form[action="/devices/enabled"] button[role="switch"]')
     page.once("dialog", lambda d: d.accept())
-    row.locator('form[action="/devices/enabled"] button').click()
+    sw.click()
     expect(page.locator("li.device").first).to_contain_text(state)
-    expect(page.locator('li.device form[action="/devices/enabled"] button')).to_contain_text(on)
+    sw = page.locator('li.device form[action="/devices/enabled"] button[role="switch"]')
+    assert sw.get_attribute("aria-checked") == "false"
     assert sim("connect")["status"]["bridge"]["bluetooth_connection"] == "disconnected", "a switched-off phone must not connect"
     no_overflow(page); axe_ok(page, "pairing-switched-off"); shot(page, "16-pairing-switched-off-mobile")
-    page.locator('li.device form[action="/devices/enabled"] button').click()
-    expect(page.locator('li.device form[action="/devices/enabled"] button')).to_contain_text(off)
+    sw.click()                                                                  # switching on needs no confirmation
+    expect(page.locator('li.device form[action="/devices/enabled"] button[role="switch"]')).to_have_attribute("aria-checked", "true")
     expect(page.locator("li.device strong").first).to_have_text("Kitchen phone")     # the name survived off and on
     page.set_viewport_size({"width": 1000, "height": 800})
     no_overflow(page); shot(page, "18-pairing-device-switch-wide")
@@ -296,6 +322,30 @@ def test_06_device_switch_and_the_mp3_only_playback_page(chromium):
     expect(page.locator("main")).to_contain_text("MP3 320 kbit/s")
     no_overflow(page); axe_ok(page, "settings-playback-mp3-only"); shot(page, "17-settings-playback-mp3-only-mobile")
     ctx.close()
+    assert not errors, errors
+
+
+def test_06b_header_and_phone_rows_stay_compact_on_the_narrowest_phones(chromium):
+    errors = []
+    for width in (320, 360):
+        ctx, page = new_page(chromium, errors, storage_state=STATE["storage"], viewport={"width": width, "height": 700},
+                             device_scale_factor=2, is_mobile=True, has_touch=True)
+        for path in ("/", "/pairing", "/settings", "/diagnostics"):
+            page.goto(BASE + path)
+            no_overflow(page)
+            top = page.locator("header.top").bounding_box()
+            assert top["height"] <= 110, f"{path} at {width}px: the header takes {top['height']}px"
+            links = page.locator("header nav.nav a")
+            ys = {round(links.nth(i).bounding_box()["y"]) for i in range(links.count())}
+            assert len(ys) == 1, f"{path} at {width}px: the navigation must stay on one row, got {sorted(ys)}"
+            assert page.evaluate("getComputedStyle(document.querySelector('header.top')).position") == "static", "no sticky header on a phone"
+        page.goto(BASE + "/pairing")
+        row = page.locator("li.device").first
+        assert row.bounding_box()["height"] < (100 if width < 340 else 80) and row.bounding_box()["width"] <= width, row.bounding_box()   # at 320 px a longer name wraps to two lines
+        for b in row.locator("button:visible").all():
+            box = b.bounding_box(); assert box["x"] + box["width"] <= width and box["width"] >= 38, box
+        axe_ok(page, f"pairing-{width}"); shot(page, f"20-pairing-{width}px")
+        ctx.close()
     assert not errors, errors
 
 

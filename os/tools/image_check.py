@@ -27,10 +27,11 @@ import zlib
 
 OWN_UNITS = ["hifi-bridge.service", "hifi-bridge-boot.service", "hifi-bridge-data.service", "hifi-bridge-growdata.service",
              "hifi-bridge-health.service", "hifi-bridge-reboot.path", "hifi-bridge-reboot.service", "hifi-firewall.service",
-             "hifi-netd.service", "hifi-net-wpa@.service", "hifi-net-hostapd@.service", "hifi-net-dhcp@.service"]
+             "hifi-netd.service", "hifi-btevents.service", "hifi-net-wpa@.service", "hifi-net-hostapd@.service", "hifi-net-dhcp@.service"]
 # enabled at boot by post-build.sh (template units are started by hifi-netd on demand, never at boot)
 ENABLED_AT_BOOT = ["hifi-bridge.service", "hifi-bridge-boot.service", "hifi-bridge-data.service", "hifi-bridge-growdata.service",
-                   "hifi-bridge-health.service", "hifi-bridge-reboot.path", "hifi-firewall.service", "hifi-netd.service"]
+                   "hifi-bridge-health.service", "hifi-bridge-reboot.path", "hifi-firewall.service", "hifi-netd.service",
+                   "hifi-btevents.service"]
 HARDWARE_PENDING = [
     "boots: firmware -> U-Boot -> kernel from slot A -> multi-user.target (G2 P1-2)",
     "U-Boot reads uboot.env/uboot-redund.env from the FAT, alternates its saves between them; fw_printenv/fw_setenv agree (G2 P3-1)",
@@ -529,6 +530,53 @@ def check_media_profile(r, root):
     r.add("media.mp3-encoder", os.path.isfile(lame) and os.access(lame, os.X_OK), "usr/bin/lame present and executable")
 
 
+def check_btevents(r, root):
+    """The link-event collector (docs/BT_LINK_DIAGNOSTICS.md): the ONLY unit with Bluetooth sockets and CAP_NET_ADMIN for it, the only
+    journal reader; the bridge unit has neither, and only the bridge may read what the collector writes."""
+    def read(path):
+        try:
+            with open(os.path.join(root, path)) as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    coll = read("usr/lib/systemd/system/hifi-btevents.service")
+    bridge = read("usr/lib/systemd/system/hifi-bridge.service")
+
+    def one(text, key):
+        return " ".join(unit_values(text, key))
+    r.add("btevents.unit-present", bool(coll) and os.path.isfile(os.path.join(root, "usr/lib/hifi-bridge/btbridge/diag/collector.py")),
+          "hifi-btevents.service and btbridge/diag/collector.py are in the image")
+    caps = set(one(coll, "CapabilityBoundingSet").split())
+    r.add("btevents.capabilities", caps == {"CAP_NET_ADMIN"} and set(one(coll, "AmbientCapabilities").split()) == {"CAP_NET_ADMIN"},
+          f"CapabilityBoundingSet={sorted(caps)}: CAP_NET_ADMIN only (to open the management socket)")
+    fam = set(one(coll, "RestrictAddressFamilies").split())
+    r.add("btevents.no-network", fam == {"AF_BLUETOOTH", "AF_UNIX"} and one(coll, "IPAddressDeny") == "any",
+          f"RestrictAddressFamilies={sorted(fam)}, IPAddressDeny={one(coll, 'IPAddressDeny')}")
+    r.add("btevents.not-root", one(coll, "User") == "hifi-btevents" and one(coll, "Group") == "hifi-btlog"
+          and one(coll, "NoNewPrivileges") == "yes" and one(coll, "ProtectSystem") == "strict",
+          f"User={one(coll, 'User')} Group={one(coll, 'Group')}, NoNewPrivileges, ProtectSystem=strict")
+    r.add("btevents.only-collector-reads-journal", "systemd-journal" in one(coll, "SupplementaryGroups").split()
+          and "systemd-journal" not in one(bridge, "SupplementaryGroups").split(),
+          "the collector joins systemd-journal, the bridge unit does not")
+    r.add("btevents.bridge-has-no-bluetooth-socket", "AF_BLUETOOTH" not in one(bridge, "RestrictAddressFamilies").split()
+          and "CAP_NET_ADMIN" not in one(bridge, "CapabilityBoundingSet").split() and "CAP_NET_ADMIN" not in one(bridge, "AmbientCapabilities").split(),
+          "hifi-bridge.service: no AF_BLUETOOTH, no CAP_NET_ADMIN")
+    r.add("btevents.bridge-reads-state", "hifi-btlog" in one(bridge, "SupplementaryGroups").split(),
+          "hifi-bridge.service joins hifi-btlog (reads /run/hifi-btevents/state.json)")
+    passwd = [ln.split(":") for ln in read("etc/passwd").splitlines() if ln.count(":") >= 6]
+    shadow = {ln.split(":")[0]: ln.split(":")[1] for ln in read("etc/shadow").splitlines() if ln.count(":") >= 2}
+    groups = {g.split(":")[0]: g.strip().split(":") for g in read("etc/group").splitlines() if g.count(":") >= 3}
+    user = next((p for p in passwd if p[0] == "hifi-btevents"), None)
+    members = lambda g: [m for m in groups.get(g, ["", "", "", ""])[3].split(",") if m]       # noqa: E731
+    r.add("btevents.user", bool(user) and user[2] == "992" and user[3] == "993" and user[6].strip() in ("/bin/false", "/sbin/nologin")
+          and shadow.get("hifi-btevents", "x")[:1] in ("*", "!"),
+          f"{':'.join(user[:4]) if user else 'missing'}: no login shell, locked")
+    r.add("btevents.groups", members("systemd-journal") == ["hifi-btevents"] and members("hifi-btlog") == ["hifi-bridge"],
+          f"systemd-journal members: {members('systemd-journal')}, hifi-btlog members: {members('hifi-btlog')}")
+    wants = os.path.join(root, "etc/systemd/system/multi-user.target.wants/hifi-btevents.service")
+    r.add("btevents.enabled", os.path.islink(wants), "enabled at boot (nothing depends on it)")
+
+
 def check_audio_access(r, root):
     """The bridge user can reach the system PipeWire socket of THIS image: group of the socket unit, mode, membership, unit."""
     def read(path):
@@ -686,7 +734,7 @@ def systemd_verify(r, root):
     own = [ln for ln in out.splitlines() if any(st in ln for st in stems)]
     r.add("units.verify", res.returncode == 0 and not own,
           f"systemd-analyze verify --root (rc {res.returncode}): " + (" | ".join(out.splitlines()[:12]) or "no messages"))
-    for u in ("hifi-bridge.service", "hifi-bridge-boot.service", "hifi-netd.service", "hifi-bridge-health.service"):
+    for u in ("hifi-bridge.service", "hifi-bridge-boot.service", "hifi-netd.service", "hifi-bridge-health.service", "hifi-btevents.service"):
         s = sh("systemd-analyze", "security", "--offline=true", f"--root={root}", "--no-pager", u)
         m = re.search(r"Overall exposure level for \S+: ([0-9.]+) (\S+)", s.stdout + s.stderr)
         r.facts.setdefault("exposure", {})[u] = m.group(0) if m else (s.stdout + s.stderr).strip()[-300:]
@@ -1004,6 +1052,7 @@ def main(argv=None):
     check_audio_access(r, a.rootfs)
     check_bridge_readable(r, a.rootfs)
     check_media_profile(r, a.rootfs)
+    check_btevents(r, a.rootfs)
     check_users(r, a.rootfs)
     check_setuid(r, a.rootfs)
     check_bridge(r, a.rootfs)

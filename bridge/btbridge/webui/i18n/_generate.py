@@ -57,7 +57,11 @@ for key,en,de in [("dash.now","Now","Jetzt"),("dash.device","Phone","Telefon"),(
     ("flash.device_enabled","Phone switched on. Connect it again from the phone.","Telefon aktiviert. Verbinde es wieder vom Telefon aus."),
     ("flash.device_pending","Saved. Bluetooth has not taken it over yet; it is retried.","Gespeichert. Bluetooth hat es noch nicht übernommen; es wird erneut versucht."),
     ("help.mp3_only","Audio stream: MP3 320 kbit/s.","Audio-Stream: MP3 320 kbit/s."),
-    ("pairing.label","Name","Name"),("pairing.remove","Remove","Entfernen"),("pairing.remove.confirm","Remove this phone? It must pair again later.","Dieses Telefon entfernen? Es muss später neu gekoppelt werden."),
+    ("pairing.allow.name","{device} may connect and play","{device} darf sich verbinden und spielen"),
+    ("pairing.rename","Rename","Umbenennen"),("pairing.rename.name","Rename {device}","{device} umbenennen"),
+    ("pairing.address","Bluetooth address","Bluetooth-Adresse"),
+    ("pairing.forget","Forget this phone","Dieses Telefon vergessen"),("pairing.forget.name","Forget {device}","{device} vergessen"),
+    ("pairing.label","Name","Name"),("pairing.remove","Forget phone","Telefon vergessen"),("pairing.remove.confirm","Remove this phone? It must pair again later.","Dieses Telefon entfernen? Es muss später neu gekoppelt werden."),
     ("audio.allowed","On – phones may play","An – Telefone dürfen spielen"),("audio.blocked","Off – nothing is played","Aus – es wird nichts abgespielt"),
     ("audio.help","Switching off stops only the bridge’s own playback, never other Lyrion music.","Ausschalten beendet nur die eigene Wiedergabe der Bridge, nie andere Lyrion-Musik."),
     ("action.test_sound","Play test sound","Testton abspielen"),("action.save","Save","Speichern")]: k(key,en,de)
