@@ -1,6 +1,7 @@
 """Demo console HTTP API: routing, rebinding/CSRF guards, uploads, the radio stream and the monitor relay (with fakes behind it)."""
 import io
 import json
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -65,8 +66,17 @@ def test_pages_static_and_product_stylesheet(con):
         s, h, b = call(base, "GET", page)
         assert s == 200 and h["Content-Type"].startswith("text/html") and b"SIMULATED" in b.upper()
         assert "default-src 'self'" in h["Content-Security-Policy"]
-    s, h, b = call(base, "GET", "/static/app.css")             # the product's own stylesheet: one corporate identity
-    assert s == 200 and b"Hi-Fi & elegant" in b
+    sheets = {}
+    for name in ("themes.css", "app.css", "console.css"):      # the product's own stylesheets: one corporate identity
+        s, h, b = call(base, "GET", f"/static/{name}")
+        assert s == 200 and h["Content-Type"].startswith("text/css"), name
+        sheets[name] = b.decode()
+    for page in ("/", "/phones", "/monitor"):                  # colours first, then what uses them
+        html = call(base, "GET", page)[2].decode()
+        assert 0 < html.index("/static/themes.css") < html.index("/static/app.css"), page
+    used = set(re.findall(r"var\((--[a-z0-9-]+)\)", "".join(sheets.values())))
+    defined = set(re.findall(r"(--[a-z0-9-]+)\s*:", "".join(sheets.values())))
+    assert {"--bg", "--ink", "--accent"} <= used and used <= defined, sorted(used - defined)
     assert call(base, "GET", "/static/../../etc/passwd")[0] == 404
 
 

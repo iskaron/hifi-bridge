@@ -110,8 +110,8 @@ def _page(req, title_key, inner, back=None):
         back_html = f'<p class="back"><a href="{esc(_v().wizard_resume(req))}">‹ {esc(t("net.setup.back"))}</a></p>'
     else:
         back_html = f'<p class="back"><a href="/settings">‹ {esc(t("nav.settings"))}</a></p>'
-    body = (f'<link rel="stylesheet" href="/static/network.css">{back_html}<h1>{esc(t(title_key))}</h1>'
-            f'<div class="stack-cards">{inner}</div><script src="/static/network.js" defer></script>')
+    body = (f'<link rel="stylesheet" href="{_v().asset("network.css")}">{back_html}<h1>{esc(t(title_key))}</h1>'
+            f'<div class="stack-cards">{inner}</div><script src="{_v().asset("network.js")}" defer></script>')
     return _v().page(req.ui, req, t(title_key), body, active="/settings")
 
 
@@ -275,7 +275,7 @@ def pending_banner(req) -> str:
         return ""
     if (st.get("trial") or {}).get("state") != "pending":
         return ""
-    return '<link rel="stylesheet" href="/static/network.css">' + trial_card(req, st, base=SETUP)    # the owner stays in the wizard
+    return f'<link rel="stylesheet" href="{_v().asset("network.css")}">' + trial_card(req, st, base=SETUP)    # the owner stays in the wizard
 
 
 def trial_pending(req) -> bool:

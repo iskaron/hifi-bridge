@@ -46,10 +46,10 @@ PHONE_ACTIONS = {
 
 
 def product_static(name: str) -> str | None:
-    """The bridge's own stylesheet and logo, so the console shares the product's corporate identity."""
+    """The bridge's own stylesheets (colours in themes.css, layout in app.css) and logo, so the console shares the product's corporate identity."""
     import btbridge.webui as w
     path = os.path.join(os.path.dirname(w.__file__), "static", name)
-    return path if name in ("app.css", "logo.svg") and os.path.isfile(path) else None
+    return path if name in ("themes.css", "app.css", "logo.svg") and os.path.isfile(path) else None
 
 
 def wav_header(rate: int = music.RATE) -> bytes:

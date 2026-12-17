@@ -14,7 +14,9 @@ HTTPS. No HTML is read.
 * At most 30 tokens. The bridge stores a hash only (`api_tokens.json`, 0600, not
   part of backups). No expiry. Revoked by: the token itself, the owner under
   Settings, Security (one or all), a password change, a new setup code, a
-  password restore and a factory reset.
+  password restore and a factory reset. A token is also bound to the
+  password it was made under: a change by software that does not know the token
+  file ends it as well.
 
 ## Requests
 

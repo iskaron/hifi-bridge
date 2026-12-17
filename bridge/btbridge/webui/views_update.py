@@ -91,8 +91,8 @@ def _form(req, action, button_key, inner="", cls="inline", primary=False, danger
 
 def _page(req, title_key, inner):
     t = req.t
-    body = (f'<link rel="stylesheet" href="/static/update.css"><p class="back"><a href="/settings">‹ {esc(t("nav.settings"))}</a></p>'
-            f'<h1>{esc(t(title_key))}</h1><div class="stack-cards">{inner}</div><script src="/static/update.js" defer></script>')
+    body = (f'<link rel="stylesheet" href="{_v().asset("update.css")}"><p class="back"><a href="/settings">‹ {esc(t("nav.settings"))}</a></p>'
+            f'<h1>{esc(t(title_key))}</h1><div class="stack-cards">{inner}</div><script src="{_v().asset("update.js")}" defer></script>')
     return _v().page(req.ui, req, t(title_key), body, active="/settings")
 
 

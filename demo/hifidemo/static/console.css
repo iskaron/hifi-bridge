@@ -1,4 +1,4 @@
-/* Demo console additions on top of the product's app.css (same tokens: "Hi-Fi & elegant"). */
+/* Demo console additions on top of the product's app.css (colour tokens from themes.css). */
 .sim { display: inline-block; font: 600 .68rem/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--warn);
        border: 1px solid currentColor; border-radius: 999px; padding: .28rem .55rem; vertical-align: middle; }
 .chrome { display: flex; gap: .5rem; align-items: center; }

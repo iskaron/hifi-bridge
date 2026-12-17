@@ -1,6 +1,7 @@
 """Pages and actions of the owner WebUI.  Every user-visible string goes through ``req.t`` (i18n/en.json, i18n/de.json)."""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import mimetypes
@@ -16,6 +17,14 @@ from .mark import MARK
 BAR_COLOUR = "#111827"                       # Spectrum's dark background (brand/themes.json); theme.js adjusts it
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+
+
+@functools.lru_cache(maxsize=None)
+def asset(name: str) -> str:
+    """The URL of a style sheet or script, carrying its content: browsers keep static files for an hour, and after an update an old
+    sheet must not override the new one."""
+    with open(os.path.join(STATIC_DIR, name), "rb") as fh:
+        return f"/static/{name}?v={hashlib.sha256(fh.read()).hexdigest()[:10]}"
 NAV = (("/", "nav.status"), ("/pairing", "nav.pairing"), ("/settings", "nav.settings"), ("/diagnostics", "nav.diagnostics"),
        ("/system", "nav.system"))
 LIVE_KEYS = ("headline.", "state.", "live.")
@@ -76,10 +85,10 @@ def page(ui, req, title: str, body: str, active: str | None = None, live: bool =
 <html lang="{req.t.lang}" data-theme="{esc(theme)}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>{esc(title)} · {esc(svc.store.get("device_name"))} – {esc(PRODUCT_NAME)}</title>
-<link rel="icon" href="/static/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/themes.css"><link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="{asset("themes.css")}"><link rel="stylesheet" href="{asset("app.css")}">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="theme-color" content="{BAR_COLOUR}"><meta name="apple-mobile-web-app-title" content="{esc(PRODUCT_NAME)}">
-<script src="/static/theme-data.js"></script><script src="/static/theme.js"></script><script src="/static/app.js" defer></script></head>
+<script src="{asset("theme-data.js")}"></script><script src="{asset("theme.js")}"></script><script src="{asset("app.js")}" defer></script></head>
 <body{' data-live="1"' if live else ''}>
 <a class="skip" href="#main">{esc(t("a11y.skip"))}</a>
 <header class="top"><a class="brand" href="/">{MARK}

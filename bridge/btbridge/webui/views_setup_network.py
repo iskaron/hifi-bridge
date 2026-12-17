@@ -191,8 +191,8 @@ def setup_network_get(req):
             parts.append(_offline_status(req, st) + f'<h2>{esc(t("wizard.net.choose"))}</h2>' + _join(req, st, cfg)
                          + f'<div class="net-skip">{_continue(req, "wizard.net.skip", primary=False)}'
                            f'<p class="help">{esc(t("wizard.net.skip.help"))}</p></div>')
-    body = (f'<link rel="stylesheet" href="/static/network.css">{_v().wizard_steps(req, 1, banner=False)}'
-            f'<section class="card narrow wizard-net">{"".join(parts)}</section><script src="/static/network.js" defer></script>')
+    body = (f'<link rel="stylesheet" href="{_v().asset("network.css")}">{_v().wizard_steps(req, 1, banner=False)}'
+            f'<section class="card narrow wizard-net">{"".join(parts)}</section><script src="{_v().asset("network.js")}" defer></script>')
     return _v().page(req.ui, req, t("wizard.net.title"), body, wizard=True)
 
 

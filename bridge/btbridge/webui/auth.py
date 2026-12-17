@@ -182,7 +182,7 @@ class Auth:
         self.store, self.log, self.iterations = store, log, iterations
         self.limiter = limiter or RateLimiter()
         self.sessions = sessions or Sessions()
-        self.app_tokens = AppTokens(store.dir, log=log)
+        self.app_tokens = AppTokens(store.dir, log=log, password_hash=lambda: store.secret("admin_password_hash"))
         self.code_file = os.path.join(store.dir, "setup-code.txt")
         if not self.has_password() and not store.secret("setup_code_hash"):
             self._new_code()

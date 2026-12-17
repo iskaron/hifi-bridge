@@ -149,6 +149,19 @@ def test_static_files_and_no_traversal(ui):
     r = ui.c.get("/static/logo.svg")
     assert r.status == 200 and r.getheader("Content-Type") == "image/svg+xml" and "<svg" in r.body
     assert ui.c.get("/static/app.css").getheader("Content-Type").startswith("text/css")
+    # pages address styles and scripts by content, so the hour of browser caching cannot keep an old one after an update
+    import hashlib
+    import os
+    import re
+
+    from btbridge.webui import views
+    linked = re.findall(r'(?:href|src)="(/static/[^"]+\.(?:css|js)[^"]*)"', ui.c.get("/trust").body)
+    assert len(linked) >= 4, linked
+    for url in linked:
+        path, _, version = url.partition("?v=")
+        with open(os.path.join(views.STATIC_DIR, path.rsplit("/", 1)[1]), "rb") as fh:
+            assert version == hashlib.sha256(fh.read()).hexdigest()[:10], url
+        assert ui.c.get(url).status == 200
     for bad in ("/static/../server.py", "/static/%2e%2e/server.py", "/static/", "/static/.hidden", "/static/sub/x.css"):
         assert ui.c.get(bad).status == 404, bad
     assert ui.c.get("/nope").status == 404 and ui.c.req("PUT", "/").status in (404, 501)

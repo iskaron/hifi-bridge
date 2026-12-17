@@ -602,7 +602,8 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      on 2026-12-17). JSON over HTTPS, `X-Bridge-Token` (leaves `Authorization` to a reverse proxy), scopes `status`, `control`, `manage`. Session cookies
      are ignored there, so a browser cannot be made to act (no CSRF token needed); bodies must be `application/json`. The bridge stores only hashes
      (`api_tokens.json`, 0600, not in backups); a password change, a new setup code, a password restore and factory reset revoke all. The owner lists
-     and revokes tokens under Settings, Security. Tokens do not expire by themselves. The home screen widgets hold their own token without `manage`.
+     and revokes tokens under Settings, Security. Each token is also bound to the owner password it was made under, so a change by an older firmware
+     (other slot) ends it too; tokens made by 0.3.9-dev or 0.3.10-dev are not adopted and the app signs in once again. Tokens do not expire by themselves. The home screen widgets hold their own token without `manage`.
      Contract: `app/docs/API.md`. Reversible: two new modules and one route.
 
 161. **One visual identity for app, web UI and flasher** (owner task, 2026-12-17; reversible). `brand/mark.svg` is the canonical mark: five

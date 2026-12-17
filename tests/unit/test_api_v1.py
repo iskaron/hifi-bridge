@@ -166,6 +166,35 @@ def test_a_reset_by_another_process_is_not_undone(api):
     assert AppTokens(api.svc.store.dir).list() == []
 
 
+def test_tokens_end_with_the_password_they_were_made_under(tmp_path):
+    current = {"hash": "pbkdf2$old"}
+
+    def open_store():
+        return AppTokens(str(tmp_path), password_hash=lambda: current["hash"])
+
+    value, _ = open_store().create("app", ["status"])
+    assert open_store().check(value)
+    # changed or reset by software that knows nothing about this file (older firmware in the other slot)
+    for later in ("pbkdf2$new", None):
+        current["hash"] = later
+        assert open_store().check(value) is None and open_store().list() == []
+        current["hash"] = "pbkdf2$old"                        # and it does not come back
+        assert open_store().check(value) is None
+        value, _ = open_store().create("app", ["status"])
+
+
+def test_tokens_without_a_binding_are_not_adopted(tmp_path):
+    value, _ = AppTokens(str(tmp_path)).create("from 0.3.10-dev", ["status"])
+    assert AppTokens(str(tmp_path), password_hash=lambda: "pbkdf2$x").check(value) is None
+
+
+def test_the_bridge_binds_tokens_to_the_owner_password(api):
+    value = api.token()
+    assert api.call("GET", "status", token=value)[0] == 200
+    api.svc.store.set_secret("admin_password_hash", "pbkdf2_sha256$1$00$00")     # as an older version would
+    assert api.call("GET", "status", token=value)[0] == 401
+
+
 def test_factory_reset_removes_the_token_file(tmp_path):
     AppTokens(str(tmp_path)).create("x", ["status"])
     assert "api_tokens.json" in recovery.factory_reset(str(tmp_path), live=False)
