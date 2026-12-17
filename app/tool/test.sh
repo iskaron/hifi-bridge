@@ -4,7 +4,7 @@
 # Bluetooth, LMS or mDNS) on an internal network for test/real_bridge_test.dart.
 set -euo pipefail
 APP=$(cd "$(dirname "$0")/.." && pwd)
-FLUTTER_IMAGE=${FLUTTER_IMAGE:-ghcr.io/cirruslabs/flutter:stable}
+FLUTTER_IMAGE=${FLUTTER_IMAGE:-ghcr.io/cirruslabs/flutter@sha256:46691e311715845de03a3ba4753a475476936805b29431b1f00f1816981033f8}
 BRIDGE_IMAGE=${BRIDGE_IMAGE:-btbridge-lab:dev}  # built by the repo's docker/
 RUN=hifi-app-test-$$-$(date +%s)
 NET=$RUN-net BRIDGE=$RUN-bridge SDK=$RUN-flutter

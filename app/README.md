@@ -98,7 +98,8 @@ Needs Android 17 (check Settings, About phone) and the bridge already paired.
 * Before the password is sent, the bridge ID must match the known one.
 * No global TLS override, no redirects followed.
 * Reverse proxy HTTP Basic login is optional, per bridge, sent only to the
-  bridge's configured address. LDAP behind that proxy works as Basic.
+  bridge's configured address. A new address needs the proxy password typed again;
+  the settings screen never shows the stored one. LDAP behind that proxy works as Basic.
 
 ### Own certificate check
 
@@ -135,12 +136,14 @@ app/tool/test.sh   # format, analyze, Flutter tests, test against the real bridg
 ```
 
 It needs `ghcr.io/cirruslabs/flutter:stable`, the repository's `btbridge-lab:dev`
-and internet access for packages. Widget tests, APK and review images, inside a
+and internet access for packages; `test_widgets.sh` needs only the Flutter image. CI
+runs both (jobs `app` and `app-android`) without any secret. APK and review images, inside a
 Flutter container with `app/` mounted at `/work`:
 
 ```sh
 flutter build apk --debug
-(cd android && ./gradlew :app:testDebugUnitTest)   # also writes screenshots/widgets/
+app/tool/test_widgets.sh   # Kotlin tests in a disposable container, as CI runs them
+(cd android && ./gradlew :app:testDebugUnitTest)   # the same in a set-up checkout; writes screenshots/widgets/
 SCREENSHOTS=1 flutter test test/screenshots_test.dart   # screenshots/app/
 ```
 

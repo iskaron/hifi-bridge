@@ -134,6 +134,28 @@ jobs:
       - run: scripts/os_fetch_buildroot.sh
       - run: scripts/run_os.sh
 
+  app:
+    # companion app: format, analyze and Flutter tests, including against the bridge of this tree (simulated phone). The Flutter
+    # image is pinned by digest in the script. No signing key: tests sign nothing, and this repository holds none.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q)
+      - run: app/tool/test.sh
+
+  app-android:
+    # Kotlin unit tests of the home screen widgets and the phone's Bluetooth link (Robolectric; Bluetooth is scripted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: app/tool/test_widgets.sh
+
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
