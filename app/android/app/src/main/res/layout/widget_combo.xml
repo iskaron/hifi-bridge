@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_background" android:orientation="horizontal">
+    <LinearLayout android:id="@+id/play_side" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center" android:orientation="vertical" android:paddingStart="0dp" android:paddingEnd="0dp">
+        <ImageButton android:id="@+id/toggle" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="@drawable/w_button_off" android:padding="9dp" android:scaleType="fitCenter"
+            android:src="@drawable/ic_warning"/>
+        <TextView android:id="@+id/caption" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:gravity="center" android:textColor="@color/w_text" android:textSize="10sp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/bt_side" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center" android:orientation="vertical" android:paddingStart="0dp" android:paddingEnd="0dp">
+        <ImageButton android:id="@+id/bt" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="@drawable/w_button_off" android:padding="9dp" android:scaleType="fitCenter"
+            android:src="@drawable/ic_warning"/>
+        <TextView android:id="@+id/bt_caption" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:gravity="center" android:textColor="@color/w_text" android:textSize="10sp"/>
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp" android:minHeight="40dp" android:targetCellWidth="4" android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_status" android:previewLayout="@layout/widget_status"
+    android:description="@string/w_status_desc" android:resizeMode="horizontal" android:widgetCategory="home_screen"
+    android:configure="net.cativa.apps.hifi_bridge.widget.WidgetConfigActivity" android:widgetFeatures="reconfigurable"/>
