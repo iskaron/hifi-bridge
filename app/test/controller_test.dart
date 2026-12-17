@@ -61,6 +61,9 @@ void main() {
     rig.api.failure = const BridgeException(Failure.signedOut);
     await c.refresh();
     expect((c.signedIn, c.status), (false, null));
+    expect(rig.gateway.signedOut, [
+      '1',
+    ], reason: 'the sibling token is revoked');
     expect(await rig.store.read(Secret.token, '1'), isNull);
     expect(await rig.store.read(Secret.widgetToken, '1'), isNull);
     expect(rig.widgets.published.last, contains('"token":null'));

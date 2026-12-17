@@ -209,6 +209,35 @@ void main() {
     expect((await rig.store.proxy('1'))!.user, 'li');
   });
 
+  for (final (address, password, expected) in [
+    (null, null, 'secret'),
+    ('typo.example', null, null),
+    ('other.example', 'fresh', 'fresh'),
+  ]) {
+    testWidgets('the proxy password stays with its address: $address', (
+      tester,
+    ) async {
+      final rig = Rig();
+      await rig.addBridge('1', 'Kitchen');
+      await rig.store.setProxy('1', const ProxyLogin('li', 'secret'));
+      await start(tester, rig);
+      await tap(tester, find.byKey(const Key('menu')));
+      await tap(tester, find.text('Bridge settings'));
+      expect(find.text('secret'), findsNothing);
+      if (address != null) {
+        await tester.enterText(find.byType(TextField).at(1), address);
+      }
+      if (password != null) {
+        await tester.enterText(
+          find.byKey(const Key('proxyPassword')),
+          password,
+        );
+      }
+      await tap(tester, find.byKey(const Key('saveBridge')));
+      expect((await rig.store.proxy('1'))?.password, expected);
+    });
+  }
+
   for (final language in ['de', 'en']) {
     for (final size in const [Size(320, 640), Size(1280, 800)]) {
       testWidgets(

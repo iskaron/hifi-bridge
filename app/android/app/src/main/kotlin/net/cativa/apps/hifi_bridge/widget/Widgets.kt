@@ -40,6 +40,13 @@ object Widgets {
 
     fun store(context: Context) = WidgetStore(context, vault())
 
+    // Requests may answer out of order: the latest one asked per bridge counts.
+    private val latest = HashMap<String, Long>()
+
+    private fun ask(id: String): Long = synchronized(latest) {
+        ((latest[id] ?: 0L) + 1).also { latest[id] = it }
+    }
+
     private fun ids(context: Context, kind: Kind): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, kind.provider))
 
@@ -59,7 +66,10 @@ object Widgets {
         val id = j.getString("id")
         val store = store(context)
         if (store.bridges().none { it.id == id }) return
-        store.save(id, Snapshot.parse(json))
+        synchronized(latest) {
+            ask(id) // newer than anything still under way
+            store.save(id, Snapshot.parse(json))
+        }
         redraw(context, id)
     }
 
@@ -94,13 +104,23 @@ object Widgets {
     fun refresh(context: Context, id: String, allowed: Boolean? = null) {
         val store = store(context)
         val bridge = store.bridges().firstOrNull { it.id == id } ?: return redraw(context, id)
+        val ticket = ask(id)
         val result = try {
             val client = BridgeClient(bridge, clock)
             if (allowed == null) client.status() else client.setAudio(allowed)
         } catch (e: BridgeError) {
             store.snapshot(id).copy(problem = e.problem)
         }
-        store.save(id, result)
+        val overtaken = synchronized(latest) {
+            when {
+                // Signed out, signed in again or moved meanwhile: this answer belongs to the old access.
+                store.bridges().firstOrNull { it.id == id } != bridge -> false
+                latest[id] == ticket -> false.also { store.save(id, result) }
+                else -> true
+            }
+        }
+        // A switch may have been carried out after the newer answer was given: look once more.
+        if (overtaken && allowed != null) return refresh(context, id)
         redraw(context, id)
     }
 
@@ -251,10 +271,16 @@ abstract class BridgeWidget(private val kind: Kind) : AppWidgetProvider() {
         val widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
         val app = context.applicationContext
         val id = Widgets.store(app).bridgeOf(widget) ?: return
-        val allowed = if (action == Widgets.TOGGLE && intent.hasExtra(Widgets.ALLOWED)) {
+        var allowed = if (action == Widgets.TOGGLE && intent.hasExtra(Widgets.ALLOWED)) {
             intent.getBooleanExtra(Widgets.ALLOWED, false)
         } else {
             null
+        }
+        if (allowed != null) {
+            // The button may have been drawn when the state was still fresh. Then it only looks again.
+            val store = Widgets.store(app)
+            val face = Face(store.bridges().firstOrNull { it.id == id }, store.snapshot(id), false, Widgets.clock())
+            if (face.wanted != allowed) allowed = null
         }
         Widgets.redraw(app, id, pending = true)
         work(listOf(id), app, allowed)
@@ -264,7 +290,7 @@ abstract class BridgeWidget(private val kind: Kind) : AppWidgetProvider() {
         val app = context.applicationContext
         Widgets.redraw(app)
         val store = Widgets.store(app)
-        work(ids.toList().mapNotNull { store.bridgeOf(it) }.distinct(), app, null)
+        work(ids.toList().mapNotNull { store.bridgeOf(it) }.distinct(), app, null, alsoOnUpdate)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -272,11 +298,16 @@ abstract class BridgeWidget(private val kind: Kind) : AppWidgetProvider() {
         ids.forEach { store.forget(it) }
     }
 
-    private fun work(bridges: List<String>, context: Context, allowed: Boolean?) {
-        if (bridges.isEmpty()) return
+    /** More to do on an update, inside the same broadcast (which can be kept open only once). */
+    protected open val alsoOnUpdate: ((Context) -> Unit)? = null
+
+    private fun work(bridges: List<String>, context: Context, allowed: Boolean?, then: ((Context) -> Unit)? = null) {
+        if (bridges.isEmpty() && then == null) return
         val pending = goAsync()
         Widgets.executor.execute {
             try {
+                // This phone's own link first: it is quick and needs no network.
+                then?.invoke(context)
                 bridges.forEach { Widgets.refresh(context, it, allowed) }
             } finally {
                 pending?.finish()
@@ -293,11 +324,7 @@ class ComboWidget : BridgeWidget(Kind.COMBO) {
         if (!linkTap(context, intent)) super.onReceive(context, intent)
     }
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        super.onUpdate(context, manager, ids)
-        val app = context.applicationContext
-        Widgets.executor.execute { Link.refresh(app) }
-    }
+    override val alsoOnUpdate: (Context) -> Unit = { Link.refresh(it) }
 }
 
 class StatusWidget : BridgeWidget(Kind.STATUS)

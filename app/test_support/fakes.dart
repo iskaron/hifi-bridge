@@ -178,6 +178,7 @@ class MockGateway implements BridgeGateway {
   TrustPin pin = const TrustPin(kind: PinKind.ca, sha256: 'AA:BB', caPem: 'x');
   BridgeException? signInFailure;
   bool confirmsSignOut = true;
+  final signedOut = <String>[];
 
   @override
   Future<TrustPin> probe(String host, int port) async => pin;
@@ -196,6 +197,7 @@ class MockGateway implements BridgeGateway {
 
   @override
   Future<bool> signOut(Bridge bridge) async {
+    signedOut.add(bridge.id);
     for (final s in [Secret.token, Secret.widgetToken]) {
       await store.delete(s, bridge.id);
     }

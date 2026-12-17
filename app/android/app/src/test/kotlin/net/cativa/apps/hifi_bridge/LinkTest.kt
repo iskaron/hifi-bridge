@@ -91,8 +91,8 @@ private class FakePhone : PhoneBluetooth {
     }
 }
 
-private class Inline : AbstractExecutorService() {
-    override fun execute(command: Runnable) = command.run()
+private class Inline(private val run: (Runnable) -> Unit = { it.run() }) : AbstractExecutorService() {
+    override fun execute(command: Runnable) = run(command)
     override fun shutdown() {}
     override fun shutdownNow() = mutableListOf<Runnable>()
     override fun isShutdown() = false
@@ -238,6 +238,69 @@ class LinkTest {
         tap(widget) // only looks
         assertEquals("Unlinked", caption(widget))
         assertEquals(2, phone.calls.size)
+    }
+
+    @Test
+    fun aSlowConnectIsStillUnderWayNotFailed() {
+        choose()
+        val widget = place()
+        phone.then = ArrayDeque(List(40) { BluetoothProfile.STATE_CONNECTING })
+        Link.act(context, true)
+        assertEquals("Wait…", caption(widget))
+        phone.then.clear()
+        phone.state = BluetoothProfile.STATE_CONNECTED
+        Link.refresh(context)
+        assertEquals("Linked", caption(widget))
+    }
+
+    @Test
+    fun lookingAgainKeepsFailedUntilSomethingChanges() {
+        choose()
+        val widget = place()
+        phone.result = 8
+        Link.act(context, true)
+        now += 30_000
+        Link.refresh(context) // a system event, nothing changed
+        assertEquals("Failed", caption(widget))
+        now += 31_000
+        Link.refresh(context) // the repeated look did not extend it
+        assertEquals("Unlinked", caption(widget))
+        Link.act(context, true)
+        phone.state = BluetoothProfile.STATE_CONNECTED
+        Link.refresh(context)
+        assertEquals("Linked", caption(widget))
+    }
+
+    @Test
+    fun aSystemEventDuringATapLeavesTheReportToTheTap() {
+        choose()
+        val widget = place()
+        var shownDuringTap: String? = null
+        phone.onRead = {
+            if (phone.calls.size == 1 && shownDuringTap == null) {
+                shownDuringTap = ""
+                Link.refresh(context)
+                shownDuringTap = caption(widget)
+            }
+        }
+        phone.then = ArrayDeque(listOf(BluetoothProfile.STATE_DISCONNECTED, BluetoothProfile.STATE_CONNECTED))
+        Link.act(context, true)
+        assertEquals("Wait…", shownDuringTap)
+        assertEquals("Linked", caption(widget))
+    }
+
+    @Test
+    fun anUpdateOfTheTwoCellWidgetDoesItsWorkInOneBroadcast() {
+        choose()
+        val widget = place(Kind.COMBO)
+        Widgets.store(context).assign(widget, "1") // both halves have something to do
+        val queued = mutableListOf<Runnable>()
+        Widgets.executor = Inline { queued += it }
+        phone.state = BluetoothProfile.STATE_CONNECTED
+        ComboWidget().onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(widget))
+        assertEquals("one piece of work, so one pending result covers it", 1, queued.size)
+        queued.single().run()
+        assertEquals("Linked", caption(widget))
     }
 
     @Test
@@ -504,7 +567,7 @@ class LinkTest {
             for (state in LinkState.entries) {
                 phone.sdkFull = 3_700_000; phone.permission = true
                 context.getSharedPreferences("widgets", 0).edit().putString("link:state", state.name)
-                    .putLong("link:at", now).remove("link:failed").commit()
+                    .putLong("link:at", now).remove("link:failed_at").commit()
                 when (state) {
                     LinkState.UNSUPPORTED -> phone.sdkFull = 3_600_000
                     LinkState.NO_PERMISSION -> phone.permission = false

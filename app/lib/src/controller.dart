@@ -135,7 +135,13 @@ class BridgeController extends ChangeNotifier {
 
   Future<void> _fail(BridgeException e) async {
     if (e.failure == Failure.signedOut) {
-      // Revoked or expired: the stored secrets are useless now.
+      // Revoked or expired. The other token of this sign-in may still be valid:
+      // revoke what can be revoked, then forget everything.
+      try {
+        await gateway.signOut(bridge);
+      } on Object {
+        // Forgotten below in any case.
+      }
       for (final s in [Secret.token, Secret.widgetToken, Secret.session]) {
         await store.delete(s, bridge.id);
       }

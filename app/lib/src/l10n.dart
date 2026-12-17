@@ -337,6 +337,10 @@ const Map<String, (String, String)> texts = {
     'HTTP Basic credentials, only if a proxy in front of the bridge asks for them. Sent to this address only.',
     'HTTP-Basic-Zugangsdaten, nur falls ein vorgeschalteter Proxy sie verlangt. Sie werden nur an diese Adresse gesendet.',
   ),
+  'edit.proxyKeep': (
+    'Leave empty to keep the stored password. A new address needs it again.',
+    'Leer lassen, um das gespeicherte Passwort zu behalten. Eine neue Adresse braucht es erneut.',
+  ),
   'edit.user': ('User name', 'Benutzername'),
   'edit.proxyPassword': ('Proxy password', 'Proxy-Passwort'),
   'edit.remove': ('Remove bridge', 'Bridge entfernen'),

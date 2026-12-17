@@ -31,6 +31,7 @@ void main() {
   final seen = <Map<String, String?>>[];
   var mode = 'v1';
   var issued = 0;
+  var limit = 100;
   final revoked = <String>[];
 
   Future<void> handle(HttpRequest r) async {
@@ -62,7 +63,9 @@ void main() {
     } else if (path == 'GET /api/v1/info') {
       reply(200, {'api': 1, 'bridge_id': 'b1'});
     } else if (path == 'POST /api/v1/tokens') {
-      if ((jsonDecode(body) as Map)['password'] != 'right') {
+      if (issued >= limit) {
+        reply(409, {'error': 'too_many_tokens'});
+      } else if ((jsonDecode(body) as Map)['password'] != 'right') {
         reply(403, {'error': 'bad_password'});
       } else {
         reply(201, {'token': 'tok${++issued}'});
@@ -113,6 +116,7 @@ void main() {
     gateway = HttpsGateway(store);
     mode = 'v1';
     issued = 0;
+    limit = 100;
     revoked.clear();
     bridge = Bridge(
       id: '1',
@@ -151,6 +155,23 @@ void main() {
       expect(await gateway.open(updated), isNull);
     },
   );
+
+  test('a sign-in that fails half way leaves no token behind', () async {
+    limit = 1;
+    await expectLater(
+      gateway.signIn(bridge, 'right', 'x'),
+      fails(Failure.refused, 'too_many_tokens'),
+    );
+    expect(revoked, ['tok1']);
+    expect(await store.read(Secret.token, '1'), isNull);
+  });
+
+  test('signing in again revokes the replaced tokens', () async {
+    final updated = await gateway.signIn(bridge, 'right', 'x');
+    await gateway.signIn(updated, 'right', 'x');
+    expect(revoked, ['tok2', 'tok1']);
+    expect(await store.read(Secret.token, '1'), 'tok3');
+  });
 
   test('wrong password and another identity', () async {
     await expectLater(

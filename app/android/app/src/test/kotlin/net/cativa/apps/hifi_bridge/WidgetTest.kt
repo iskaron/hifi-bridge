@@ -296,6 +296,62 @@ class WidgetTest {
     }
 
     @Test
+    fun aButtonDrawnWhileFreshDoesNotSwitchOnceTheStateIsOld() {
+        val widget = place(Kind.STATUS)
+        Widgets.publish(context, config(bridge()))
+        now += STALE_AFTER_MS + 1 // nothing redrew the widget: it still offers "block"
+        val before = server.requests.size
+        broadcast(Kind.STATUS, widget, Widgets.TOGGLE, false)
+        assertTrue(server.allowed)
+        assertEquals(before + 1, server.requests.size)
+        assertTrue(server.requests.last().toString(), server.requests.last().contains("GET /api/v1/status"))
+        // Fresh again: the next tap switches.
+        broadcast(Kind.STATUS, widget, Widgets.TOGGLE, false)
+        assertFalse(server.allowed)
+    }
+
+    /** Runs [meanwhile] once, after a request was answered and before its result is stored. */
+    private fun duringTheNextRequest(meanwhile: () -> Unit) {
+        var armed = true
+        Widgets.clock = {
+            if (armed) {
+                armed = false
+                meanwhile()
+            }
+            now
+        }
+    }
+
+    private fun appSays(headline: String, allowed: Boolean) = Widgets.snapshot(
+        context, JSONObject(Snapshot(now, headline, allowed).toJson()).put("id", "1").toString(),
+    )
+
+    @Test
+    fun aLateAnswerDoesNotOverwriteANewerOne() {
+        Widgets.publish(context, config(bridge()))
+        duringTheNextRequest { appSays("audio_disabled", false) }
+        Widgets.refresh(context, "1")
+        assertEquals("audio_disabled", Widgets.store(context).snapshot("1").headline)
+        // A switch that was overtaken looks once more instead of keeping what was said before it took effect.
+        duringTheNextRequest { appSays("playing", true) }
+        Widgets.refresh(context, "1", false)
+        assertFalse(server.allowed)
+        assertEquals(false, Widgets.store(context).snapshot("1").audioAllowed)
+    }
+
+    @Test
+    fun anAnswerForAWithdrawnSignInIsDropped() {
+        val widget = place(Kind.STATUS)
+        Widgets.publish(context, config(bridge()))
+        duringTheNextRequest { Widgets.publish(context, config(bridge(token = null))) }
+        val at = Widgets.store(context).snapshot("1").at
+        now += 1000
+        Widgets.refresh(context, "1")
+        assertEquals(at, Widgets.store(context).snapshot("1").at)
+        assertEquals("Sign in in the app", text(widget, R.id.status))
+    }
+
+    @Test
     fun removedBridgeSignedOutAndStoredSecrets() {
         val widget = place(Kind.NOW)
         Widgets.publish(context, config(bridge()))

@@ -62,18 +62,41 @@ class HttpsGateway implements BridgeGateway {
       throw const BridgeException(Failure.identityChanged);
     }
     final token = await _createToken(transport, password, label, appScopes);
-    final widget = await _createToken(
-      transport,
-      password,
-      '$label (Widget)',
-      widgetScopes,
-    );
+    final String widget;
+    try {
+      widget = await _createToken(
+        transport,
+        password,
+        '$label (Widget)',
+        widgetScopes,
+      );
+    } on Object {
+      // Half a sign-in is none: the first token must not stay behind.
+      await _revoke(transport, token);
+      rethrow;
+    }
     final updated = bridge.copyWith(bridgeId: id);
     await store.save(updated);
+    final replaced = [
+      await store.read(Secret.widgetToken, bridge.id),
+      await store.read(Secret.token, bridge.id),
+    ];
     await store.put(Secret.token, bridge.id, token);
     await store.put(Secret.widgetToken, bridge.id, widget);
     await store.delete(Secret.session, bridge.id);
+    for (final old in replaced.nonNulls) {
+      await _revoke(transport, old);
+    }
     return updated;
+  }
+
+  /// Best effort: a token nobody keeps should not stay valid.
+  Future<void> _revoke(Transport transport, String token) async {
+    try {
+      await TokenApi(transport, token).revoke();
+    } on Object {
+      // Unreachable or already invalid; the owner can revoke it in the web UI.
+    }
   }
 
   Future<String> _createToken(

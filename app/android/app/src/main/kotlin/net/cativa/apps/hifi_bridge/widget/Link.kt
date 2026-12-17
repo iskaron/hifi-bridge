@@ -51,6 +51,7 @@ object Link {
     var sleep: (Long) -> Unit = { Thread.sleep(it) }
 
     private val busy = AtomicBoolean()
+    private val order = Any() // reading the state and storing it must not interleave
 
     private fun prefs(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
@@ -61,7 +62,7 @@ object Link {
 
     fun choose(context: Context, device: Device) {
         prefs(context).edit().putString("link:address", device.address).putString("link:name", device.name)
-            .remove("link:state").remove("link:at").remove("link:failed").apply()
+            .remove("link:state").remove("link:at").remove("link:failed_at").apply()
     }
 
     /** What is true right now. Never acts. */
@@ -97,19 +98,33 @@ object Link {
         val age = Widgets.clock() - p.getLong("link:at", 0)
         val pending = saved == LinkState.CONNECTING || saved == LinkState.DISCONNECTING
         val state = if (age > (if (pending) PENDING_MS else STALE_AFTER_MS)) LinkState.UNKNOWN else saved
-        return Shown(state, p.getBoolean("link:failed", false) && age <= FAILED_MS, device.name)
+        return Shown(state, failedLately(context), device.name)
     }
 
-    private fun save(context: Context, state: LinkState, failed: Boolean = false) {
+    private fun failedLately(context: Context): Boolean {
+        val at = prefs(context).getLong("link:failed_at", 0)
+        return at != 0L && Widgets.clock() - at <= FAILED_MS
+    }
+
+    private fun save(context: Context, state: LinkState, failedAt: Long = 0) {
         prefs(context).edit().putString("link:state", state.name).putLong("link:at", Widgets.clock())
-            .putBoolean("link:failed", failed).apply()
+            .putLong("link:failed_at", failedAt).apply()
         Widgets.redraw(context)
         redraw(context)
     }
 
     fun refresh(context: Context) {
         if (target(context) == null) return redraw(context)
-        bluetooth(context).use { save(context, observe(context, it)) }
+        if (busy.get()) return redraw(context) // the running tap reports what happens
+        bluetooth(context).use { phone ->
+            synchronized(order) {
+                val state = observe(context, phone)
+                // Looking again does not take back "failed" while nothing has changed.
+                val p = prefs(context)
+                val same = p.getString("link:state", null) == state.name
+                save(context, state, if (same && failedLately(context)) p.getLong("link:failed_at", 0) else 0)
+            }
+        }
     }
 
     /**
@@ -123,10 +138,11 @@ object Link {
                 val wanted = if (connect) LinkState.CONNECTED else LinkState.DISCONNECTED
                 val before = observe(context, phone)
                 if (before == wanted || (before != LinkState.CONNECTED && before != LinkState.DISCONNECTED)) {
-                    return save(context, before)
+                    return synchronized(order) { save(context, before) }
                 }
                 val address = target(context)!!.address
-                save(context, if (connect) LinkState.CONNECTING else LinkState.DISCONNECTING)
+                val underWay = if (connect) LinkState.CONNECTING else LinkState.DISCONNECTING
+                synchronized(order) { save(context, underWay) }
                 val sent = try {
                     if (connect) phone.connect(address) else phone.disconnect(address)
                 } catch (e: Exception) {
@@ -140,7 +156,12 @@ object Link {
                     waited += STEP_MS
                     after = observe(context, phone)
                 }
-                save(context, after, failed = after != wanted)
+                synchronized(order) {
+                    after = observe(context, phone)
+                    // Accepted and still under way is not failed: the system's next event tells.
+                    val failed = after != wanted && !(sent == SUCCESS && after == underWay)
+                    save(context, after, if (failed) Widgets.clock() else 0)
+                }
             }
         } finally {
             busy.set(false)

@@ -199,14 +199,17 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
   final _password = TextEditingController();
   String? _error;
   bool _busy = false;
+  bool _storedProxy = false;
 
   @override
   void initState() {
     super.initState();
+    // The stored password is never put into the field: an empty field keeps
+    // it for this address only.
     widget.services.store.proxy(widget.bridge.id).then((p) {
       if (p == null || !mounted) return;
       _user.text = p.user;
-      _password.text = p.password;
+      setState(() => _storedProxy = true);
     });
   }
 
@@ -234,9 +237,15 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
         port: a.port,
       ),
     );
+    // Saving another address dropped the stored login: only a password entered
+    // now goes there.
+    final kept = await store.proxy(widget.bridge.id);
+    final password = _password.text.isEmpty ? kept?.password : _password.text;
     await store.setProxy(
       widget.bridge.id,
-      _user.text.isEmpty ? null : ProxyLogin(_user.text, _password.text),
+      _user.text.isEmpty || password == null
+          ? null
+          : ProxyLogin(_user.text, password),
     );
     await widget.services.widgets.publish(store);
     if (mounted) Navigator.of(context).pop('saved');
@@ -313,6 +322,8 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
                     enableSuggestions: false,
                     decoration: InputDecoration(
                       labelText: s('edit.proxyPassword'),
+                      helperText: _storedProxy ? s('edit.proxyKeep') : null,
+                      helperMaxLines: 4,
                     ),
                   ),
                 ],
