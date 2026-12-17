@@ -71,3 +71,14 @@ reports/screenshots/*.png
 !reports/screenshots/upd-04-restart-desktop-dark.png
 !reports/screenshots/upd-05-backup-mobile-light.png
 !reports/screenshots/upd-06-update-desktop-light-de.png
+
+# key stores, certificates and packaged builds of any kind; archives (evidence bundles stay local)
+*.jks
+*.keystore
+*.pfx
+*.crt
+*.cer
+*.der
+*.apk
+*.aab
+*.zip
