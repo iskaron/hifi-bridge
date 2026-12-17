@@ -1,11 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bridge">
-  <!-- Abstract mark: a tweeter dome with sound rings; deliberately NOT the Bluetooth trademark logo. -->
+  <!-- Canonical mark: five equalizer bars over a curved bridge arch with two piers. Original artwork, deliberately NOT the
+       Bluetooth trademark logo. Edit here, then run scripts/render_brand.py. Colours come from brand/themes.json. -->
   <defs>
-    <radialGradient id="dome" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#f3dfae"/><stop offset=".55" stop-color="#c8a25a"/><stop offset="1" stop-color="#6e5326"/></radialGradient>
+    <linearGradient id="mark-grad" gradientUnits="userSpaceOnUse" x1="4" y1="0" x2="60" y2="0">
+      <stop class="g1" offset="0" stop-color="#22c7ef"/><stop class="g2" offset=".5" stop-color="#6869ef"/><stop class="g3" offset="1" stop-color="#a855f7"/>
+    </linearGradient>
   </defs>
-  <circle cx="32" cy="32" r="30" fill="#17171b"/>
-  <circle cx="32" cy="32" r="25" fill="none" stroke="#c8a25a" stroke-width="1.6" opacity=".55"/>
-  <circle cx="32" cy="32" r="19" fill="none" stroke="#c8a25a" stroke-width="1.6" opacity=".8"/>
-  <circle cx="32" cy="32" r="12" fill="url(#dome)"/>
-  <path d="M46 14a24 24 0 0 1 0 36" fill="none" stroke="#e7c983" stroke-width="2.2" stroke-linecap="round"/>
+  <rect class="tile" x="0" y="0" width="64" height="64" rx="14" fill="#111827"/>
+  <g transform="translate(32 32) scale(0.82) translate(-32 -32.25)">
+    <rect x="9" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+    <rect x="19" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+    <rect x="29" y="3" width="6" height="32" rx="2" fill="url(#mark-grad)"/>
+    <rect x="39" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+    <rect x="49" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+    <path d="M4 54 Q32 28 60 54 M16 45.5 V59 M48 45.5 V59" fill="none" stroke="url(#mark-grad)" stroke-width="5" stroke-linecap="round"/>
+  </g>
 </svg>

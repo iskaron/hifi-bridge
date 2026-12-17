@@ -50,7 +50,7 @@ class MainWindow(QMainWindow):
         brand.setSpacing(0)
         name = QLabel("Hi-Fi Bridge")
         name.setObjectName("brand")
-        name.setFont(theme.serif_font(16))
+        name.setFont(theme.heading_font(16))
         self.eyebrow = QLabel()
         self.eyebrow.setObjectName("eyebrow")
         brand.addWidget(name)

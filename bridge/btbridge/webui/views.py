@@ -11,6 +11,9 @@ from .. import PRODUCT_NAME, SOURCE_URL, __version__
 from ..config import SettingError
 from ..config.schema import _MAC
 from .auth import AuthError
+from .mark import MARK
+
+BAR_COLOUR = "#111827"                       # Spectrum's dark background (brand/themes.json); theme.js adjusts it
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 NAV = (("/", "nav.status"), ("/pairing", "nav.pairing"), ("/settings", "nav.settings"), ("/diagnostics", "nav.diagnostics"),
@@ -73,13 +76,13 @@ def page(ui, req, title: str, body: str, active: str | None = None, live: bool =
 <html lang="{req.t.lang}" data-theme="{esc(theme)}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>{esc(title)} · {esc(svc.store.get("device_name"))} – {esc(PRODUCT_NAME)}</title>
-<link rel="icon" href="/static/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/themes.css"><link rel="stylesheet" href="/static/app.css">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<meta name="theme-color" content="#17171b"><meta name="apple-mobile-web-app-title" content="{esc(PRODUCT_NAME)}">
-<script src="/static/app.js" defer></script></head>
+<meta name="theme-color" content="{BAR_COLOUR}"><meta name="apple-mobile-web-app-title" content="{esc(PRODUCT_NAME)}">
+<script src="/static/theme-data.js"></script><script src="/static/theme.js"></script><script src="/static/app.js" defer></script></head>
 <body{' data-live="1"' if live else ''}>
 <a class="skip" href="#main">{esc(t("a11y.skip"))}</a>
-<header class="top"><a class="brand" href="/"><img src="/static/logo.svg" alt="" width="34" height="34">
+<header class="top"><a class="brand" href="/">{MARK}
 <span><strong>{esc(PRODUCT_NAME)}</strong><small><span class="sr">{esc(t("brand.device"))}: </span>{esc(svc.store.get("device_name"))}</small></span></a>{nav}</header>
 {flash_html(req)}
 <main id="main">{body}</main>
@@ -732,10 +735,29 @@ def settings_logging(req):
     return _save(req, ("syslog_host", "syslog_port", "syslog_ca_pem"), ("syslog_enabled",), back="/settings/logging")
 
 
+def browser_theme_card(req) -> str:
+    """Theme of THIS browser (localStorage, static/theme.js); hidden without JavaScript, where the bridge's setting applies."""
+    t = req.t
+
+    def options(select_id, label, values):
+        items = "".join(f'<option value="{v}">{esc(t(key))}</option>' for v, key in values)
+        return f'<label>{esc(t(label))}<select id="{select_id}">{items}</select></label>'
+
+    said = "".join(f' data-{k}="{esc(t("theme.status." + k))}"' for k in ("ok", "size", "format", "value", "contrast", "reset", "nostore"))
+    return (f'<section class="card" id="browser-theme" hidden><h2>{esc(t("theme.browser"))}</h2><p>{esc(t("theme.browser.help"))}</p>'
+            + options("theme-family", "theme.family", (("spectrum", "theme.spectrum"), ("classic", "theme.classic"), ("custom", "theme.custom")))
+            + options("theme-mode", "theme.mode", (("bridge", "theme.mode.bridge"), ("system", "choice.theme.auto"),
+                                                    ("light", "choice.theme.light"), ("dark", "choice.theme.dark")))
+            + f'<label>{esc(t("theme.import"))}<input type="file" id="theme-file" accept=".json,application/json"></label>'
+            f'<p><button type="button" id="theme-export">{esc(t("theme.export"))}</button> '
+            f'<button type="button" id="theme-reset">{esc(t("theme.reset"))}</button></p>'
+            f'<p role="status" id="theme-status"{said}></p></section>')
+
+
 def settings_appearance_get(req):
     c = req.ui.svc.store.all()
     return section_page(req, "appearance", form_card(req, "settings.appearance", "/settings/appearance",
-                        select(req, "language", c["language"], ("auto", "de", "en")) + select(req, "theme", c["theme"], ("auto", "light", "dark"))))
+                        select(req, "language", c["language"], ("auto", "de", "en")) + select(req, "theme", c["theme"], ("auto", "light", "dark"))) + browser_theme_card(req))
 
 
 def settings_security_get(req):
@@ -746,8 +768,39 @@ def settings_security_get(req):
           f'<label>{esc(t("field.confirm_password"))}<input type="password" name="confirm" autocomplete="new-password" minlength="10" required></label>')
     inner = (form_card(req, "settings.change_password", "/settings/password", pw, button_key="settings.change_password") +
              form_card(req, "settings.token.title", "/settings/token", "", "settings.token.help", "settings.token.rotate", danger=True,
-                       confirm_key="settings.token.confirm"))
+                       confirm_key="settings.token.confirm") + app_access_card(req))
     return section_page(req, "security", inner)
+
+
+def app_access_card(req) -> str:
+    """The companion apps that hold an access token, each with a revoke button (DECISIONS #160)."""
+    t, tokens = req.t, req.ui.svc.auth.app_tokens.list()
+    rows = ""
+    for a in tokens:
+        rights = ", ".join(t("apps.scope." + s) for s in a["scopes"])
+        used = time_str(a["last_used"]) if a["last_used"] else t("apps.never")
+        rows += (f'<li class="device"><div class="device-head"><div class="device-id"><strong class="device-name">{esc(a["label"])}</strong>'
+                 f'<span class="device-status">{esc(rights)}</span><span class="device-status">'
+                 f'{esc(t("apps.dates", created=time_str(a["created"]), used=used))}</span></div>'
+                 f'<form method="post" action="/settings/apps/revoke" data-confirm="{esc(t("apps.revoke.confirm"))}">{csrf(req)}'
+                 f'<input type="hidden" name="id" value="{esc(a["id"])}"><button type="submit" class="small danger" '
+                 f'aria-label="{esc(t("apps.revoke.name", app=a["label"]))}">{esc(t("apps.revoke"))}</button></form></div></li>')
+    every = (f'<form method="post" action="/settings/apps/revoke" data-confirm="{esc(t("apps.revoke_all.confirm"))}">{csrf(req)}'
+             f'<input type="hidden" name="id" value="*"><button type="submit" class="danger">{esc(t("apps.revoke_all"))}</button></form>')
+    body = f'<ul class="devices">{rows}</ul>{every}' if rows else f'<p class="muted">{esc(t("apps.none"))}</p>'
+    return f'<section class="card wide"><h2>{esc(t("apps.title"))}</h2><p class="help">{esc(t("apps.help"))}</p>{body}</section>'
+
+
+def settings_apps_revoke(req):
+    tokens, ident = req.ui.svc.auth.app_tokens, req.form.get("id", "")
+    if ident == "*":
+        tokens.revoke_all()
+        ok = True
+    else:
+        ok = tokens.revoke(ident)
+    if ok:
+        req.ui.svc.logs("app access revoked by the owner")
+    return _srv().redirect("/settings/security", req.t("flash.app_revoked" if ok else "flash.app_not_found"), req.secure, error=not ok)
 
 
 def settings_access_get(req):
@@ -903,7 +956,7 @@ def settings_token(req):
 def manifest(req):
     svc = req.ui.svc
     data = {"name": f"{PRODUCT_NAME} – {svc.store.get('device_name')}", "short_name": PRODUCT_NAME, "start_url": "/", "scope": "/",
-            "display": "standalone", "background_color": "#111113", "theme_color": "#17171b", "lang": req.t.lang,
+            "display": "standalone", "background_color": BAR_COLOUR, "theme_color": BAR_COLOUR, "lang": req.t.lang,
             "description": req.t("brand.tagline"),
             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -1115,7 +1168,8 @@ def routes(ui):
         ("POST", "/settings/target"): settings_target, ("POST", "/settings/playback"): settings_playback,
         ("POST", "/settings/bluetooth"): settings_bluetooth, ("POST", "/settings/mqtt"): settings_mqtt,
         ("POST", "/settings/appearance"): settings_appearance, ("POST", "/settings/password"): settings_password,
-        ("POST", "/settings/token"): settings_token, ("GET", "/diagnostics"): diagnostics_page,
+        ("POST", "/settings/token"): settings_token, ("POST", "/settings/apps/revoke"): settings_apps_revoke,
+        ("GET", "/diagnostics"): diagnostics_page,
         ("POST", "/diagnostics/test"): diagnostics_test, ("POST", "/diagnostics/check"): diagnostics_check,
         ("GET", "/system"): system_page, ("GET", "/api/status"): api_status, ("GET", "/api/diagnostics"): api_diagnostics,
     }

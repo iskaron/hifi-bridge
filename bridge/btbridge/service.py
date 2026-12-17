@@ -858,6 +858,7 @@ class ApplianceService:
             self._restart_mqtt()
         if "admin_password_hash" in keys:
             self.auth.sessions.destroy_all()            # the restored password applies; everyone logs in again
+            self.auth.app_tokens.revoke_all()
 
     def rotate_stream_token(self) -> None:
         new = secrets.token_urlsafe(24)

@@ -20,6 +20,8 @@ import secrets
 import threading
 import time
 
+from .apptokens import AppTokens
+
 ITERATIONS = 200_000                 # ~0.1 s on x86; must be re-measured on a Pi Zero 2 W (docs/OPEN_QUESTIONS.md)
 MIN_PASSWORD = 10
 
@@ -180,6 +182,7 @@ class Auth:
         self.store, self.log, self.iterations = store, log, iterations
         self.limiter = limiter or RateLimiter()
         self.sessions = sessions or Sessions()
+        self.app_tokens = AppTokens(store.dir, log=log)
         self.code_file = os.path.join(store.dir, "setup-code.txt")
         if not self.has_password() and not store.secret("setup_code_hash"):
             self._new_code()
@@ -219,13 +222,17 @@ class Auth:
         return self.sessions.create()
 
     def login(self, client: str, password: str) -> tuple[str, str]:
+        self.check_password(client, password)
+        return self.sessions.create()
+
+    def check_password(self, client: str, password: str) -> None:
+        """Verify the owner password with the shared brute-force back-off (login and app token creation)."""
         key = limit_key(client)
         self.limiter.check(key)
         if not verify_password(password, self.store.secret("admin_password_hash")):
             self.limiter.fail(key)
             raise AuthError("bad_password")
         self.limiter.ok(key)
-        return self.sessions.create()
 
     def change_password(self, old: str, new: str, client: str = "") -> None:
         """A stolen session must not become an unlimited password oracle: wrong old passwords back off like logins (review M4)."""
@@ -240,6 +247,7 @@ class Auth:
             raise AuthError("weak_password:" + ",".join(probs))
         self.store.set_secret("admin_password_hash", hash_password(new, self.iterations))
         self.sessions.destroy_all()                        # every other session must log in again
+        self.app_tokens.revoke_all()                       # and every app
 
     def adopt_setup_code(self, code: str) -> None:
         """P6 provisioning: use the owner-known code from the flash tool / bootstrap file. Its plaintext is NOT stored on the device
@@ -257,4 +265,5 @@ class Auth:
         """Recovery path (console/flash tool only, never via the network): forget the password, issue a new setup code."""
         self.store.set_secret("admin_password_hash", None)
         self.sessions.destroy_all()
+        self.app_tokens.revoke_all()
         return self._new_code()

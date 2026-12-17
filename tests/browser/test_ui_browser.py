@@ -216,6 +216,79 @@ def test_03_settings_overview_and_sections_on_a_phone(chromium):
     assert not errors, errors
 
 
+def test_03b_themes_are_per_browser_strict_and_readable(chromium):
+    """Spectrum/Classic/imported theme in the real browser under the real CSP; the app judges the same theme files."""
+    errors = []
+    with open("/work/brand/theme-vectors.json") as f:
+        vectors = json.load(f)
+    ctx, page = new_page(chromium, errors, storage_state=STATE["storage"], accept_downloads=True, **MOBILE)
+    other_ctx, other = new_page(chromium, errors, storage_state=STATE["storage"], **MOBILE)
+    page.goto(BASE + "/settings/appearance")
+
+    def css(name, p=page):
+        return p.evaluate("n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()", name)
+
+    def family():
+        return page.evaluate("document.documentElement.getAttribute('data-family')")
+
+    def heading_font():
+        return page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily")
+
+    expect(page.locator("#browser-theme")).to_be_visible()
+    assert (family(), css("--accent"), css("--bg")) == ("spectrum", "#4a4bc4", "#f4f6fb")
+    assert "Palatino" not in heading_font()
+    assert page.locator(".brand svg.mark").is_visible()
+    for text in vectors["valid"]:
+        assert "theme" in page.evaluate("t => window.hbTheme.parse(t)", text), text[:80]
+    for why, text in vectors["invalid"].items():
+        assert "error" in page.evaluate("t => window.hbTheme.parse(t)", text), why
+    for look in ("spectrum", "classic"):
+        page.select_option("#theme-family", look)
+        for mode in ("light", "dark"):
+            page.select_option("#theme-mode", mode)
+            no_overflow(page); axe_ok(page, f"theme-{look}-{mode}"); shot(page, f"21-theme-{look}-{mode}-mobile")
+    assert "Palatino" in heading_font() and css("--accent") == "#d2ac63"
+    page.reload()                                                              # persisted in this browser only
+    assert (family(), css("--bg")) == ("classic", "#111113")
+    other.goto(BASE + "/")
+    assert css("--bg", other) == "#f4f6fb"
+
+    custom = json.loads(vectors["valid"][0])
+    custom["name"], custom["dark"]["accent"] = "Mine", "#67e8f9"
+    custom_text = json.dumps(custom)
+
+    def upload(text):
+        page.set_input_files("#theme-file", files=[{"name": "t.json", "mimeType": "application/json", "buffer": text.encode()}])
+
+    upload(vectors["invalid"]["injection"])
+    expect(page.locator("#theme-status")).to_contain_text("not allowed")
+    upload(vectors["invalid"]["unreadable text"])
+    expect(page.locator("#theme-status")).to_contain_text("hard to read")
+    upload(vectors["invalid"]["too large"])
+    expect(page.locator("#theme-status")).to_contain_text("too large")
+    assert family() == "classic"
+    upload(custom_text)
+    expect(page.locator("#theme-status")).to_have_text("Theme imported.")
+    assert (family(), css("--accent")) == ("custom", "#67e8f9")
+    page.reload()
+    assert (family(), css("--accent")) == ("custom", "#67e8f9")
+    page.select_option("#theme-mode", "light")
+    assert css("--accent") == custom["light"]["accent"]
+    with page.expect_download() as download:
+        page.click("#theme-export")
+    with open(download.value.path()) as f:
+        assert json.load(f) == custom
+    page.click("#theme-reset")
+    assert (family(), css("--accent")) == ("spectrum", "#4a4bc4")
+    page.evaluate("localStorage.setItem('hb-theme', '{\"family\":\"custom\",\"custom\":\"{\"}')")
+    page.reload()                                                              # a damaged entry means the default
+    assert family() == "spectrum" and page.evaluate("document.querySelector('#theme-family option[value=custom]').disabled")
+    page.set_viewport_size({"width": 320, "height": 700})
+    no_overflow(page); shot(page, "22-theme-card-320px")
+    ctx.close(); other_ctx.close()
+    assert not errors, errors
+
+
 def test_04_dark_desktop_layout_and_german(chromium):
     errors = []
     for scheme, size, label in (("dark", MOBILE, "mobile-dark"), ("dark", DESKTOP, "desktop-dark"), ("light", DESKTOP, "desktop-light")):
@@ -223,7 +296,7 @@ def test_04_dark_desktop_layout_and_german(chromium):
         p.goto(BASE + "/")
         expect(p.locator("#live-headline")).to_have_text("Playing", timeout=10000)
         bg = p.evaluate("getComputedStyle(document.body).backgroundColor")
-        assert (bg == "rgb(17, 17, 19)") == (scheme == "dark"), (scheme, bg)
+        assert (bg == "rgb(17, 24, 39)") == (scheme == "dark"), (scheme, bg)        # Spectrum dark
         no_overflow(p); axe_ok(p, f"dashboard-{label}"); shot(p, f"08-dashboard-{label}")
         if label == "desktop-light":
             cards = p.evaluate("[...document.querySelectorAll('.grid.three > .card')].map(c => Math.round(c.getBoundingClientRect().top))")

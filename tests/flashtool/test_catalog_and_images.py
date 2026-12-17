@@ -233,7 +233,7 @@ def test_image_verification_states(keys, tmp_path):
     assert code(lambda: I.verify_image(good["path"], good["raw"], F.sign(other, good["raw"]), store, RPI3)) == "untrusted_signature"
     assert code(lambda: I.verify_image(good["path"], b"{}", good["sig"], store, RPI3)) == "bad_manifest"
     assert code(lambda: I.verify_image(good["path"], good["raw"], good["sig"], store, B.by_id("rpi4"))) == "wrong_board"
-    tampered = tmp_path / "t.img"; tampered.write_bytes(b"\x01" + good["data"][1:])
+    tampered = tmp_path / "t.img"; tampered.write_bytes(bytes([good["data"][0] ^ 1]) + good["data"][1:])      # always differs from the original
     assert code(lambda: I.verify_image(str(tampered), good["raw"], good["sig"], store, RPI3)) == "hash_mismatch"
     short = tmp_path / "s.img"; short.write_bytes(good["data"][:-1])
     assert code(lambda: I.verify_image(str(short), good["raw"], good["sig"], store, RPI3)) == "size_mismatch"

@@ -40,7 +40,7 @@ BONDS_TEXT_DE = (
     "Bluetooth-Kopplungen sind NOCH NICHT entfernt: Gerät oder Bridge-Dienst neu starten; die Appliance entfernt sie dann und lehnt "
     "bis dahin Telefone und Kopplung ab. Andere Installationen behalten die Kopplungen des Rechners (mit bluetoothctl entfernen).")
 
-OWN_FILES = ("settings.json", "secrets.json", "session.json", "faults.jsonl", "setup-code.txt", "network.json", "provision-journal.json",
+OWN_FILES = ("settings.json", "secrets.json", "api_tokens.json", "session.json", "faults.jsonl", "setup-code.txt", "network.json", "provision-journal.json",
              "faults-respawn.log",
              "network.pending.json")
 OWN_CERT_FILES = ("ca.key", "ca.crt", "server.key", "server.crt", "custom.key", "custom.crt", "state.json")

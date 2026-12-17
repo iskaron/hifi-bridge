@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMessageBox
 
 import flashfixtures as F
 from btbridge import provisioning as P
+from hififlash.gui.theme import DARK
 from hififlash.gui import dialogs as DLG
 from hififlash.gui.dialogs import AboutDialog, SettingsDialog
 
@@ -111,7 +112,7 @@ def test_settings_change_language_theme_and_source(qtbot, win, env):
     win.apply_settings()
     assert win.next_btn.text() == "Weiter" and win.windowTitle() == "Hi-Fi Bridge – Flash-Werkzeug"
     from PySide6.QtWidgets import QApplication
-    assert QApplication.instance().palette().window().color().name() == "#111113"
+    assert QApplication.instance().palette().window().color().name() == DARK["bg"]
     assert '"lang": "de"' in open(os.path.join(env.tmp, "cfg", "settings.json")).read()
     from PySide6.QtCore import QTimer
     QTimer.singleShot(50, lambda: QApplication.activeModalWidget() and QApplication.activeModalWidget().reject())
@@ -222,7 +223,7 @@ def test_card_list_errors_large_disks_and_vanishing_cards(qtbot, win, env):
     assert win.ctx.state.disk is None and not win.next_btn.isEnabled()
     choose_card(qtbot, win, "sdcard")
     win.back()
-    qtbot.waitUntil(lambda: not page.busy(), timeout=TIMEOUT)
+    qtbot.waitUntil(lambda: page.reload.isEnabled(), timeout=TIMEOUT)    # busy() ends before the result is shown
     os.remove(env.sd)                                                              # the chosen card is pulled
     qtbot.mouseClick(page.reload, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: not page.busy() and page.list.count() == 4, timeout=TIMEOUT)

@@ -86,15 +86,10 @@ def test_language_resolution():
     assert i.lang == "de" and seen == [1]
 
 
-def css_tokens(block):
-    return dict(re.findall(r"--([a-z-]+):\s*(#[0-9a-f]{6})", block))
-
-
-def test_colours_are_the_webui_tokens_and_meet_wcag():
-    css = open(os.path.join(ROOT, "bridge", "btbridge", "webui", "static", "app.css")).read()
-    light = css_tokens(css.split("@media")[0])
-    dark = css_tokens(css.split(':root[data-theme="dark"]')[1].split("}")[0])
-    assert light == T.LIGHT and dark == T.DARK
+def test_colours_are_the_webui_default_theme_and_meet_wcag():
+    themes = json.load(open(os.path.join(ROOT, "brand", "themes.json")))
+    spectrum = themes["themes"][themes["default"]]
+    assert themes["default"] == "spectrum" and T.LIGHT == spectrum["light"] and T.DARK == spectrum["dark"]
     for t in (T.LIGHT, T.DARK):
         for fg in ("ink", "muted", "ok", "warn", "danger", "accent"):
             for bg in ("bg", "surface", "raised"):
@@ -310,8 +305,8 @@ def test_remaining_page_branches(qtbot, win, env, tmp_path):
     page.list.setCurrentRow([i for i, t in enumerate(labels) if "0.5.0" in t][0])
     page.run_verify()
     qtbot.waitUntil(lambda: win.ctx.state.image is not None, timeout=TIMEOUT)
+    env.set_card_meta(mounts=[])                                                 # before the card page starts reading
     win.next()
-    env.set_card_meta(mounts=[])
     disks = win.pages[2]
     qtbot.waitUntil(lambda: disks.list.count() == 5 and not disks.busy(), timeout=TIMEOUT)
     choose_card(qtbot, win)

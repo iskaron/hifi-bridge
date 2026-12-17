@@ -30,7 +30,7 @@ from ..helper import client as CL
 from ..helper import protocol as PR
 from . import ownersheet
 from .tasks import Task
-from .theme import serif_font
+from .theme import heading_font
 
 COUNTRIES = ("AT", "AU", "BE", "BG", "CA", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT",
              "JP", "LI", "LT", "LU", "LV", "MT", "NL", "NO", "NZ", "PL", "PT", "RO", "SE", "SI", "SK", "US", "ZA")
@@ -102,7 +102,7 @@ class Page(QWidget):
         self.lay.setContentsMargins(28, 22, 28, 22)
         self.lay.setSpacing(12)
         self.heading = QLabel()
-        self.heading.setFont(serif_font(20))
+        self.heading.setFont(heading_font(20))
         self.heading.setAccessibleName("heading")
         self.intro = QLabel()
         self.intro.setWordWrap(True)
@@ -165,7 +165,7 @@ class BoardPage(Page):
             card.setProperty("card", True)
             cl = QVBoxLayout(card)
             rb = QRadioButton(b.name)
-            rb.setFont(serif_font(13))
+            rb.setFont(heading_font(13))
             rb.setAccessibleName(b.name)
             desc = QLabel()
             desc.setWordWrap(True)
@@ -701,7 +701,7 @@ class WritePage(Page):
         super().__init__(ctx)
         self.task: Task | None = None
         self.stage = QLabel()
-        self.stage.setFont(serif_font(14))
+        self.stage.setFont(heading_font(14))
         self.stage.setAccessibleName("stage")
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
@@ -821,7 +821,7 @@ class DonePage(Page):
         trust.setProperty("card", True)
         tl = QVBoxLayout(trust)
         tt = QLabel()
-        tt.setFont(serif_font(13))
+        tt.setFont(heading_font(13))
         self.bind(tt, "trust.title")
         ti = QLabel()
         ti.setWordWrap(True)

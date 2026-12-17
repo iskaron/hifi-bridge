@@ -295,6 +295,28 @@ for c,(en,de) in {"invalid_hostname":("letters, digits and hyphens only","nur Bu
 
 k("foot.source", "Source code (AGPL-3.0-only)", "Quellcode (AGPL-3.0-only)")
 
+# companion app access (DECISIONS #160)
+for key, en, de in [("apps.title","App access","App-Zugriff"),
+    ("apps.help","Phones signed in with the companion app. Revoking one ends its access at once. Changing the owner password revokes all.","Telefone, die mit der Begleit-App angemeldet sind. Widerrufen beendet den Zugriff sofort. Eine Passwortänderung widerruft alle."),
+    ("apps.none","No app has access.","Keine App hat Zugriff."),("apps.never","never","nie"),
+    ("apps.dates","Created {created} · last used {used}","Erstellt {created} · zuletzt benutzt {used}"),
+    ("apps.scope.status","Read status","Status lesen"),("apps.scope.control","Playback permission","Wiedergabe-Freigabe"),("apps.scope.manage","Pairing and phones","Kopplung und Telefone"),
+    ("apps.revoke","Revoke","Widerrufen"),("apps.revoke.name","Revoke access of {app}","Zugriff von {app} widerrufen"),
+    ("apps.revoke.confirm","Revoke this access?","Diesen Zugriff widerrufen?"),
+    ("apps.revoke_all","Revoke all","Alle widerrufen"),("apps.revoke_all.confirm","Revoke the access of all apps?","Zugriff aller Apps widerrufen?"),
+    ("flash.app_revoked","Access revoked.","Zugriff widerrufen."),("flash.app_not_found","That access no longer exists.","Diesen Zugriff gibt es nicht mehr.")]: k(key,en,de)
+# themes (per browser)
+for key, en, de in [("browser","This browser","Dieser Browser"),
+    ("browser.help","Saved only in this browser. The setting above is the bridge's default for light or dark.","Wird nur in diesem Browser gespeichert. Die Einstellung oben ist die Vorgabe der Bridge für hell oder dunkel."),
+    ("family","Theme","Design"),("spectrum","Spectrum","Spectrum"),("classic","Classic","Klassisch"),("custom","Imported theme","Importiertes Design"),
+    ("mode","Light or dark","Hell oder dunkel"),("mode.bridge","Bridge default","Vorgabe der Bridge"),("import","Import theme file (JSON)","Designdatei importieren (JSON)"),
+    ("export","Export current theme","Aktuelles Design exportieren"),("reset","Reset","Zurücksetzen"),
+    ("status.ok","Theme imported.","Design importiert."),("status.size","Not imported: the file is too large.","Nicht importiert: Die Datei ist zu groß."),
+    ("status.format","Not imported: this is not a theme file of a known version.","Nicht importiert: Das ist keine Designdatei einer bekannten Version."),
+    ("status.value","Not imported: the file contains a value that is not allowed.","Nicht importiert: Die Datei enthält einen nicht erlaubten Wert."),
+    ("status.contrast","Not imported: the colours would be hard to read.","Nicht importiert: Die Farben wären schlecht lesbar."),
+    ("status.reset","Theme reset.","Design zurückgesetzt."),
+    ("status.nostore","This browser does not allow saving: the choice applies to this page only.","Dieser Browser erlaubt kein Speichern: Die Auswahl gilt nur für diese Seite.")]: k(f"theme.{key}",en,de)
 for lang, dct in (("en", E), ("de", D)):
     json.dump(dict(sorted(dct.items())), open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{lang}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(len(E), len(D))

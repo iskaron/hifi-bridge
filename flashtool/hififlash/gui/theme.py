@@ -1,18 +1,12 @@
-""""Hi-Fi & elegant" (DECISIONS #9): the SAME colour tokens as the WebUI (``bridge/btbridge/webui/static/app.css``, checked by a test),
-warm charcoal and ivory with a brass accent, serif display type, system sans for text. Light, dark and "follow the system"."""
+"""The default theme (Spectrum) of brand/themes.json, built in: the SAME colour tokens as the WebUI, system sans serif. Light, dark and
+"follow the system"; no theme picker and no imported themes in this tool."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
-LIGHT = {"bg": "#f5f2ea", "surface": "#fffdf8", "raised": "#ffffff", "ink": "#1d1b18", "muted": "#5f5a51", "line": "#e2dccf",
-         "accent": "#7d5f25", "accent-ink": "#ffffff", "accent-soft": "#f1e6cd", "ok": "#2f6b45", "warn": "#8a5a00", "danger": "#9b2c2c",
-         "focus": "#1f5fbf"}
-DARK = {"bg": "#111113", "surface": "#19191d", "raised": "#202026", "ink": "#ecebe6", "muted": "#a39f95", "line": "#2c2c33",
-        "accent": "#d2ac63", "accent-ink": "#17130a", "accent-soft": "#2b2416", "ok": "#7cc49a", "warn": "#e3b25a", "danger": "#ef8a8a",
-        "focus": "#8fb6ff"}
-SERIF = ["Iowan Old Style", "Palatino Linotype", "Palatino", "Book Antiqua", "P052", "TeX Gyre Pagella", "Georgia", "Times New Roman",
-         "serif"]
+from .tokens import DARK, LIGHT
+
 SANS = ["Segoe UI", "SF Pro Text", "Helvetica Neue", "Roboto", "Noto Sans", "DejaVu Sans", "Arial", "sans-serif"]
 MODES = ("system", "light", "dark")
 
@@ -28,9 +22,9 @@ def tokens_for(mode: str, app: QGuiApplication | None = None) -> dict:
     return LIGHT
 
 
-def serif_font(point_size: float, weight=QFont.Weight.DemiBold) -> QFont:
+def heading_font(point_size: float, weight=QFont.Weight.DemiBold) -> QFont:
     f = QFont()
-    f.setFamilies(SERIF)
+    f.setFamilies(SANS)
     f.setPointSizeF(point_size)
     f.setWeight(weight)
     return f

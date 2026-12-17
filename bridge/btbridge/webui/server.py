@@ -17,14 +17,14 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 
-from . import views
+from . import api_v1, views
 from .auth import AuthError
 from .i18n import LANGS, Translator, pick_language
 
 MAX_BODY = 64 * 1024
 CONN_TIMEOUT_S = 10.0          # per connection: TLS handshake, request, body and response (review M2: idle peers pinned a thread each)
 MAX_CONNECTIONS = 64           # concurrent connections per listener; more are answered 503 and closed
-BOOTSTRAP_PATHS = ("/trust", "/ca.crt", "/ca.der", "/healthz", "/static/app.css", "/static/logo.svg", "/static/app.js", "/manifest.webmanifest", "/trust/proof")
+BOOTSTRAP_PATHS = ("/trust", "/ca.crt", "/ca.der", "/healthz", "/static/app.css", "/static/logo.svg", "/static/app.js", "/static/themes.css", "/static/theme-data.js", "/static/theme.js", "/manifest.webmanifest", "/trust/proof")
 WIZARD_ACTIONS = ("/diagnostics/test",)     # actions offered inside the setup wizard (test sound on the last step)
 # Pages (and everything below them) an authenticated owner may use BEFORE the wizard is finished. Review N-1: on a device that only has
 # its setup hotspot (no home Wi-Fi password on the card, a mistyped one, no Ethernet) the wizard's Lyrion step cannot succeed until the
@@ -298,6 +298,8 @@ class WebUI:
     def _route(self, req: Request) -> Response:
         if req.path.startswith("/static/"):
             return views.static(self, req)
+        if req.path.startswith(api_v1.PREFIX):               # own authentication; session cookies are not used
+            return api_v1.handle(self, req, same_origin)
         method = "GET" if req.method == "HEAD" else req.method
         handler = self.routes.get((method, req.path))
         if handler is None:
