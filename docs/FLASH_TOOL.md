@@ -131,8 +131,9 @@ itself: the owner installs the saved certificate or compares the fingerprint. Fa
 `hifi-status.txt` on the card.
 
 ## 8. Design, languages, accessibility
-* "Hi-Fi & elegant" (DECISIONS #9): the **same colour tokens as the WebUI** (`app.css`, checked by a test), serif display type, the same
-  logo file; light, dark and "like the system" (follows `QStyleHints.colorScheme` live).
+* The default theme Spectrum (DECISIONS 162): the **same colour tokens as the WebUI**, generated from `brand/themes.json` at build time (checked by a
+  test), system sans serif, the same logo file; light, dark and "like the system" (follows `QStyleHints.colorScheme` live). No theme picker and no
+  imported themes.
 * German and English: `gui/i18n/{en,de}.json`; tests require the same keys and placeholders, every used key to exist and no unused key.
   The language switches live.
 * Accessibility (tested): every control has an accessible name or a buddy label; keyboard-only operation (Space/Tab, focus order: page →

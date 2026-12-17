@@ -598,4 +598,26 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      `/devices/enabled` form) and two 38-40 px icon buttons. Rename uses a small script (`app.js`, no external code) to show the field;
      without it the field is shown, so nothing is lost. Forget is a form with the unchanged confirmation. Header: one scrollable navigation row,
      static on phones. No audio instrumentation or engine change (the crackle observation is deferred, see RELEASE_NOTES "Field observations").
+160. **Companion app API: `/api/v1` with scoped, revocable app tokens** (owner task, 2026-12-17; firmware 0.3.9-dev, installed on the owner's Pi
+     on 2026-12-17). JSON over HTTPS, `X-Bridge-Token` (leaves `Authorization` to a reverse proxy), scopes `status`, `control`, `manage`. Session cookies
+     are ignored there, so a browser cannot be made to act (no CSRF token needed); bodies must be `application/json`. The bridge stores only hashes
+     (`api_tokens.json`, 0600, not in backups); a password change, a new setup code, a password restore and factory reset revoke all. The owner lists
+     and revokes tokens under Settings, Security. Tokens do not expire by themselves. The home screen widgets hold their own token without `manage`.
+     Contract: `app/docs/API.md`. Reversible: two new modules and one route.
 
+161. **One visual identity for app, web UI and flasher** (owner task, 2026-12-17; reversible). `brand/mark.svg` is the canonical mark: five
+     equalizer bars tracing a suspension bridge, crossed by its deck; original artwork, no text, not the Bluetooth mark. It replaces the tweeter
+     dome. `scripts/render_brand.py` (standard library only; `--check` pinned by `tests/unit/test_brand.py`) derives the web and flasher
+     `logo.svg`, the web PNG icons, the Android adaptive, monochrome and legacy icons (debug: a red dot), and the Windows `.ico` and macOS `.icns`
+     of the flasher. The app and its widgets use the colour tokens of `app.css` instead of an indigo seed. iOS icons are unchanged.
+
+162. **Theme architecture and the owner's mark** (owner task, 2026-12-17; replaces the mark and palette choice of 161, reversible). The owner chose
+     the supplied mark: five rounded equalizer bars (12/22/32/22/12) over a curved arch with two piers. Bars as specified; arch and piers lowered so that
+     nothing overlaps. `brand/themes.json` is the one source of the colour tokens, contrast rules and theme schema for **Spectrum** (default,
+     system sans, restrained gradient) and **Classic** (the former cream and brass, serif headings, the same mark in brass); `brand/mark.svg` of the
+     geometry. `scripts/render_brand.py` generates the web CSS, script data and header mark, the Dart tokens, the Android resources, the flasher
+     tokens and the icons. WebUI and app: Spectrum/Classic/imported theme and light/dark/system, stored per browser or phone, never on the bridge
+     (the bridge's light/dark setting is the default for browsers). Imported themes are data: `format` `hifi-bridge-theme` version 1, at most 8192
+     characters, exactly the known keys, `#rrggbb` colours, headings `sans` or `serif`, contrast checked; anything else is rejected and Spectrum is
+     the fallback. The flasher has Spectrum built in, the launcher icon is always Spectrum (debug: a red dot), widgets follow the app's theme from
+     Android 12 on.

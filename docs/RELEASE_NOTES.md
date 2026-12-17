@@ -1,5 +1,13 @@
 # Release notes (development versions; there are no releases)
 
+## 0.3.10-dev (on the owner's Pi 3 B+ since 2026-12-17, slot B by OTA; slot A keeps 0.3.9-dev as the rollback target)
+The device reported 0.3.10-dev, a passed health check, unchanged settings and a passed on-device API check; Spectrum and Classic were rendered from the files it served. Phone reconnect and audio playback were not tried on this version by the build agent.
+New mark (five equalizer bars over a bridge arch) and the default theme Spectrum. Classic (the former cream and brass look) and imported JSON themes can be chosen per browser under Settings, Appearance; the bridge's light/dark setting stays the default. Every browser starts with Spectrum after the update. No change to audio, pairing, the API or stored settings (DECISIONS 162).
+
+## 0.3.9-dev (on the owner's Pi 3 B+ since 2026-12-17, slot A by OTA; slot B keeps 0.3.8-dev as the rollback target)
+Installed while idle with no phone connected. The device reported 0.3.9-dev, a passed health check, unchanged settings, MQTT and bond; token creation, scopes and revocation were checked on the device with temporary tokens. Playback, the app and the widgets are not yet tried against it.
+New `/api/v1` for the companion app with scoped, revocable app tokens, and a list of those tokens with revocation under Settings, Security (DECISIONS 160). No change to audio, pairing behaviour or existing pages otherwise. 
+
 ## 0.3.8-dev (on the owner's Pi 3 B+ since 2026-12-16, slot B by OTA; slot A keeps 0.3.7-dev as the rollback target)
 Installed by OTA with a reboot while the bridge was idle and no phone was connected. The device reported 0.3.8-dev, a passed health check, unchanged settings, secrets, MQTT and bond; the compact rows were read from the real device (one row, switch, two icon buttons, address not in the headline, CSRF on all three forms, no external resources). Slot B (0.3.6-dev) was overwritten by this install. Real phone/screen use of the new rows is still untried.
 * Changed (WebUI only): paired phones are genuinely compact rows: state colour, name and state text, an inline **permission switch**
