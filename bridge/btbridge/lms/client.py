@@ -1,4 +1,5 @@
-"""Lyrion Media Server control via the standard JSON-RPC interface (``/jsonrpc.js``).
+"""Lyrion Media Server control via the standard JSON-RPC interface (``/jsonrpc.js``): the Lyrion implementation of
+``core.backend.PlaybackBackend`` (docs/PLAYBACK_BACKEND.md). All Lyrion protocol translation lives here.
 
 No custom LMS plugin is needed.  Safety design (docs/DECISIONS.md #5): the only
 state-changing commands this client can send to a player are
@@ -21,11 +22,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
 
+from ..core.backend import BackendUnreachable, Capabilities, Observation
 
-class LmsUnreachable(Exception):
-    pass
+# historic names: the same objects as the neutral ones, so existing ``except LmsUnreachable`` / imports keep working
+LmsUnreachable = BackendUnreachable
+__all__ = ["LmsClient", "LmsUnreachable", "Observation"]
 
 
 def _num(v) -> float | None:
@@ -33,26 +35,6 @@ def _num(v) -> float | None:
         return None if v is None else float(v)
     except (TypeError, ValueError):
         return None
-
-
-@dataclass
-class Observation:
-    reachable: bool = True
-    player_known: bool = True
-    player_connected: bool = True
-    mode: str = "stop"           # play | pause | stop
-    power: bool = True
-    url: str | None = None       # current playlist item URL
-    volume: int | None = None
-    title: str | None = None
-    time: float | None = None    # elapsed seconds of the current item (LMS 'time'; diagnostics/trace only)
-    duration: float | None = None  # LMS 'duration' of the current item, if LMS believes it has one (trace only)
-    waiting: bool = False        # LMS 'waitingToPlay': mode is play but the group controller is BUFFERING / WAITING_TO_SYNC - e.g.
-                                 # rebuffering after ANY member's output underrun (Slim::Control::Queries status; trace only)
-
-    @property
-    def playing_something(self) -> bool:
-        return self.player_connected and self.mode == "play" and self.url is not None
 
 
 class _Resolver:
@@ -103,6 +85,8 @@ class _Resolver:
 
 
 class LmsClient:
+    capabilities = Capabilities(power=True, volume=True)
+
     def __init__(self, base_url: str, timeout: float = 3.0, resolve=socket.getaddrinfo, resolve_timeout: float = 2.0,
                  resolve_cache_s: float = 60.0):
         if not base_url.lower().startswith(("http://", "https://")):     # never file:// or custom schemes (bandit B310)

@@ -82,3 +82,7 @@ reports/screenshots/*.png
 *.apk
 *.aab
 *.zip
+
+# Local scratch and test reports (never committed)
+.work/
+.evidence/

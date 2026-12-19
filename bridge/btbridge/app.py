@@ -1,4 +1,4 @@
-"""Wiring: source adapter -> fusion/feeder/ring -> stream server; controller -> LMS."""
+"""Wiring: source adapter -> fusion/feeder/ring -> stream server; controller -> playback backend (Lyrion in production)."""
 from __future__ import annotations
 
 import math
@@ -6,6 +6,7 @@ import secrets
 import struct
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .core.bounded import BoundedList
@@ -23,6 +24,17 @@ from .stream.trace import StreamTrace, enabled_from_env
 
 
 DIAG_TAIL_S = 2.2        # > measured player lead (~1.56 s) so a diagnostic tone is not cut short
+
+
+def member_fetcher(controller) -> Callable[[], list]:
+    """Poll function for the trace's group-member rows. The CURRENT backend and target are resolved at every call: the server can be
+    swapped at runtime (``set_lms``), and a method bound once at start would keep asking the old, released backend. A backend without
+    the optional ``group_status`` (or no target) yields no rows."""
+    def fetch() -> list:
+        members = getattr(controller.backend, "group_status", None)
+        target = controller.cfg.target_player
+        return members(target) if members and target else []
+    return fetch
 
 
 @dataclass
@@ -185,7 +197,8 @@ class BridgeRuntime:
             self.log("[trace] audio-path trace ON (HIFI_STREAM_TRACE): one summary line per second, see docs/STREAM_TRACE.md")
             self.trace.start(self._stop)
             c = self.controller
-            self.trace.start_member_poll(self._stop, lambda: c.lms.group_status(c.cfg.target_player) if c.cfg.target_player else [])
+            # group member diagnostics are an optional backend feature (Lyrion has it); without it the trace simply has no member rows
+            self.trace.start_member_poll(self._stop, member_fetcher(c))
         if self.source:
             class CB:
                 on_connect = staticmethod(self._on_connect)

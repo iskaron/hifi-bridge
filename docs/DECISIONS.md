@@ -633,3 +633,9 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      `bridge_id` equals the one the old endpoint answers (nothing at all otherwise); a 401 to a revoke is "unconfirmed". The origin
      cannot be authenticated beyond the pin without a new trust design, which is not part of this change (limitation documented in
      app/docs/API.md).
+
+164. **Playback backend boundary** (owner task, 2026-12-19; phase one, no behaviour change). The controller depends on `core/backend.py`
+     (`PlaybackBackend`, `Capabilities`, neutral `Observation`, `BackendUnreachable`), not on the Lyrion client; Lyrion's JSON-RPC
+     stays in `lms/client.py`. One backend and one (possibly backend-managed group) target per bridge; the backend alone handles
+     multiroom/sync. Power, volume and a reported current URI are optional, with conservative ownership rules when absent. No DLNA code,
+     UI, settings migration or version bump. See docs/PLAYBACK_BACKEND.md.

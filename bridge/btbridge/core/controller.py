@@ -1,4 +1,4 @@
-"""Playback state machine + Lyrion source-ownership logic.
+"""Playback state machine + source-ownership logic over a ``PlaybackBackend`` (Lyrion in production; core/backend.py).
 
 Design (see docs/PLAYBACK_STATES.md, docs/FINDINGS.md):
 
@@ -28,12 +28,12 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from ..lms.client import LmsUnreachable, Observation
+from .backend import BackendUnreachable, Capabilities, Observation, capabilities_of
 from .bounded import BoundedList
 from .volume import VolumePolicy
 
 class StreamAddressUnavailable(Exception):
-    """``url_for`` has no address that LMS could reach (network not up yet): no start is sent (review H3)."""
+    """``url_for`` has no address that the backend could reach (network not up yet): no start is sent (review H3)."""
 
 
 @dataclass
@@ -102,9 +102,9 @@ class IoTracker:
 
 
 class Controller:
-    def __init__(self, cfg: Config, lms, stream, clock, url_for, log=None, volume: VolumePolicy | None = None,
+    def __init__(self, cfg: Config, backend, stream, clock, url_for, log=None, volume: VolumePolicy | None = None,
                  io: IoTracker | None = None):
-        self.cfg, self.lms, self.stream, self.clock, self.url_for = cfg, lms, stream, clock, url_for
+        self.cfg, self.backend, self.stream, self.clock, self.url_for = cfg, backend, stream, clock, url_for
         self.log = log or (lambda *a: None)
         self.volume = volume or VolumePolicy()
         self.io = io or IoTracker()
@@ -130,6 +130,18 @@ class Controller:
         self.io_failures = 0                           # LMS calls that failed as unreachable (tick time budget)
         self.last_observation = None                   # (monotonic, Observation, ours) of the last poll - read by the stream trace only
         self.last_poll = None                          # (monotonic, "ok" | "lms-unreachable" | "target-disconnected") - trace only
+
+    @property
+    def lms(self):
+        """Historic name of ``backend`` (callers and tests predate the backend interface)."""
+        return self.backend
+
+    @lms.setter
+    def lms(self, backend) -> None:
+        self.backend = backend
+
+    def _caps(self, backend=None) -> Capabilities:
+        return capabilities_of(self.backend if backend is None else backend)
 
     # ------------------------------------------------------------------ helpers
     def _ev(self, name, detail=""):
@@ -157,7 +169,7 @@ class Controller:
         """One LMS call. Must run WITHOUT the state lock."""
         try:
             return self.io.call(fn, *args)
-        except LmsUnreachable:
+        except BackendUnreachable:
             self.io_failures += 1
             raise
 
@@ -165,7 +177,7 @@ class Controller:
         """Observe the target (no lock held); records reachability if the server is still the current one."""
         try:
             obs = self._call(lms.observe, target)
-        except LmsUnreachable:
+        except BackendUnreachable:
             with self.lock:
                 if lms is self.lms:
                     self._set_reachability("unreachable")
@@ -185,7 +197,16 @@ class Controller:
             self.saw_outage = True
 
     def _is_ours(self, obs: Observation) -> bool:
-        return bool(self.session) and obs.url == self.session.url
+        """Is the target playing our session? A backend that cannot report the current URI (``url_known`` false) cannot tell: while
+        we hold a session and the target plays or pauses we assume it is ours (a foreign replacement is then undetectable);
+        a stopped target is never ours, so a normal stop is treated as the user's choice and not resurrected. (Reconnect recovery
+        is separate: after an outage the existing rules in ``_poll`` may restart a stopped target for a still-wanted phone, because
+        they cannot know what happened during the outage; this tracking guess is never used to decide an intentional start.)"""
+        if not self.session:
+            return False
+        if not obs.url_known:
+            return obs.mode in ("play", "pause")
+        return obs.url == self.session.url
 
     @staticmethod
     def _run(actions: list[Callable[[], None]]) -> None:
@@ -257,16 +278,19 @@ class Controller:
                 self.volume.on_phone_volume(value, None)   # still track the reference
                 return
             lms, target, sid, url = self.lms, self.cfg.target_player, s.sid, s.url
+            if not self._caps(lms).volume:                 # the backend cannot change volume: only track the phone's reference
+                self.volume.on_phone_volume(value, None)
+                return
         try:
             obs = self._call(lms.observe, target)
             with self.lock:
                 s = self.session
                 still = (s is not None and s.sid == sid and self.ownership == "owned" and not s.released_at_lms
-                         and lms is self.lms and target == self.cfg.target_player and obs.url == url)
+                         and lms is self.lms and target == self.cfg.target_player and self._is_ours(obs))
                 delta = self.volume.on_phone_volume(value, obs.volume if still else None)
             if still and delta:
                 self._call(lms.volume_delta, target, delta)
-        except LmsUnreachable:
+        except BackendUnreachable:
             with self.lock:
                 if lms is self.lms:
                     self._set_reachability("unreachable")
@@ -303,15 +327,16 @@ class Controller:
         self._run(acts)
 
     def change_server(self, lms, target_player: str | None = None) -> None:
-        """Switch to another LMS server (optionally with a new target): release OUR stream on the old server (URL-addressed,
-        as always), then continue on the new one. An LMS call still in flight against the old server is discarded."""
+        """Switch to another backend instance (e.g. another Lyrion server; optionally with a new target): release OUR stream on
+        the old one (URL-addressed, as always), then continue on the new one. A call still in flight against the old one is
+        discarded."""
         acts: list = []
         with self.lock:
             changing_target = target_player is not None and target_player != self.cfg.target_player
             acts = self._release_locked("target_change" if changing_target else "server_change")
             if target_player is not None:
                 self.cfg.target_player = target_player
-            self.lms = lms
+            self.backend = lms
             self.reachability, self.lost_at, self.stale_urls = "unknown", None, []
             self.ownership = "none"
             if self._wanted():
@@ -413,7 +438,9 @@ class Controller:
             if obs is None:
                 self.blocked_reason = "lyrion_unreachable"
                 return                                    # tick() retries; Bluetooth stays connected
-            busy = obs.playing_something and not self._is_ours(obs)
+            # inferred ownership (``_is_ours`` without a reported URI) is tracking only, never clearance to replace playback: a target
+            # that plays with an unknown URI is busy even while a diagnostic/session exists (override off -> never interrupted)
+            busy = obs.playing_something and (not obs.url_known or not self._is_ours(obs))
             if busy:
                 if not self.cfg.override_lms:
                     self.blocked_reason = "override_disabled"
@@ -455,12 +482,12 @@ class Controller:
                 return None
             self.next_start_attempt = now + self.cfg.restart_backoff_s
             self.stream.open_session(sid)
-            wake = not obs.power and self.cfg.wake_standby
+            wake = self._caps(st.lms).power and not obs.power and self.cfg.wake_standby
         try:
             if wake:
                 self._call(st.lms.power_on, st.target)
             self._call(st.lms.play, st.target, url, "Bluetooth")
-        except LmsUnreachable:
+        except BackendUnreachable:
             with self.lock:
                 self.stream.close_session(sid)
                 if st.lms is self.lms:
@@ -503,7 +530,7 @@ class Controller:
         def act():
             try:
                 self._call(lms.release, player, url)      # URL-addressed: harmless if a foreign source is current
-            except LmsUnreachable:
+            except BackendUnreachable:
                 with self.lock:
                     if lms is self.lms:
                         self._defer_release(player, url)   # retry when LMS returns
@@ -594,7 +621,7 @@ class Controller:
         for item in todo:
             try:
                 self._call(lms.release, *item)
-            except LmsUnreachable:
+            except BackendUnreachable:
                 return
             with self.lock:
                 if item in self.stale_urls:
