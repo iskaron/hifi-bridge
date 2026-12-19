@@ -73,29 +73,6 @@ class BridgeStatus {
       ),
     );
   }
-
-  /// `/api/status` of a bridge without the app API.
-  factory BridgeStatus.fromLegacy(Map<String, dynamic> j) {
-    final bluetooth = _map(j['bluetooth']);
-    final permission = _map(j['bridge'])['audio_permission'];
-    final headline = j['headline'];
-    if (headline is! String) throw const FormatException('headline');
-    return BridgeStatus(
-      headline: headline,
-      version: '${j['version'] ?? '?'}',
-      audioAllowed: permission is String ? permission == 'allowed' : null,
-      name: _text(bluetooth['name']),
-      nowPlaying: _text(j['now_playing']),
-      connectedDevice: _text(_map(bluetooth['connected_device'])['name']),
-      lyrionServer: _text(_map(j['lyrion'])['server']),
-      target: _text(_map(j['lyrion'])['target']),
-      degraded: [for (final d in j['degraded'] as List? ?? []) '$d'],
-      pairing: Pairing(
-        open: bluetooth['pairing_open'] == true,
-        remainingS: _num(bluetooth['pairing_remaining_s'])?.toInt() ?? 0,
-      ),
-    );
-  }
 }
 
 class PhoneDevice {

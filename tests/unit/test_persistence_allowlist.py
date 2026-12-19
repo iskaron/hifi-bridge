@@ -4,13 +4,17 @@ docs/PERSISTENCE.md section 3.1); a new persistent file must be added there - wi
 import fnmatch
 import json
 import os
+import stat
 
+import pytest
 from fakes import FakeLms
 from fakes_ota import FakeRaucClient
 
-from btbridge import bootfiles, provisioning as P
+from btbridge import bootfiles, provisioning as P, storage
+from btbridge.ota import backup
 from btbridge.ota.manager import UpdateManager
 from btbridge.service import ApplianceService
+from btbridge.webui.apptokens import FILE_NAME as TOKENS, AppTokens
 from btkit.sim_a2dp import SimulatedA2dpSource
 
 REPO = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -53,6 +57,22 @@ def test_a_full_lifecycle_creates_only_allow_listed_files(tmp_path):
         svc.store.update({"device_name": "Küche"})
         svc.logs.fault("thermal", "warning: 75 C")
         svc.journal.record("00:04:20:00:00:01", "http://bridge:8090/s/t/1.flac")
+        # app access: the owner's first password, then a token that is used and revoked, and one that stays
+        password = "throw-away unit test password"
+        svc.auth.complete_setup("test", DOC["setup_code"], password)
+        svc.store.update({"setup_complete": True})
+        revoked, record = svc.auth.app_tokens.create("Phone", ["status", "control", "manage"])
+        assert svc.auth.app_tokens.check(revoked) is not None
+        assert svc.auth.app_tokens.revoke(record["id"]) and svc.auth.app_tokens.check(revoked) is None
+        kept, _ = svc.auth.app_tokens.create("Widget", ["status", "control"])
+        assert stat.S_IMODE((data / TOKENS).stat().st_mode) == 0o600
+        stored = json.loads((data / TOKENS).read_text())["tokens"]
+        hashes = [t["hash"] for t in stored.values()]
+        assert len(hashes) == 1 and kept.split(".")[2] not in (data / TOKENS).read_text()
+        for exported in (backup.export(svc.store), backup.export(svc.store, include_secrets=True, passphrase="unit test passphrase")):
+            doc = backup.parse(exported)
+            clear = exported.decode() + (json.dumps(backup.decrypt(doc, "unit test passphrase")) if doc.get("secrets") else "")
+            assert TOKENS not in clear and hashes[0] not in clear and kept.split(".")[2] not in clear
         rauc = FakeRaucClient()
         rauc.polls_until_done = 10 ** 9                                               # stays "installing": the bundle is still in use
         m = UpdateManager(str(data), rauc, trust={"mode": "own", "certificates": [], "official_source": None}, version="0.3.0",
@@ -63,8 +83,36 @@ def test_a_full_lifecycle_creates_only_allow_listed_files(tmp_path):
         m.finish_upload("hifi-bridge.raucb")
         m.install()                                                                   # pre-update snapshot + state
         files = sorted(every_path(data))
+        snapshot = [f for f in files if f.startswith("ota/snapshots/")]
+        assert any(f.endswith("secrets.json") for f in snapshot) and not [f for f in snapshot if TOKENS in f]
+        assert not any(hashes[0].encode() in (data / f).read_bytes() for f in snapshot if (data / f).is_file())
     finally:
         svc.stop()
-    assert "settings.json" in files and "ota/bundle.raucb" in files and any(f.startswith("ota/snapshots/") for f in files)
+    assert "settings.json" in files and TOKENS in files and "ota/bundle.raucb" in files
+    assert any(f.startswith("ota/snapshots/") for f in files)
     assert [f for f in files if not allowed(f)] == []
     assert not (data / "faults.jsonl").exists() and (run / "faults.jsonl").exists()
+
+
+def test_temporary_files_of_the_token_store_are_private_and_do_not_survive(tmp_path, monkeypatch):
+    """``api_tokens.json`` is written atomically: the temporary file is as private as the target, a failed write removes it, and one
+    left by a power cut is removed at the next boot (it is never read, so it is not on the allow-list)."""
+    tokens = AppTokens(str(tmp_path))
+    tokens.create("first", ["status"])
+    before = (tmp_path / TOKENS).read_bytes()
+    seen = []
+
+    def interrupted(src, dst):
+        seen.append((os.path.basename(src), stat.S_IMODE(os.stat(src).st_mode)))
+        raise OSError("interrupted")
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", interrupted)
+        with pytest.raises(OSError):
+            tokens.create("second", ["status"])
+    name, mode = seen[0]
+    assert name.startswith(f".{TOKENS}.tmp-") and mode == 0o600
+    assert os.listdir(tmp_path) == [TOKENS] and (tmp_path / TOKENS).read_bytes() == before
+    (tmp_path / name).write_bytes(before)                                              # what a power cut leaves
+    assert storage.boot_cleanup(str(tmp_path), log=lambda s: None) == [name]
+    assert os.listdir(tmp_path) == [TOKENS]

@@ -51,21 +51,30 @@ class _AddScreenState extends State<AddScreen> {
     });
     String? error;
     try {
-      final pin = await widget.services.gateway.probe(host, port);
+      // Only a failed probe is a connection problem.
+      TrustPin pin;
+      try {
+        pin = await widget.services.gateway.probe(host, port);
+      } catch (_) {
+        error = s('add.noConnection', {'address': '$host:$port'});
+        return;
+      }
       if (!mounted) return;
       if (pin.kind != PinKind.system &&
           !await confirmTrust(context, '$host:$port', pin)) {
         return;
       }
-      final store = widget.services.store;
-      final known = await store.bridges();
-      if (known.any(
-        (b) => pin.kind == PinKind.system
-            ? b.host == host && b.port == port
-            : b.pin.sameAs(pin),
-      )) {
-        error = s('add.duplicate');
-      } else {
+      try {
+        final store = widget.services.store;
+        final known = await store.bridges();
+        if (known.any(
+          (b) => pin.kind == PinKind.system
+              ? b.host == host && b.port == port
+              : b.pin.sameAs(pin),
+        )) {
+          error = s('add.duplicate');
+          return;
+        }
         final bridge = Bridge(
           id: DateTime.now().microsecondsSinceEpoch.toString(),
           name: _shortName(name) ?? host,
@@ -74,11 +83,16 @@ class _AddScreenState extends State<AddScreen> {
           pin: pin,
         );
         await store.save(bridge);
-        await widget.services.widgets.publish(store);
+        try {
+          await widget.services.widgets.publish(store);
+        } on Object {
+          // The widgets catch up with the next publish.
+        }
         if (mounted) Navigator.of(context).pop(bridge.id);
+      } catch (_) {
+        // Storage failed: not a connection problem, nothing was added.
+        error = s('edit.saveFailed');
       }
-    } catch (_) {
-      error = s('add.noConnection', {'address': '$host:$port'});
     } finally {
       if (mounted) {
         setState(() {
@@ -222,36 +236,90 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
   }
 
   Future<void> _save() async {
+    // One change at a time: a second tap while one runs does nothing.
+    if (_busy) return;
     final a = Address.parse(_address.text);
     if (a == null) {
       setState(() => _error = S.of(context)('add.badAddress'));
       return;
     }
     final store = widget.services.store;
+    final text = S.of(context);
     final name = _name.text.trim();
     // The pin stays: nothing is sent unless the new address proves it.
-    await store.save(
-      widget.bridge.copyWith(
-        name: name.isEmpty ? a.host : name,
-        host: a.host,
-        port: a.port,
-      ),
+    final next = widget.bridge.copyWith(
+      name: name.isEmpty ? a.host : name,
+      host: a.host,
+      port: a.port,
     );
-    // Saving another address dropped the stored login: only a password entered
-    // now goes there.
-    final kept = await store.proxy(widget.bridge.id);
-    final password = _password.text.isEmpty ? kept?.password : _password.text;
-    await store.setProxy(
+    // A publicly trusted bridge is signed out by a new address: revoke at the
+    // old one, the only place the tokens may go.
+    var confirmed = true;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (BridgeStore.forgetsSignIn(widget.bridge, next)) {
+        confirmed = await _signOut();
+      }
+      await store.save(next);
+      // Saving another address dropped the stored login: only a password
+      // entered now goes there.
+      final kept = await store.proxy(widget.bridge.id);
+      final password = _password.text.isEmpty ? kept?.password : _password.text;
+      await store.setProxy(
+        widget.bridge.id,
+        _user.text.isEmpty || password == null
+            ? null
+            : ProxyLogin(_user.text, password),
+      );
+      await _publish();
+    } catch (_) {
+      // Whatever failed, the screen is usable again and says so.
+      final note = text('edit.saveFailed');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = note;
+        });
+      }
+      return;
+    }
+    // The warning, if any, stays until the owner dismisses it.
+    if (mounted) {
+      Navigator.of(context).pop(confirmed ? 'saved' : 'unconfirmed');
+    }
+  }
+
+  /// Revokes over the old address, then answers for this and any earlier step
+  /// that the bridge did not confirm.
+  Future<bool> _signOut() async {
+    var confirmed = false;
+    try {
+      confirmed = await widget.services.gateway.signOut(widget.bridge);
+    } on Object {
+      // Nothing is known about the revocation.
+    }
+    return widget.services.store.settleRevocation(
       widget.bridge.id,
-      _user.text.isEmpty || password == null
-          ? null
-          : ProxyLogin(_user.text, password),
+      confirmed,
+      widget.bridge.name,
     );
-    await widget.services.widgets.publish(store);
-    if (mounted) Navigator.of(context).pop('saved');
+  }
+
+  /// The widgets catch up with the next publish: a failure here does not undo
+  /// what was saved.
+  Future<void> _publish() async {
+    try {
+      await widget.services.widgets.publish(widget.services.store);
+    } on Object {
+      // see above
+    }
   }
 
   Future<void> _remove() async {
+    if (_busy) return;
     final s = S.of(context);
     if (!await confirm(
       context,
@@ -260,10 +328,26 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
     )) {
       return;
     }
-    setState(() => _busy = true);
-    final confirmed = await widget.services.gateway.signOut(widget.bridge);
-    await widget.services.store.remove(widget.bridge.id);
-    await widget.services.widgets.publish(widget.services.store);
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    bool confirmed;
+    try {
+      confirmed = await _signOut();
+      await widget.services.store.remove(widget.bridge.id);
+      await _publish();
+    } catch (_) {
+      final note = s('edit.saveFailed');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = note;
+        });
+      }
+      return;
+    }
     if (mounted) {
       Navigator.of(context).pop(confirmed ? 'removed' : 'unconfirmed');
     }
@@ -273,12 +357,20 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final colors = Theme.of(context).colorScheme;
+    // Not left while tokens are being revoked: the outcome has to be shown.
+    return PopScope(canPop: !_busy, child: _screen(s, colors));
+  }
+
+  Widget _screen(S s, ColorScheme colors) {
     return Scaffold(
       appBar: AppBar(title: Text(s('bridge.settings'))),
       body: SafeArea(
         child: CardColumns(
           top: [
             if (_busy) const LinearProgressIndicator(),
+            // Also after a failed save or removal: only the owner's explicit
+            // acknowledgement clears it.
+            RevocationBanner(services: widget.services),
             if (_error != null)
               Text(_error!, style: TextStyle(color: colors.error)),
           ],

@@ -55,8 +55,6 @@ class BridgeController extends ChangeNotifier {
   final Set<String> busy = {};
 
   bool get signedIn => _api != null;
-  bool get canControl => _api?.canControl ?? false;
-
   bool get stale =>
       status != null &&
       (error != null ||
@@ -64,7 +62,7 @@ class BridgeController extends ChangeNotifier {
           now().difference(lastSuccess!) > staleAfter);
 
   /// Controls need a fresh picture of the bridge.
-  bool get controlsEnabled => canControl && !stale && status != null;
+  bool get controlsEnabled => signedIn && !stale && status != null;
 
   bool get _blocked =>
       error?.failure == Failure.certificateChanged ||
@@ -80,6 +78,8 @@ class BridgeController extends ChangeNotifier {
     _timer = Timer.periodic(refreshInterval, (_) => refresh());
     try {
       _api ??= await gateway.open(bridge);
+    } on BridgeException catch (e) {
+      actionError = e;
     } on Object {
       error = const BridgeException(Failure.badResponse);
     }
@@ -101,10 +101,10 @@ class BridgeController extends ChangeNotifier {
     final generation = _generation;
     try {
       final fresh = await api.status();
-      final asks = api.canControl && fresh.pairing.requestId != null
+      final asks = fresh.pairing.requestId != null
           ? await api.pairingRequest()
           : null;
-      final list = wantsDevices && api.canControl ? await api.devices() : null;
+      final list = wantsDevices ? await api.devices() : null;
       final info = wantsSystem ? await api.system() : null;
       if (generation != _generation || _disposed) return;
       _accept(fresh);
@@ -135,22 +135,16 @@ class BridgeController extends ChangeNotifier {
 
   Future<void> _fail(BridgeException e) async {
     if (e.failure == Failure.signedOut) {
-      // Revoked or expired. The other token of this sign-in may still be valid:
-      // revoke what can be revoked, then forget everything.
-      try {
-        await gateway.signOut(bridge);
-      } on Object {
-        // Forgotten below in any case.
-      }
-      for (final s in [Secret.token, Secret.widgetToken, Secret.session]) {
-        await store.delete(s, bridge.id);
-      }
+      // The answer has the bridge's shape, but a reverse proxy can send the
+      // same, so it does not prove the token is revoked. Nothing is deleted or
+      // sent anywhere: the app stops using the access and asks to sign in
+      // again (which replaces and revokes the old tokens once the bridge has
+      // proved its identity) or to sign out (which asks the same).
       _api = null;
       status = null;
       devices = null;
       system = null;
       request = null;
-      await widgets.publish(store);
     }
     error = e;
   }
@@ -203,15 +197,76 @@ class BridgeController extends ChangeNotifier {
     (api) async => devices = await api.removeDevice(address),
   );
 
-  /// The owner accepted a new certificate: the old secrets are dropped.
-  Future<void> trust(TrustPin pin) async {
-    bridge = bridge.copyWith(pin: pin);
-    await store.save(bridge);
+  /// The owner accepted a new certificate: the old secrets are dropped. The
+  /// tokens are first revoked over the old pin, so nothing is ever sent to the
+  /// new certificate. False when the bridge did not confirm that.
+  Future<bool> trust(TrustPin pin) {
+    final running = _trusting;
+    if (running != null) {
+      // Never "success" without the bridge's confirmation: the same decision
+      // shares the answer of the one under way, another one waits its turn.
+      if (_trustingPin!.sameAs(pin)) return running;
+      return running.then((_) => trust(pin), onError: (_) => trust(pin));
+    }
+    final done = _trust(pin);
+    _trusting = done;
+    _trustingPin = pin;
+    void release() {
+      if (identical(_trusting, done)) {
+        _trusting = null;
+        _trustingPin = null;
+      }
+    }
+
+    done.then((_) => release(), onError: (_) => release());
+    return done;
+  }
+
+  Future<bool>? _trusting;
+  TrustPin? _trustingPin;
+
+  Future<bool> _trust(TrustPin pin) async {
+    busy.add('trust');
+    _generation++;
     _api = null;
     status = null;
-    error = null;
-    await widgets.publish(store);
+    devices = null;
+    system = null;
+    request = null;
     _notify();
+    var confirmed = false;
+    try {
+      try {
+        confirmed = await gateway.signOut(bridge);
+      } on Object {
+        // The secrets are dropped by the save below in any case.
+      }
+      confirmed = await store.settleRevocation(
+        bridge.id,
+        confirmed,
+        bridge.name,
+      );
+      // Only what was stored becomes the effective state: after a failed write
+      // the last saved pin stays, and so does the warning about it.
+      final next = bridge.copyWith(pin: pin);
+      await store.save(next);
+      bridge = next;
+      _api =
+          null; // a resume during the revocation may have reopened the old one
+      error = null;
+      actionError = null;
+    } finally {
+      // Also when the save fails: the screen must not stay busy.
+      busy.remove('trust');
+      _notify();
+    }
+    try {
+      await widgets.publish(store);
+    } on Object {
+      // The widgets catch up with the next publish; the decision is made.
+    }
+    _notify();
+    return confirmed;
   }
 
   Future<void> signIn(String password, String label) async {
@@ -234,14 +289,24 @@ class BridgeController extends ChangeNotifier {
   /// False when the bridge did not confirm the revocation.
   Future<bool> signOut() async {
     _generation++;
-    final confirmed = await gateway.signOut(bridge);
+    var confirmed = false;
+    try {
+      confirmed = await gateway.signOut(bridge);
+    } on Object {
+      // Nothing is known about the revocation.
+    }
+    confirmed = await store.settleRevocation(bridge.id, confirmed, bridge.name);
     _api = null;
     status = null;
     devices = null;
     system = null;
     request = null;
     error = null;
-    await widgets.publish(store);
+    try {
+      await widgets.publish(store);
+    } on Object {
+      // The widgets catch up with the next publish; the answer must be shown.
+    }
     _notify();
     return confirmed;
   }

@@ -19,11 +19,13 @@ enum Failure {
   certificateChanged,
   certificateInvalid,
 
-  /// The reverse proxy wants (other) Basic credentials.
+  /// Something in front of the bridge refused the request.
   proxyLogin,
   signedOut,
   identityChanged,
-  unsupported,
+
+  /// The bridge software has no app API (before 0.3.9).
+  upgradeRequired,
   badResponse,
 
   /// The bridge said no; [BridgeException.code] says why.
@@ -43,18 +45,9 @@ class BridgeException implements Exception {
 }
 
 class Reply {
-  const Reply(this.status, this.body, this.cookies, this.location);
+  const Reply(this.status, this.body);
   final int status;
   final String body;
-  final List<Cookie> cookies;
-  final String? location;
-
-  String? cookie(String name) {
-    for (final c in cookies) {
-      if (c.name == name) return c.value;
-    }
-    return null;
-  }
 
   Map<String, dynamic> get json {
     try {
@@ -80,7 +73,6 @@ class Transport {
     String method,
     String path, {
     Map<String, String> headers = const {},
-    List<Cookie> cookies = const [],
     String? contentType,
     List<int>? body,
   }) async {
@@ -96,7 +88,6 @@ class Transport {
         request.headers.set(HttpHeaders.authorizationHeader, login.header);
       }
       headers.forEach(request.headers.set);
-      request.cookies.addAll(cookies);
       if (body != null) {
         if (contentType != null) {
           request.headers.set(HttpHeaders.contentTypeHeader, contentType);
@@ -112,18 +103,13 @@ class Transport {
           throw const BridgeException(Failure.badResponse);
         }
       }
-      final challenge =
-          response.headers[HttpHeaders.wwwAuthenticateHeader]?.join(',') ?? '';
+      final text = utf8.decode(bytes, allowMalformed: true);
+      // A 401 ends the sign-in (and deletes tokens) only if it is the bridge's.
       if (response.statusCode == 401 &&
-          challenge.toLowerCase().contains('basic')) {
+          !_isBridgeRefusal(response.headers, text)) {
         throw const BridgeException(Failure.proxyLogin);
       }
-      return Reply(
-        response.statusCode,
-        utf8.decode(bytes, allowMalformed: true),
-        response.cookies,
-        response.headers.value(HttpHeaders.locationHeader),
-      );
+      return Reply(response.statusCode, text);
     } on PinMismatch {
       throw await _explainMismatch();
     } on TimeoutException {
@@ -132,6 +118,24 @@ class Transport {
       throw const BridgeException(Failure.unreachable);
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// Exactly what `webui/api_v1.py` answers to a token it does not accept:
+  /// no authentication challenge (a proxy has to send one), JSON, and nothing
+  /// but its error code. Anything else came from something in between. The
+  /// same rule as `bridgeRefused` in BridgeClient.kt.
+  static bool _isBridgeRefusal(HttpHeaders headers, String body) {
+    if (headers[HttpHeaders.wwwAuthenticateHeader] != null) return false;
+    final type = headers[HttpHeaders.contentTypeHeader]?.join(',') ?? '';
+    if (type.split(';').first.trim().toLowerCase() != 'application/json') {
+      return false;
+    }
+    try {
+      final json = jsonDecode(body);
+      return json is Map && json.length == 1 && json['error'] == 'unauthorized';
+    } on FormatException {
+      return false;
     }
   }
 

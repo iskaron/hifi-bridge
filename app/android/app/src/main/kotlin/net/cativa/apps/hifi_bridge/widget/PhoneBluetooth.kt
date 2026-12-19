@@ -14,6 +14,8 @@ import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -41,10 +43,70 @@ interface PhoneBluetooth : AutoCloseable {
     override fun close() {}
 }
 
+/**
+ * The profile proxy of one [SystemBluetooth]. The system answers when it likes, also after the caller stopped waiting
+ * or closed: every proxy it hands out is released exactly once.
+ */
+private class ProfileLease(
+    private val request: (BluetoothProfile.ServiceListener) -> Boolean,
+    private val release: (BluetoothProfile) -> Unit,
+) : AutoCloseable {
+    private val answered = CountDownLatch(1)
+    private var asked = false
+    private var closed = false
+    private var usable: BluetoothProfile? = null
+    private val held = proxies()
+    private val released = proxies()
+
+    private fun proxies(): MutableSet<BluetoothProfile> = Collections.newSetFromMap(IdentityHashMap())
+
+    private val listener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(id: Int, proxy: BluetoothProfile) {
+            val late = synchronized(this@ProfileLease) {
+                if (!closed) {
+                    held.add(proxy)
+                    usable = proxy
+                }
+                closed && released.add(proxy)
+            }
+            if (late) release(proxy)
+            answered.countDown()
+        }
+
+        override fun onServiceDisconnected(id: Int) {
+            synchronized(this@ProfileLease) { usable = null } // still ours to release
+        }
+    }
+
+    /** Null if closed, refused or not (yet) answered. Waits: not for the main thread. */
+    fun get(): BluetoothProfile? {
+        synchronized(this) {
+            if (closed) return null
+            if (!asked) asked = request(listener)
+            if (!asked) return null
+        }
+        answered.await(2, TimeUnit.SECONDS)
+        return synchronized(this) { usable }
+    }
+
+    override fun close() {
+        val drop = synchronized(this) {
+            closed = true
+            usable = null
+            held.filter { released.add(it) }.also { held.clear() }
+        }
+        drop.forEach(release)
+        answered.countDown()
+    }
+}
+
 @Suppress("MissingPermission") // every caller checks permitted(); a SecurityException is handled by Link
 class SystemBluetooth(private val context: Context) : PhoneBluetooth {
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
-    private var profile: BluetoothProfile? = null
+    private val mediaProfile = ProfileLease(
+        { adapter?.getProfileProxy(context, it, BluetoothProfile.A2DP) == true },
+        { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) },
+    )
 
     override val sdkFull: Int
         get() = if (Build.VERSION.SDK_INT >= 36) Build.VERSION.SDK_INT_FULL else Build.VERSION.SDK_INT * 100_000
@@ -82,22 +144,7 @@ class SystemBluetooth(private val context: Context) : PhoneBluetooth {
 
     override fun connected(): Set<String> = media()?.connectedDevices.orEmpty().map { it.address }.toSet()
 
-    private fun media(): BluetoothProfile? {
-        if (profile == null) {
-            val answered = CountDownLatch(1)
-            val asked = adapter?.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
-                override fun onServiceConnected(id: Int, proxy: BluetoothProfile) {
-                    profile = proxy
-                    answered.countDown()
-                }
-                override fun onServiceDisconnected(id: Int) {
-                    profile = null
-                }
-            }, BluetoothProfile.A2DP) == true
-            if (!asked || !answered.await(2, TimeUnit.SECONDS)) return null
-        }
-        return profile
-    }
+    private fun media() = mediaProfile.get()
 
     @RequiresApi(37)
     private fun send(address: String, connect: Boolean): Int {
@@ -131,8 +178,5 @@ class SystemBluetooth(private val context: Context) : PhoneBluetooth {
         })
     }
 
-    override fun close() {
-        profile?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
-        profile = null
-    }
+    override fun close() = mediaProfile.close()
 }

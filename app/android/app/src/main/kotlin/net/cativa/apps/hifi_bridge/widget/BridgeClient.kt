@@ -73,6 +73,32 @@ class BridgeClient(private val bridge: WidgetBridge, private val clock: () -> Lo
         return c
     }
 
+    /**
+     * Exactly what `webui/api_v1.py` answers to a token it does not accept: no authentication challenge (a proxy has
+     * to send one), JSON, and nothing but its error code. The same rule as `_isBridgeRefusal` in transport.dart.
+     */
+    private fun bridgeRefused(c: HttpURLConnection): Boolean {
+        if (c.getHeaderField("WWW-Authenticate") != null) return false
+        if (c.contentType?.substringBefore(';')?.trim()?.lowercase() != "application/json") return false
+        return try {
+            val bytes = ByteArray(256) // the bridge's answer is far shorter
+            var size = 0
+            c.errorStream?.use { input ->
+                while (size < bytes.size) {
+                    val n = input.read(bytes, size, bytes.size - size)
+                    if (n < 0) break
+                    size += n
+                }
+            }
+            val json = JSONObject(String(bytes, 0, size, Charsets.UTF_8))
+            size < bytes.size && json.length() == 1 && json.opt("error") == "unauthorized"
+        } catch (e: IOException) {
+            false
+        } catch (e: org.json.JSONException) {
+            false
+        }
+    }
+
     private fun call(method: String, path: String, body: String?): Snapshot {
         val token = bridge.token ?: throw BridgeError(Problem.SIGNED_OUT)
         var connection: HttpURLConnection? = null
@@ -93,10 +119,8 @@ class BridgeClient(private val bridge: WidgetBridge, private val clock: () -> Lo
                 c.outputStream.use { it.write(body.toByteArray()) }
             }
             val code = c.responseCode
-            if (code == 401) {
-                val proxy = c.getHeaderField("WWW-Authenticate")?.startsWith("Basic", true) == true
-                throw BridgeError(if (proxy) Problem.PROXY else Problem.SIGNED_OUT)
-            }
+            // Only the bridge's own refusal ends the sign-in; anything else in between is the proxy's.
+            if (code == 401) throw BridgeError(if (bridgeRefused(c)) Problem.SIGNED_OUT else Problem.PROXY)
             if (code != 200) throw BridgeError(Problem.REFUSED)
             val bytes = c.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()

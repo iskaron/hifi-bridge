@@ -95,6 +95,11 @@ private class StubBridge(pki: Pki) {
     var allowed = true
     var code = 200
     var id = "b1"
+    var type = "application/json"
+    var challenge: String? = null
+
+    /** Instead of the status; null answers a 401 as the bridge does. */
+    var reply: String? = null
     val requests = mutableListOf<String>()
     private val server = pki.context().serverSocketFactory
         .createServerSocket(0, 16, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
@@ -141,11 +146,13 @@ private class StubBridge(pki: Pki) {
         if (code == 200 && start[1] == "/api/v1/audio") allowed = JSONObject(text).getBoolean("allowed")
         val answer = JSONObject().put("headline", "playing").put("audio_allowed", allowed)
             .put("bridge_id", id).put("now_playing", "Miles Davis – So What")
-            .put("connected_device", JSONObject().put("name", "Pixel 8")).toString().toByteArray()
+            .put("connected_device", JSONObject().put("name", "Pixel 8")).toString()
+        val sent = (reply ?: if (code == 401) "{\"error\": \"unauthorized\"}" else answer).toByteArray()
         val location = if (code == 302) "Location: https://127.0.0.1:1/x\r\n" else ""
+        val asks = challenge?.let { "WWW-Authenticate: $it\r\n" } ?: ""
         socket.outputStream.write(
-            "HTTP/1.1 $code X\r\n${location}Content-Length: ${answer.size}\r\nConnection: close\r\n\r\n"
-                .toByteArray() + answer,
+            "HTTP/1.1 $code X\r\n$location${asks}Content-Type: $type\r\nContent-Length: ${sent.size}\r\nConnection: close\r\n\r\n"
+                .toByteArray() + sent,
         )
         socket.outputStream.flush()
     }
@@ -239,6 +246,30 @@ class WidgetTest {
     }
 
     @Test
+    fun onlyTheBridgesOwnRefusalSignsOut() {
+        server.code = 401
+        assertEquals(Problem.SIGNED_OUT, problem { BridgeClient(bridge()).status() })
+        assertEquals(Problem.SIGNED_OUT, problem { BridgeClient(bridge()).setAudio(false) })
+        val words = "{\"error\": \"unauthorized\"}"
+        val others = listOf(
+            Triple("Basic realm=x", "text/html", "no"),
+            Triple("Bearer realm=x", "application/json", words),
+            Triple("Digest realm=x", "text/html", "no"),
+            Triple(null, "text/html", "<h1>401</h1>"),
+            Triple(null, "application/json", "{\"message\": \"Unauthorized\"}"),
+            Triple(null, "application/json", "{\"error\": \"unauthorized\", \"by\": \"gw\"}"),
+            Triple(null, "text/plain", words),
+            Triple(null, "application/json", ""),
+        )
+        for ((challenge, type, body) in others) {
+            server.challenge = challenge
+            server.type = type
+            server.reply = body
+            assertEquals("$challenge $type $body", Problem.PROXY, problem { BridgeClient(bridge()).status() })
+        }
+    }
+
+    @Test
     fun onlyAFreshKnownStateCanBeSwitched() {
         val fresh = Snapshot(now, "ready", true)
         fun face(s: Snapshot, pending: Boolean = false) = Face(bridge(), s, pending, now)
@@ -293,6 +324,23 @@ class WidgetTest {
         val large = place(Kind.NOW)
         Widgets.redraw(context)
         assertEquals("Unknown", text(large, R.id.phone))
+    }
+
+    @Test
+    fun aSignedOutAnswerOnlyStopsTheWidgetNeverDeletesTheToken() {
+        // The bridge's 401 shape can be copied by a proxy: the widget stops switching and asks to sign in in the app,
+        // but keeps the token it was given and sends nothing else.
+        val widget = place(Kind.STATUS)
+        Widgets.publish(context, config(bridge()))
+        server.code = 401
+        now += 60_000
+        broadcast(Kind.STATUS, widget, Widgets.REFRESH)
+        assertEquals(Problem.SIGNED_OUT, Widgets.store(context).snapshot("1").problem)
+        assertEquals("widget-token", Widgets.store(context).bridges().single().token)
+        broadcast(Kind.STATUS, widget, Widgets.TOGGLE, false)
+        assertTrue(server.allowed) // nothing was switched while signed out
+        assertFalse(server.requests.any { it.contains("POST") || it.contains("revoke") })
+        assertEquals("widget-token", Widgets.store(context).bridges().single().token)
     }
 
     @Test

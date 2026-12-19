@@ -49,7 +49,20 @@ class _BridgeViewState extends State<BridgeView> {
     if (!await confirmTrust(context, '${bridge.host}:${bridge.port}', pin)) {
       return;
     }
-    await c.trust(pin);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final text = S.of(context);
+    try {
+      if (!await c.trust(pin)) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(text('signout.unconfirmed'))),
+        );
+      }
+    } catch (_) {
+      // The decision could not be stored: nothing was trusted. The warning
+      // about an unconfirmed revocation is on screen until dismissed.
+      messenger.showSnackBar(SnackBar(content: Text(text('edit.saveFailed'))));
+    }
   }
 
   Widget _banner(IconData icon, String text, Color color, [Widget? action]) =>
@@ -87,8 +100,6 @@ class _BridgeViewState extends State<BridgeView> {
               '${s('offline.since', {'time': clockTime(context, c.lastSuccess!)})}${error == null ? '' : '\n${s.error(error)}'}',
               colors.errorContainer,
             ),
-          if (c.signedIn && !c.canControl)
-            _banner(Icons.info_outline, s('legacy'), colors.tertiaryContainer),
         ];
 
         if (c.loading) {
@@ -130,9 +141,7 @@ class _BridgeViewState extends State<BridgeView> {
             ],
           );
         }
-        return switch (c.canControl
-            ? widget.page
-            : (widget.page == 2 ? 2 : 0)) {
+        return switch (widget.page) {
           1 => Devices(controller: c, top: top),
           2 => SystemPage(controller: c, top: top),
           _ => Overview(

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n.dart';
 import '../model.dart';
+import '../services.dart';
+import '../store.dart';
 import '../theming.dart';
 import 'brand.dart';
 
@@ -239,4 +241,116 @@ Future<bool> confirmTrust(
     ),
   );
   return accepted ?? false;
+}
+
+/// The durable warning for tokens that the bridge did not confirm as revoked.
+/// It stays on screen, over a removed bridge too, until the owner dismisses it;
+/// a failed dismissal says so and keeps the warning. [only] limits it to one
+/// bridge.
+class RevocationBanner extends StatefulWidget {
+  const RevocationBanner({super.key, required this.services, this.only});
+  final Services services;
+  final String? only;
+
+  @override
+  State<RevocationBanner> createState() => _RevocationBannerState();
+}
+
+class _RevocationBannerState extends State<RevocationBanner> {
+  Map<String, String> _pending = {};
+  final _failed = <String>{};
+  final _dismissing = <String>{};
+  int _loads = 0;
+
+  BridgeStore get _store => widget.services.store;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.revocationChanges.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _store.revocationChanges.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final load = ++_loads;
+    Map<String, String> pending;
+    try {
+      pending = await _store.pendingRevocations(await _store.bridges());
+    } on Object {
+      pending = await _store.pendingRevocations(const []);
+    }
+    // Only the newest answer counts.
+    if (!mounted || load != _loads) return;
+    setState(() => _pending = pending);
+  }
+
+  Future<void> _dismiss(String id) async {
+    if (!_dismissing.add(id)) return;
+    setState(() => _failed.remove(id));
+    try {
+      await _store.acknowledgeRevocation(id);
+    } on Object {
+      // The note is still stored: the warning stays and says why.
+      if (mounted) setState(() => _failed.add(id));
+    }
+    _dismissing.remove(id);
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final ids = [
+      for (final id in _pending.keys)
+        if (widget.only == null || widget.only == id) id,
+    ];
+    if (ids.isEmpty) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            for (final id in ids)
+              Semantics(
+                liveRegion: true,
+                child: Card(
+                  key: Key('revocation:$id'),
+                  color: colors.errorContainer,
+                  child: ListTile(
+                    leading: const Icon(Icons.warning_amber_outlined),
+                    title: Text(
+                      s('revoke.title', {
+                        'name': _pending[id]!.isEmpty ? id : _pending[id]!,
+                      }),
+                    ),
+                    subtitle: Text(
+                      _failed.contains(id)
+                          ? '${s('revoke.ackFailed')}\n${s('signout.unconfirmed')}'
+                          : s('signout.unconfirmed'),
+                    ),
+                    isThreeLine: true,
+                    trailing: TextButton(
+                      key: Key('ackRevocation:$id'),
+                      onPressed: _dismissing.contains(id)
+                          ? null
+                          : () => _dismiss(id),
+                      child: Text(s('revoke.dismiss')),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -100,16 +100,19 @@ void main() {
         (await store.read(Secret.token, '1'))!,
       );
       expect(await gateway.signOut(bridge), isTrue);
-      await expectLater(
-        copy.status(),
-        throwsA(
-          isA<BridgeException>().having(
-            (e) => e.failure,
-            'why',
-            Failure.signedOut,
+      // The real bridge's refusal is recognised as its own.
+      for (final revoked in [copy, widget]) {
+        await expectLater(
+          revoked.status(),
+          throwsA(
+            isA<BridgeException>().having(
+              (e) => e.failure,
+              'why',
+              Failure.signedOut,
+            ),
           ),
-        ),
-      );
+        );
+      }
     },
     skip: host == null || code == null ? 'no real bridge given' : false,
   );

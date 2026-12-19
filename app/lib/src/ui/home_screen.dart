@@ -69,6 +69,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final services = widget.services;
     try {
       final list = await services.store.bridges();
+      // Also for bridges that are not opened now.
+      for (final b in list) {
+        await services.store.retireLegacySession(b.id);
+      }
       final wanted = select ?? await services.store.selected();
       final bridge =
           list.where((b) => b.id == wanted).firstOrNull ?? list.firstOrNull;
@@ -299,42 +303,64 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: appBar,
       body: SafeArea(
-        child: navigation && wide
-            ? Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: _page,
-                    onDestinationSelected: _setPage,
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (final d in destinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.$1),
-                          selectedIcon: Icon(d.$2),
-                          label: Text(d.$3),
-                        ),
-                    ],
-                  ),
-                  Expanded(child: body),
-                ],
-              )
-            : body,
+        child: Column(
+          children: [
+            RevocationBanner(services: widget.services),
+            Expanded(child: _content(navigation, wide, destinations, body)),
+          ],
+        ),
       ),
-      bottomNavigationBar: navigation && !wide
-          ? NavigationBar(
-              selectedIndex: _page,
-              onDestinationSelected: _setPage,
-              destinations: [
-                for (final d in destinations)
-                  NavigationDestination(
-                    icon: Icon(d.$1),
-                    selectedIcon: Icon(d.$2),
-                    label: d.$3,
-                  ),
-              ],
-            )
-          : null,
+      bottomNavigationBar: _bottom(navigation, wide, destinations),
     );
+  }
+
+  Widget _content(
+    bool navigation,
+    bool wide,
+    List<(IconData, IconData, String)> destinations,
+    Widget body,
+  ) {
+    return navigation && wide
+        ? Row(
+            children: [
+              NavigationRail(
+                selectedIndex: _page,
+                onDestinationSelected: _setPage,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final d in destinations)
+                    NavigationRailDestination(
+                      icon: Icon(d.$1),
+                      selectedIcon: Icon(d.$2),
+                      label: Text(d.$3),
+                    ),
+                ],
+              ),
+              Expanded(child: body),
+            ],
+          )
+        : body;
+  }
+
+  Widget? _bottom(
+    bool navigation,
+    bool wide,
+    List<(IconData, IconData, String)> destinations,
+  ) {
+    return navigation && !wide
+        ? NavigationBar(
+            selectedIndex: _page,
+            onDestinationSelected: _setPage,
+            destinations: [
+              for (final d in destinations)
+                NavigationDestination(
+                  icon: Icon(d.$1),
+                  selectedIcon: Icon(d.$2),
+                  label: d.$3,
+                ),
+            ],
+          )
+        : null;
   }
 }
 

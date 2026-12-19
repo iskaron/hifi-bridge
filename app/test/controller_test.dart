@@ -57,16 +57,17 @@ void main() {
     },
   );
 
-  test('a revoked token signs the app and the widgets out', () async {
+  test('a 401 of the bridge shape stops the app, keeps the tokens', () async {
+    await rig.store.put(Secret.token, '1', 'app-token');
+    await rig.store.put(Secret.widgetToken, '1', 'widget-token');
     rig.api.failure = const BridgeException(Failure.signedOut);
     await c.refresh();
     expect((c.signedIn, c.status), (false, null));
-    expect(rig.gateway.signedOut, [
-      '1',
-    ], reason: 'the sibling token is revoked');
-    expect(await rig.store.read(Secret.token, '1'), isNull);
-    expect(await rig.store.read(Secret.widgetToken, '1'), isNull);
-    expect(rig.widgets.published.last, contains('"token":null'));
+    expect(c.error?.failure, Failure.signedOut);
+    // A proxy can send the same answer: nothing is revoked or deleted.
+    expect(rig.gateway.signedOut, isEmpty);
+    expect(await rig.store.read(Secret.token, '1'), 'app-token');
+    expect(await rig.store.read(Secret.widgetToken, '1'), 'widget-token');
   });
 
   test('another bridge behind the address shows nothing', () async {

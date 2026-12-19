@@ -117,12 +117,18 @@ const Map<String, (String, String)> texts = {
   'signin.button': ('Sign in', 'Anmelden'),
   'signout': ('Sign out', 'Abmelden'),
   'signout.unconfirmed': (
-    'Signed out on this phone. The bridge did not confirm: revoke the access under Settings → Security in its web page.',
-    'Auf diesem Telefon abgemeldet. Die Bridge hat nicht bestätigt: Widerrufen Sie den Zugang in der Weboberfläche unter Einstellungen → Sicherheit.',
+    'Signed out on this phone. Revocation on the bridge could not be confirmed (unreachable, not positively the same bridge, or no clear answer), so assume the access still works: revoke it under Settings → Security in the bridge web page.',
+    'Auf diesem Telefon abgemeldet. Der Widerruf auf der Bridge konnte nicht bestätigt werden (nicht erreichbar, nicht eindeutig dieselbe Bridge oder keine klare Antwort). Gehen Sie davon aus, dass der Zugang noch gilt: Widerrufen Sie ihn in der Weboberfläche unter Einstellungen → Sicherheit.',
   ),
-  'legacy': (
-    'This bridge can only be read. Controls need newer bridge software; then sign out and in again.',
-    'Diese Bridge kann nur gelesen werden. Zum Steuern ist neuere Bridge-Software nötig; danach ab- und wieder anmelden.',
+
+  'revoke.title': (
+    'Access not revoked: {name}',
+    'Zugang nicht widerrufen: {name}',
+  ),
+  'revoke.dismiss': ('I have revoked it', 'Ich habe ihn widerrufen'),
+  'revoke.ackFailed': (
+    'Could not store the dismissal. The warning stays; try again.',
+    'Das Ausblenden konnte nicht gespeichert werden. Die Warnung bleibt; bitte erneut versuchen.',
   ),
 
   'loading': ('Connecting…', 'Verbinde…'),
@@ -344,6 +350,10 @@ const Map<String, (String, String)> texts = {
   'edit.user': ('User name', 'Benutzername'),
   'edit.proxyPassword': ('Proxy password', 'Proxy-Passwort'),
   'edit.remove': ('Remove bridge', 'Bridge entfernen'),
+  'edit.saveFailed': (
+    'Could not save. Please try again.',
+    'Speichern fehlgeschlagen. Bitte erneut versuchen.',
+  ),
   'edit.removeAsk': (
     'Remove “{name}” from this phone?',
     '„{name}“ von diesem Telefon entfernen?',
@@ -366,20 +376,20 @@ const Map<String, (String, String)> texts = {
     'Das Zertifikat ist nicht gültig. Prüfen Sie Adresse und Uhrzeit von Bridge und Telefon.',
   ),
   'error.proxyLogin': (
-    'The reverse proxy asks for its sign-in. Enter it in the bridge settings.',
-    'Der Reverse Proxy verlangt eine Anmeldung. Tragen Sie sie in den Bridge-Einstellungen ein.',
+    'A reverse proxy refused the request. Check its sign-in in the bridge settings.',
+    'Ein Reverse Proxy hat die Anfrage abgelehnt. Prüfen Sie seine Anmeldung in den Bridge-Einstellungen.',
   ),
   'error.signedOut': (
-    'This access has ended. Sign in again.',
-    'Dieser Zugang ist beendet. Bitte neu anmelden.',
+    'The bridge did not accept the saved access. It may have been revoked, or something in front of the bridge answered in its place. The app stopped using it; sign in again, or sign out.',
+    'Die Bridge hat den gespeicherten Zugang nicht akzeptiert. Er kann widerrufen sein, oder etwas vor der Bridge hat an ihrer Stelle geantwortet. Die App verwendet ihn nicht mehr; melden Sie sich neu an oder ab.',
   ),
   'error.identityChanged': (
     'Another bridge answers at this address. Nothing is shown or changed.',
     'Unter dieser Adresse antwortet eine andere Bridge. Es wird nichts angezeigt oder geändert.',
   ),
-  'error.unsupported': (
-    'This bridge does not support that.',
-    'Diese Bridge unterstützt das nicht.',
+  'error.upgradeRequired': (
+    'The bridge software is too old for this app. Update the bridge to 0.3.9 or newer, then sign in.',
+    'Die Bridge-Software ist für diese App zu alt. Aktualisieren Sie die Bridge auf 0.3.9 oder neuer und melden Sie sich dann an.',
   ),
   'error.badResponse': (
     'The bridge sent an unreadable answer.',

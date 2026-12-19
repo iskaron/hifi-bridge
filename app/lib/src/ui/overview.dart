@@ -193,30 +193,29 @@ class Overview extends StatelessWidget {
                   ],
                 ),
         ),
-        if (controller.canControl)
-          Section(
-            title: s('pairing.title'),
-            icon: Icons.bluetooth_searching,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  status.pairing.open
-                      ? s('pairing.open', {
-                          'name': status.name ?? '',
-                          's': status.pairing.remainingS,
-                        })
-                      : s('pairing.closed'),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: onPairing,
-                  icon: const Icon(Icons.add_link),
-                  label: Text(s('nav.devices')),
-                ),
-              ],
-            ),
+        Section(
+          title: s('pairing.title'),
+          icon: Icons.bluetooth_searching,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                status.pairing.open
+                    ? s('pairing.open', {
+                        'name': status.name ?? '',
+                        's': status.pairing.remainingS,
+                      })
+                    : s('pairing.closed'),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: onPairing,
+                icon: const Icon(Icons.add_link),
+                label: Text(s('nav.devices')),
+              ),
+            ],
           ),
+        ),
       ],
     );
   }

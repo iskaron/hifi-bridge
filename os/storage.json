@@ -53,6 +53,7 @@
    ["network.json", "Wi-Fi client, Ethernet/Wi-Fi addresses, setup hotspot, country", "on owner changes"],
    ["network.pending.json", "a network change on trial (Keep/Undo survives a restart of the bridge)", "during a network trial"],
    ["setup-code.txt", "the one-time setup code until the owner password is set", "first start, password reset"],
+   ["api_tokens.json", "hashes, scopes and labels of the companion app's access tokens (0600; never in backups or update snapshots): a paired app stays signed in across a restart and a revocation stays in force", "on app sign-in and revocation, last use at most hourly"],
    ["session.json", "the LMS item the bridge owns (player + stream URL, no title): released after a crash or power cut", "playback session start/end"],
    ["provision-journal.json", "exactly-once processing of the provisioning file across power cuts", "once per provisioning"],
    ["recovery-journal.json", "exactly-once processing of a recovery request across power cuts", "once per recovery request"],

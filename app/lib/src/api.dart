@@ -1,8 +1,7 @@
-/// The two ways to talk to a bridge (see docs/API.md).
+/// The bridge's app API (see docs/API.md).
 library;
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'status.dart';
 import 'transport.dart';
@@ -10,15 +9,11 @@ import 'transport.dart';
 export 'status.dart';
 export 'transport.dart' show BridgeException, Failure, Transport;
 
-const String sessionCookie = 'bab_session';
 const String tokenHeader = 'X-Bridge-Token';
 const List<String> appScopes = ['status', 'control', 'manage'];
 const List<String> widgetScopes = ['status', 'control'];
 
 abstract class BridgeApi {
-  /// False for a bridge without the app API: it can only be read.
-  bool get canControl;
-
   Future<BridgeStatus> status();
   Future<SystemInfo?> system();
 
@@ -42,7 +37,13 @@ BridgeException _refusal(Reply reply) {
     code = null;
   }
   if (reply.status == 401) return const BridgeException(Failure.signedOut);
-  if (code == null) return const BridgeException(Failure.badResponse);
+  if (code == null) {
+    // Every route the app calls exists with the app API, and its own 404 names
+    // an error: an unnamed one is older bridge software.
+    return BridgeException(
+      reply.status == 404 ? Failure.upgradeRequired : Failure.badResponse,
+    );
+  }
   return BridgeException(Failure.refused, code: code);
 }
 
@@ -62,9 +63,6 @@ class TokenApi implements BridgeApi {
 
   final Transport _transport;
   final String _token;
-
-  @override
-  bool get canControl => true;
 
   Future<Reply> _call(String path, [Map<String, Object?>? body]) async {
     final reply = await _transport.send(
@@ -125,92 +123,4 @@ class TokenApi implements BridgeApi {
       _device('remove', {'address': address});
 
   Future<void> revoke() async => _call('tokens/revoke', {});
-}
-
-/// The WebUI session of a bridge without `/api/v1`: status only.
-class SessionApi implements BridgeApi {
-  SessionApi(this._transport, this._session);
-
-  final Transport _transport;
-  final String _session;
-
-  List<Cookie> get _cookies => [Cookie(sessionCookie, _session)];
-
-  @override
-  bool get canControl => false;
-
-  Future<Map<String, dynamic>> _raw() async {
-    final reply = await _transport.send(
-      'GET',
-      '/api/status',
-      cookies: _cookies,
-    );
-    if (reply.status != 200) throw _refusal(reply);
-    return reply.json;
-  }
-
-  @override
-  Future<BridgeStatus> status() async {
-    final raw = await _raw();
-    try {
-      return BridgeStatus.fromLegacy(raw);
-    } on Object {
-      throw const BridgeException(Failure.badResponse);
-    }
-  }
-
-  @override
-  Future<SystemInfo?> system() async {
-    final s = (await _raw())['system'];
-    if (s is! Map<String, dynamic>) return null;
-    return SystemInfo.fromJson({
-      'uptime_s': s['uptime_s'],
-      'cpu_percent': s['cpu_percent'],
-      'temperature_c': s['temperature_c'],
-    });
-  }
-
-  Never _no() => throw const BridgeException(Failure.unsupported);
-
-  @override
-  Future<BridgeStatus> setAudio(bool allowed) async => _no();
-  @override
-  Future<BridgeStatus> setPairing(bool open) async => _no();
-  @override
-  Future<PairingRequest?> pairingRequest() async => null;
-  @override
-  Future<void> confirmPairing(String id, bool allow) async => _no();
-  @override
-  Future<DeviceList> devices() async => _no();
-  @override
-  Future<DeviceList> setDeviceEnabled(String address, bool enabled) async =>
-      _no();
-  @override
-  Future<DeviceList> setDeviceLabel(String address, String label) async =>
-      _no();
-  @override
-  Future<DeviceList> removeDevice(String address) async => _no();
-
-  /// True when the bridge confirmed the end of the session. The old WebUI has
-  /// no API for this: the CSRF token has to be read from a page.
-  Future<bool> logout() async {
-    String? csrf;
-    for (final path in const ['/', '/setup/bluetooth']) {
-      final page = await _transport.send('GET', path, cookies: _cookies);
-      if (page.location == '/login') return true; // already invalid
-      csrf = RegExp(
-        r'name="csrf" value="([^"]+)"',
-      ).firstMatch(page.body)?.group(1);
-      if (csrf != null) break;
-    }
-    if (csrf == null) return false;
-    final reply = await _transport.send(
-      'POST',
-      '/logout',
-      cookies: _cookies,
-      contentType: 'application/x-www-form-urlencoded',
-      body: utf8.encode(Uri(queryParameters: {'csrf': csrf}).query),
-    );
-    return reply.status == 303 && reply.cookie(sessionCookie) != null;
-  }
 }

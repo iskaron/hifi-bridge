@@ -4,7 +4,7 @@ Flutter app (Android, iOS) for the **owner** of one or more bridges, with Androi
 home screen widgets. It talks to each bridge over HTTPS: no cloud, no Home
 Assistant. Guests never need it. German and English, light and dark.
 
-Version 0.3.2. The owner confirmed on a real Pixel (Android 17) that the
+Version 0.3.3 (not yet built; 0.3.2 is the last one tried). The owner confirmed on a real Pixel (Android 17) that the
 Bluetooth setup now offers the bridge and that the widgets work; everything else
 under "Not verified" is still open.
 
@@ -16,8 +16,8 @@ under "Not verified" is still open.
 * Several bridges; found by DNS-SD or entered as `host[:port]`.
 * Refreshes every 5 s while in the foreground. Loading, offline, outdated and
   signed-out states are shown as such; a switch shows what the bridge reports.
-* Controls need firmware 0.3.9-dev. An older bridge is shown read-only. The widgets do
-  not work with it: they have no token and say "Sign in in the app".
+* Needs firmware 0.3.9-dev or newer. For an older bridge the app asks for an update
+  and does not sign in; the widgets say "Sign in in the app".
 
 ## Widgets (Android)
 
@@ -200,7 +200,7 @@ profile with a different key, too little free storage (the debug APK is about
 
 ## Manual test on the phone
 
-Needs a bridge with firmware 0.3.9-dev for controls.
+Needs a bridge with firmware 0.3.9-dev or newer.
 
 1. Install the APK (label "Hi-Fi Bridge Dev"); add the bridge by discovery and once by IP; compare the fingerprint.
 2. Sign in with a wrong, then the right password. Check Settings, Security on the

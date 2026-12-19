@@ -1,5 +1,8 @@
 # Release notes (development versions; there are no releases)
 
+## 0.3.11-dev (not built, not installed; app 0.3.3)
+Version marker for the companion sign-in safety follow-up (DECISIONS 163). The bridge's behaviour is unchanged; the app (0.3.3) no longer keeps a WebUI owner session, revokes old tokens only after the old endpoint's identity is confirmed, treats a bridge-shaped 401 as unproven, and the widgets release a Bluetooth profile proxy exactly once. `api_tokens.json` is kept on persistent storage.
+
 ## 0.3.10-dev (on the owner's Pi 3 B+ since 2026-12-17, slot B by OTA; slot A keeps 0.3.9-dev as the rollback target)
 The device reported 0.3.10-dev, a passed health check, unchanged settings and a passed on-device API check; Spectrum and Classic were rendered from the files it served. Phone reconnect and audio playback were not tried on this version by the build agent.
 New mark (five equalizer bars over a bridge arch) and the default theme Spectrum. Classic (the former cream and brass look) and imported JSON themes can be chosen per browser under Settings, Appearance; the bridge's light/dark setting stays the default. Every browser starts with Spectrum after the update. No change to audio, pairing, the API or stored settings (DECISIONS 162).

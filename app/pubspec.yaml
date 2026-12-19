@@ -2,7 +2,7 @@ name: hifi_bridge
 description: "Owner companion app for hifi-bridge."
 publish_to: 'none'
 
-version: 0.3.2+7
+version: 0.3.3+8
 
 environment:
   sdk: ^3.12.0

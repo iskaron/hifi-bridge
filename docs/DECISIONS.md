@@ -622,3 +622,14 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      characters, exactly the known keys, `#rrggbb` colours, headings `sans` or `serif`, contrast checked; anything else is rejected and Spectrum is
      the fallback. The flasher has Spectrum built in, the launcher icon is always Spectrum (debug: a red dot), widgets follow the app's theme from
      Android 12 on.
+
+163. **Companion sign-in safety** (owner task after an independent review, 2026-12-18; app and allow-list only, no firmware change).
+     Tokens are revoked over the old pin or address before a trust or address change drops them, and never sent to the new one. Only the
+     bridge's exact 401 ends a sign-in (app and widgets). The WebUI-session fallback for firmware before 0.3.9 is removed: there are no
+     public releases that need it, and the app must not keep an owner session; such a bridge is reported as needing an update, and a stored
+     session is deleted unused (the bridge ends it by its own timeouts). `api_tokens.json` is on the persistent allow-list (#121).
+     Follow-up (2026-12-18): the bridge's 401 shape can be copied by a reverse proxy, so it is not proof. On that shape the app stops using
+     the access but deletes and revokes nothing; widgets only stop and ask to sign in. Old tokens are sent only after a saved, non-empty
+     `bridge_id` equals the one the old endpoint answers (nothing at all otherwise); a 401 to a revoke is "unconfirmed". The origin
+     cannot be authenticated beyond the pin without a new trust design, which is not part of this change (limitation documented in
+     app/docs/API.md).

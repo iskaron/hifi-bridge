@@ -8,12 +8,27 @@ import 'package:hifi_bridge/src/widget_sync.dart';
 
 class MemoryStore implements KeyValueStore {
   final values = <String, String>{};
+
+  /// Makes every write and delete fail, like a full disk.
+  bool failWrites = false;
+
+  /// When set, only these keys fail (with [failWrites]).
+  Set<String>? failOnly;
+  bool _fails(String key) =>
+      failWrites && (failOnly == null || failOnly!.contains(key));
   @override
   Future<String?> read(String key) async => values[key];
   @override
-  Future<void> write(String key, String value) async => values[key] = value;
+  Future<void> write(String key, String value) async {
+    if (_fails(key)) throw StateError('disk full');
+    values[key] = value;
+  }
+
   @override
-  Future<void> delete(String key) async => values.remove(key);
+  Future<void> delete(String key) async {
+    if (_fails(key)) throw StateError('disk full');
+    values.remove(key);
+  }
 }
 
 class FakeDiscovery implements Discovery {
@@ -41,10 +56,6 @@ class FakeWidgets implements WidgetSync {
 
 /// MOCK of a bridge; no network.
 class MockApi implements BridgeApi {
-  MockApi({this.canControl = true});
-
-  @override
-  bool canControl;
   final calls = <String>[];
 
   /// Thrown by every call while set.
@@ -178,10 +189,21 @@ class MockGateway implements BridgeGateway {
   TrustPin pin = const TrustPin(kind: PinKind.ca, sha256: 'AA:BB', caPem: 'x');
   BridgeException? signInFailure;
   bool confirmsSignOut = true;
+
+  /// When set, `signOut` waits for it: a save or removal stays in progress.
+  Future<void>? holdSignOut;
   final signedOut = <String>[];
+  final signedOutAt = <Bridge>[];
+  final tokenAtSignOut = <String?>[];
+
+  /// Makes `probe` fail like an unreachable address.
+  bool probeFails = false;
 
   @override
-  Future<TrustPin> probe(String host, int port) async => pin;
+  Future<TrustPin> probe(String host, int port) async {
+    if (probeFails) throw const BridgeException(Failure.unreachable);
+    return pin;
+  }
 
   @override
   Future<BridgeApi?> open(Bridge bridge) async =>
@@ -198,6 +220,9 @@ class MockGateway implements BridgeGateway {
   @override
   Future<bool> signOut(Bridge bridge) async {
     signedOut.add(bridge.id);
+    await holdSignOut;
+    signedOutAt.add(bridge);
+    tokenAtSignOut.add(await store.read(Secret.token, bridge.id));
     for (final s in [Secret.token, Secret.widgetToken]) {
       await store.delete(s, bridge.id);
     }
@@ -206,7 +231,7 @@ class MockGateway implements BridgeGateway {
 }
 
 class Rig {
-  Rig({bool canControl = true}) : api = MockApi(canControl: canControl) {
+  Rig() : api = MockApi() {
     store = BridgeStore(kv);
     gateway = MockGateway(api, store);
   }

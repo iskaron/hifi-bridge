@@ -81,6 +81,7 @@ fault, a playback session journal and an update upload and fails on any other fi
 |---|---|---|---|
 | `settings.json` | owner settings: device name, Lyrion server and player, MQTT, syslog target, language, labels of paired phones | configuration | on owner changes (only when a value changes) |
 | `secrets.json` | owner password hash, setup-code hash, session key, stream token, MQTT password, flash-tool trust key, log salt | credentials | on owner changes |
+| `api_tokens.json` | companion app access tokens: SHA-256 of each secret, scopes, label, times (mode 0600); deliberately not in backups or update snapshots (DECISIONS #160) | a paired app stays signed in after a restart; a revoked token stays revoked | app sign-in and revocation; last use at most hourly. Written atomically: an interrupted write's temporary file (mode 0600) is removed at the next boot |
 | `settings.json.corrupt-*`, `secrets.json.corrupt-*` | a damaged file moved aside, defaults used | evidence for a repair | only after damage |
 | `network.json` | Wi-Fi client, Ethernet/Wi-Fi addresses, setup hotspot, country | network configuration | on owner changes |
 | `network.pending.json` | a network change on trial (Keep/Undo) | the trial and its undo survive a restart of the bridge | during a trial |

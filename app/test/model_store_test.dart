@@ -75,7 +75,11 @@ void main() {
     kv.values['session:1'] = 'old';
     final store = BridgeStore(kv);
     expect((await store.bridges()).single.bridgeId, isNull);
-    expect(await store.read(Secret.session, '1'), 'old');
+    await store.retireLegacySession('1');
+    expect(kv.values.containsKey('session:1'), isFalse);
+    expect(await store.upgradeRequired('1'), isTrue);
+    await store.remove('1');
+    expect(await store.upgradeRequired('1'), isFalse);
   });
 
   test('widgets get the reduced token only', () async {

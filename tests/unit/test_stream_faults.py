@@ -75,7 +75,14 @@ def test_a_reader_that_falls_a_whole_ring_behind_is_skipped_forward_and_counted(
     c.sendall(f"GET /s/{TOKEN}/sess1.wav HTTP/1.0\r\n\r\n".encode())
     got = c.recv(4096)                                                        # the header: the stream is running
     assert got.startswith(b"HTTP/1.0 200")
-    drain = threading.Thread(target=lambda: [None for _ in iter(lambda: c.recv(65536), b"")], daemon=True)
+    def read_on():
+        try:
+            while c.recv(65536):
+                pass
+        except OSError:
+            pass                                                              # the test closes the socket under it: the end of the reader
+
+    drain = threading.Thread(target=read_on, daemon=True)
     drain.start()                                                             # the client keeps reading (a stalled one is dropped instead)
     s.debug_hold_writes(1.5)                                                  # the server's writer is held (a Wi-Fi hiccup) ...
     s.ring.write(b"\0" * (44100 * 4 * 6))                                     # ... while six seconds of audio overrun the four-second ring
@@ -83,6 +90,7 @@ def test_a_reader_that_falls_a_whole_ring_behind_is_skipped_forward_and_counted(
     while time.monotonic() < deadline and s.stats["ring_skips"] == 0:
         time.sleep(0.05)
     c.close()
+    drain.join(5)
     assert s.stats["ring_skips"] >= 1
 
 

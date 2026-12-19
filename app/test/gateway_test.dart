@@ -1,5 +1,5 @@
-/// Token sign-in, proxy login, identity and fallback against a STUB server
-/// over real TLS.
+/// Token sign-in, proxy login, identity and older firmware against a STUB
+/// server over real TLS.
 library;
 
 import 'dart:convert';
@@ -74,30 +74,17 @@ void main() {
       revoked.add(token!);
       reply(200, {'ok': true});
     } else if (path == 'GET /api/v1/status') {
-      reply(token == 'tok1' ? 200 : 401, {
-        'headline': 'ready',
-        'audio_allowed': true,
-        'bridge_id': 'b1',
-      });
-    } else if (path == 'POST /login') {
-      res.statusCode = 303;
-      res.headers.set('location', '/');
-      res.cookies.add(Cookie('bab_session', 'sess'));
-    } else if (path == 'GET /') {
-      res.statusCode = 303; // unfinished setup: a wizard page without a form
-      res.headers.set('location', '/setup/network');
-    } else if (path == 'GET /setup/bluetooth') {
-      res.write('<input type="hidden" name="csrf" value="c1">');
-    } else if (path == 'POST /logout' && body == 'csrf=c1') {
-      res.statusCode = 303;
-      res.headers.set('location', '/login');
-      res.cookies.add(Cookie('bab_session', ''));
-    } else if (path == 'GET /api/status') {
-      reply(200, {
-        'headline': 'playing',
-        'version': '0.3.8-dev',
-        'bridge': {'audio_permission': 'blocked'},
-      });
+      if (token == 'tok1') {
+        reply(200, {
+          'headline': 'ready',
+          'audio_allowed': true,
+          'bridge_id': 'b1',
+        });
+      } else {
+        // As the bridge answers it.
+        res.headers.contentType = ContentType.json;
+        reply(401, {'error': 'unauthorized'});
+      }
     } else {
       res.statusCode = 404;
     }
@@ -148,7 +135,6 @@ void main() {
       ];
       expect(asked, [appScopes, widgetScopes]);
       final api = (await gateway.open(updated))!;
-      expect(api.canControl, isTrue);
       expect((await api.status()).headline, 'ready');
       expect(await gateway.signOut(updated), isTrue);
       expect(revoked, ['tok2', 'tok1']);
@@ -222,18 +208,48 @@ void main() {
     );
   });
 
-  test('a bridge without the app API is read through a session', () async {
-    mode = 'legacy';
-    await gateway.signIn(bridge, 'right', 'x');
-    expect(await store.read(Secret.session, '1'), 'sess');
-    expect(await store.read(Secret.widgetToken, '1'), isNull);
-    final api = (await gateway.open(bridge))!;
-    expect(api.canControl, isFalse);
-    final status = await api.status();
-    expect((status.headline, status.audioAllowed), ('playing', false));
-    await expectLater(api.setAudio(true), fails(Failure.unsupported));
-    expect(await gateway.signOut(bridge), isTrue);
-    expect(await store.read(Secret.session, '1'), isNull);
+  group('older firmware without the app API', () {
+    test('sign-in stops before the password is sent', () async {
+      mode = 'legacy';
+      await expectLater(
+        gateway.signIn(bridge, 'right', 'x'),
+        fails(Failure.upgradeRequired),
+      );
+      expect(seen.map((s) => s['path']), ['GET /api/v1/info']);
+      expect(seen.single['body'], isEmpty);
+      expect(await gateway.open(bridge), isNull);
+    });
+
+    test('a stored WebUI session is deleted and never sent', () async {
+      final kv = MemoryStore()..values['session:1'] = 'owner-session';
+      final old = BridgeStore(kv);
+      await old.save(bridge);
+      final upgraded = HttpsGateway(old);
+      // Twice: the state stays until a sign-in succeeds.
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          upgraded.open(bridge),
+          fails(Failure.upgradeRequired),
+        );
+      }
+      expect(kv.values.containsKey('session:1'), isFalse);
+      expect(kv.values.values, isNot(contains('owner-session')));
+      expect(seen, isEmpty);
+      // The bridge was updated.
+      await upgraded.signIn(bridge, 'right', 'x');
+      expect(await upgraded.open(bridge), isNotNull);
+      expect(await old.upgradeRequired('1'), isFalse);
+    });
+
+    test('a bridge rolled back keeps the tokens and says so', () async {
+      final updated = await gateway.signIn(bridge, 'right', 'x');
+      mode = 'legacy';
+      await expectLater(
+        (await gateway.open(updated))!.status(),
+        fails(Failure.upgradeRequired),
+      );
+      expect(await store.read(Secret.token, '1'), 'tok1');
+    });
   });
 
   test('an answer that is not the status is refused', () async {

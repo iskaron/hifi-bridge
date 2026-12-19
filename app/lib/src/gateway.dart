@@ -11,14 +11,16 @@ import 'trust.dart' as trust;
 abstract class BridgeGateway {
   Future<TrustPin> probe(String host, int port);
 
-  /// Null when signed out.
+  /// Null when signed out. Throws [Failure.upgradeRequired] for a bridge whose
+  /// stored WebUI session was retired.
   Future<BridgeApi?> open(Bridge bridge);
 
   /// Returns the bridge as stored afterwards. The password is not kept.
   Future<Bridge> signIn(Bridge bridge, String password, String label);
 
-  /// Forgets the local secrets. False when the bridge did not confirm that
-  /// every one of them is invalid.
+  /// Revokes the tokens over [bridge]'s address and pin, then forgets them.
+  /// False when the bridge did not confirm that every one of them is invalid.
+  /// Call it with the old [bridge] before changing its pin or address.
   Future<bool> signOut(Bridge bridge);
 }
 
@@ -35,10 +37,12 @@ class HttpsGateway implements BridgeGateway {
 
   @override
   Future<BridgeApi?> open(Bridge bridge) async {
+    await store.retireLegacySession(bridge.id);
     final token = await store.read(Secret.token, bridge.id);
     if (token != null) return TokenApi(await _transport(bridge), token);
-    final session = await store.read(Secret.session, bridge.id);
-    if (session != null) return SessionApi(await _transport(bridge), session);
+    if (await store.upgradeRequired(bridge.id)) {
+      throw const BridgeException(Failure.upgradeRequired);
+    }
     return null;
   }
 
@@ -46,9 +50,9 @@ class HttpsGateway implements BridgeGateway {
   Future<Bridge> signIn(Bridge bridge, String password, String label) async {
     final transport = await _transport(bridge);
     final info = await transport.send('GET', '/api/v1/info');
+    // Without the app API there is no scoped token: the password stays here.
     if (info.status == 404) {
-      await _legacyLogin(transport, bridge, password);
-      return bridge;
+      throw const BridgeException(Failure.upgradeRequired);
     }
     if (info.status != 200) {
       throw const BridgeException(Failure.badResponse);
@@ -83,9 +87,13 @@ class HttpsGateway implements BridgeGateway {
     ];
     await store.put(Secret.token, bridge.id, token);
     await store.put(Secret.widgetToken, bridge.id, widget);
-    await store.delete(Secret.session, bridge.id);
-    for (final old in replaced.nonNulls) {
-      await _revoke(transport, old);
+    await store.clearUpgradeRequired(bridge.id);
+    // Old tokens are only sent to a bridge whose identity was saved before and
+    // is the same now (checked above); a first sign-in has nothing to confirm.
+    if (bridge.bridgeId == id) {
+      for (final old in replaced.nonNulls) {
+        await _revoke(transport, old);
+      }
     }
     return updated;
   }
@@ -127,51 +135,52 @@ class HttpsGateway implements BridgeGateway {
     throw BridgeException(Failure.refused, code: code);
   }
 
-  Future<void> _legacyLogin(
-    Transport transport,
-    Bridge bridge,
-    String password,
-  ) async {
-    final reply = await transport.send(
-      'POST',
-      '/login',
-      contentType: 'application/x-www-form-urlencoded',
-      body: utf8.encode(Uri(queryParameters: {'password': password}).query),
-    );
-    final session = reply.cookie(sessionCookie);
-    if (reply.status == 303 && session != null && session.isNotEmpty) {
-      await store.put(Secret.session, bridge.id, session);
-      return;
-    }
-    throw BridgeException(
-      Failure.refused,
-      code: reply.location == '/setup' ? 'setup_incomplete' : 'bad_password',
-    );
+  /// Whether the bridge at this address positively says it is the one that was
+  /// signed in to. Asked before a token is sent for revocation: a saved
+  /// identity that is missing or empty, an answer that is not 200 or has no
+  /// identity, or any difference means no.
+  Future<bool> _sameBridge(Transport transport, Bridge bridge) async {
+    final saved = bridge.bridgeId;
+    if (saved == null || saved.isEmpty) return false;
+    final info = await transport.send('GET', '/api/v1/info');
+    if (info.status != 200) return false;
+    final id = info.json['bridge_id'];
+    return id is String && id.isNotEmpty && id == saved;
   }
 
   @override
   Future<bool> signOut(Bridge bridge) async {
     var confirmed = true;
-    final transport = await _transport(bridge);
-    for (final secret in [Secret.widgetToken, Secret.token]) {
-      final token = await store.read(secret, bridge.id);
-      if (token == null) continue;
-      try {
-        await TokenApi(transport, token).revoke();
-      } on BridgeException catch (e) {
-        // Already revoked is as good as revoked.
-        if (e.failure != Failure.signedOut) confirmed = false;
+    try {
+      final tokens = [
+        await store.read(Secret.widgetToken, bridge.id),
+        await store.read(Secret.token, bridge.id),
+      ].nonNulls.toList();
+      if (tokens.isNotEmpty) {
+        final transport = await _transport(bridge);
+        if (await _sameBridge(transport, bridge)) {
+          for (final token in tokens) {
+            try {
+              await TokenApi(transport, token).revoke();
+            } on BridgeException {
+              // Also a 401: it has the bridge's shape, but a proxy can send the
+              // same, so it is no proof that the token is gone.
+              confirmed = false;
+            }
+          }
+        } else {
+          confirmed = false;
+        }
       }
+    } on Object {
+      // Unreachable, another certificate or unreadable: nothing more is sent.
+      confirmed = false;
     }
-    final session = await store.read(Secret.session, bridge.id);
-    if (session != null) {
-      try {
-        confirmed = await SessionApi(transport, session).logout() && confirmed;
-      } on BridgeException catch (e) {
-        if (e.failure != Failure.signedOut) confirmed = false;
-      }
-    }
-    for (final s in [Secret.token, Secret.widgetToken, Secret.session]) {
+    // Noted before the tokens are forgotten: nothing that fails later may turn
+    // an unconfirmed revocation into a clean one, and a retry that finds no
+    // token must still say so.
+    confirmed = await store.settleRevocation(bridge.id, confirmed);
+    for (final s in [Secret.token, Secret.widgetToken]) {
       await store.delete(s, bridge.id);
     }
     return confirmed;
