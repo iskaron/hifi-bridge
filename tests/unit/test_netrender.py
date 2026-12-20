@@ -91,3 +91,26 @@ def test_nftables_hotspot_clients_reach_only_dhcp_and_webui():
     assert "8090" not in hot
     assert rs.index('iifname "wlan0" jump hotspot') < rs.index("tcp dport { 80, 443, 8090 } accept")
     assert rs.index('iifname "wlan0" jump hotspot') < rs.index("udp sport 3483")
+
+
+def test_nftables_dlna_search_answers_reach_only_the_fixed_reply_port_from_local_ipv4():
+    """Regression 0.3.14-dev: a renderer answers the multicast M-SEARCH by unicast from its own port (the Yamaha RX-V575 from 3911, not
+    1900), which matches no conntrack entry - the search found nothing behind the firewall. Exactly one rule: the search's fixed reply
+    port, local IPv4 sources only, any source port; no IPv6 or global source, no port range; hotspot clients jump away before it."""
+    import ipaddress
+
+    from btbridge.dlna import SSDP_REPLY_PORT, SSDP_REPLY_SOURCES, netpolicy, ssdp
+    assert ssdp.REPLY_PORT == SSDP_REPLY_PORT == 1902
+    rule = f"ip saddr {{ {', '.join(SSDP_REPLY_SOURCES)} }} udp dport {SSDP_REPLY_PORT} accept"
+    for hs in (None, "wlan0"):
+        rs = R.nftables(80, 443, 8090, hotspot_iface=hs)
+        assert [ln.strip() for ln in rs.splitlines() if str(SSDP_REPLY_PORT) in ln] == [rule]
+        assert "sport 1900" not in rs and "dport 1900" not in rs
+        if hs:
+            assert rs.index('iifname "wlan0" jump hotspot') < rs.index(rule)
+            assert str(SSDP_REPLY_PORT) not in rs.split("chain hotspot {")[1]
+    # the same local networks the DLNA URL policy accepts (its IPv4 part), nothing global
+    v4 = sorted(str(n) for n in netpolicy._LOCAL_NETS if n.version == 4)
+    assert sorted(SSDP_REPLY_SOURCES) == v4
+    assert all(ipaddress.ip_network(n).is_private for n in SSDP_REPLY_SOURCES)
+    assert SSDP_REPLY_PORT not in (80, 443, 8090, 5353, 3483, 3484, 1900) and SSDP_REPLY_PORT < 32768   # not in the ephemeral range

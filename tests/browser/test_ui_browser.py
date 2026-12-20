@@ -190,12 +190,24 @@ def test_03_settings_overview_and_sections_on_a_phone(chromium):
     ctx, page = new_page(chromium, errors, storage_state=STATE["storage"], **MOBILE)
     page.goto(BASE + "/settings")
     links = page.locator(".settings-list a")
-    assert links.count() == 11                                                  # incl. Network, Software update, Backup
+    assert links.count() == 11                                                  # ONE "Playback target" entry (Lyrion | UPnP/DLNA)
+    assert [links.nth(i).get_attribute("href") for i in range(11)] == [f"/settings/{n}" for n in (
+        "target", "playback", "bluetooth", "access", "mqtt", "logging", "appearance", "security", "network", "update", "backup")]
+    expect(links.nth(0)).to_contain_text("Playback target")
+    expect(links.nth(0)).to_contain_text("Lyrion ·")                            # Lyrion is active after the wizard
     no_overflow(page); axe_ok(page, "settings"); shot(page, "07-settings-overview-mobile-light")
-    for name, path in (("access", "/settings/access"), ("mqtt", "/settings/mqtt"), ("lyrion", "/settings/lyrion"), ("logging", "/settings/logging")):
+    for name, path in (("access", "/settings/access"), ("mqtt", "/settings/mqtt"), ("logging", "/settings/logging")):
         page.goto(BASE + path)
         expect(page.get_by_role("link", name="‹ Settings")).to_be_visible()
         no_overflow(page); axe_ok(page, f"settings-{name}"); shot(page, f"07-settings-{name}-mobile-light")
+    for name, path in (("target", "/settings/target"), ("lyrion", "/settings/lyrion"), ("dlna", "/settings/dlna")):
+        page.goto(BASE + path)
+        back = "‹ Settings" if name == "target" else "‹ Playback target"     # detail views lead back to the common page
+        expect(page.get_by_role("link", name=back)).to_be_visible()
+        no_overflow(page); axe_ok(page, f"settings-{name}"); shot(page, f"07-settings-{name}-mobile-light")
+    page.goto(BASE + "/settings/dlna")                                          # nothing is sent until "Search now"
+    expect(page.get_by_text("UPnP/DLNA is not active")).to_be_visible()
+    expect(page.get_by_role("button", name="Search now")).to_be_visible()
     mqtt_tree = page.goto(BASE + "/settings/mqtt") and page.locator("main").aria_snapshot()
     assert 'checkbox "Allow opening the pairing window via MQTT"' in mqtt_tree and "[checked]" not in mqtt_tree.split("pairing window via MQTT")[1][:20]
     for path, name in (("/pairing", "pairing"), ("/diagnostics", "diagnostics"), ("/system", "system"), ("/trust", "trust")):

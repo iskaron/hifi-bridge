@@ -27,7 +27,7 @@ def asset(name: str) -> str:
         return f"/static/{name}?v={hashlib.sha256(fh.read()).hexdigest()[:10]}"
 NAV = (("/", "nav.status"), ("/pairing", "nav.pairing"), ("/settings", "nav.settings"), ("/diagnostics", "nav.diagnostics"),
        ("/system", "nav.system"))
-LIVE_KEYS = ("headline.", "state.", "live.")
+LIVE_KEYS = ("headline.", "state.", "live.", "backend.")
 
 
 def _srv():
@@ -164,21 +164,54 @@ def headline_card(req, st) -> str:
 <dl class="facts">
 <div><dt>{esc(t("dash.device"))}</dt><dd id="live-device">{esc(dev["name"]) if dev else esc(t("state.no_device"))}</dd></div>
 <div><dt>{esc(t("dash.playing"))}</dt><dd id="live-now">{esc(now) if now else "–"}</dd></div>
-<div><dt>{esc(t("dash.target"))}</dt><dd>{esc(target_name(req, st))}</dd></div>
+<div><dt>{esc(t("dash.backend"))}</dt><dd id="live-backend">{esc(backend_name(t, (st.get("playback") or {}).get("backend")))}</dd></div>
+<div><dt>{esc(t("dash.plays_on"))}</dt><dd><span id="live-target">{esc(target_name(req, st))}</span>{hero_saved_note(req, st)}</dd></div>
 </dl></div></section>"""
 
 
 def target_name(req, st) -> str:
+    """Name of what plays now: the renderer's name for UPnP/DLNA (never its UUID or address), the saved player/group for Lyrion."""
+    pb = st.get("playback") or {}
+    if pb.get("backend") == "dlna":
+        return pb.get("target_label") or req.t("state.not_configured")
     tid = st["lyrion"]["target"]
     return (req.ui.svc.store.get("target_label") or tid) if tid else req.t("state.not_configured")
 
 
+def hero_saved_note(req, st) -> str:
+    """Status hero: "(saved name)" next to a Lyrion target ONLY when the last loaded Lyrion list shows that the saved name no longer
+    matches (no request here). app.js hides it as soon as the system or the name changes live."""
+    from .views_target import lyrion_saved_state
+    pb = st.get("playback") or {}
+    if pb.get("backend") != "lyrion" or not lyrion_saved_state(req)[1]:
+        return ""
+    return (f' <span class="saved-name" id="live-target-note" data-backend="lyrion" data-label="{esc(pb.get("target_label") or "")}">'
+            f'({esc(req.t("target.saved_name"))})</span>')
+
+
+def backend_name(t, backend) -> str:
+    from .views_target import backend_name as name
+    return name(t, backend)
+
+
+TARGET_KINDS = ("group", "player")
+
+
+def split_target(value: str) -> tuple[str | None, str]:
+    """Form value of a target choice -> (kind, id). A group is addressed through its first member, so a group and that member share
+    the id; the choice therefore carries its kind ("group:<id>", "player:<id>"). A bare id (older form, API) has no kind."""
+    kind, sep, rest = value.partition(":")
+    return (kind, rest) if sep and kind in TARGET_KINDS and rest else (None, value)
+
+
 def _with_label(req, changes: dict) -> dict:
     """Store the display name of the chosen player/group next to its id (read-only lookup at LMS)."""
-    tid = changes.get("target_player")
+    kind, tid = split_target(changes.get("target_player") or "")
+    if changes.get("target_player"):
+        changes["target_player"] = tid
     if tid:
         try:
-            name = next((x["name"] for x in req.ui.svc.list_targets() if x["id"] == tid), "")
+            name = next((x["name"] for x in req.ui.svc.list_targets() if x["id"] == tid and (kind is None or x["kind"] == kind)), "")
         except Exception:
             name = ""
         changes["target_label"] = name
@@ -305,7 +338,8 @@ def setup_lyrion_get(req):
 <h2>{esc(t("wizard.lyrion.manual"))}</h2><form method="post" action="/setup/lyrion" class="stack inline">{csrf(req)}
 <label>{esc(t("field.lms_host"))}<input name="lms_host" value="{esc(svc.store.get("lms_host"))}" required spellcheck="false" autocapitalize="off"></label>
 <label class="port">{esc(t("field.lms_port"))}<input name="lms_port" value="{esc(svc.store.get("lms_port"))}" inputmode="numeric" required></label>
-<button class="primary">{esc(t("wizard.lyrion.connect"))}</button></form>{views_network.setup_hint(req)}</section>"""
+<button class="primary">{esc(t("wizard.lyrion.connect"))}</button></form>
+<p class="help"><a href="/settings/dlna">{esc(t("dlna.wizard_hint"))}</a></p>{views_network.setup_hint(req)}</section>"""
     return page(req.ui, req, t("wizard.lyrion.title"), body, wizard=True)
 
 
@@ -334,14 +368,33 @@ def target_choices(req, selected: str, action: str) -> str:
         return f'<p class="error">{esc(t("wizard.target.unreachable"))}</p>'
     if not targets:
         return f'<p class="muted">{esc(t("wizard.target.none"))}</p>'
+    from .views_target import describe_saved, saved_note
     rows = []
+    label = req.ui.svc.store.get("target_label")
+    info = describe_saved(targets, selected, label)
+    chosen = info["chosen"]                       # preselected ONLY when the saved target is clearly identified
     for x in targets:
         kind = t("target.group") if x["kind"] == "group" else (x.get("model") or t("target.player"))
         state = t("target.online") if x["connected"] else t("target.offline")
-        rows.append(f"""<label class="choice radio"><input type="radio" name="target_player" value="{esc(x["id"])}"
-{" checked" if x["id"] == selected else ""} required><span><strong>{esc(x["name"])}</strong><small>{esc(kind)} · {esc(state)}</small></span></label>""")
-    return f"""<form method="post" action="{action}" class="stack">{csrf(req)}<fieldset><legend>{esc(t("wizard.target.legend"))}</legend>
-{"".join(rows)}</fieldset><p class="help">{esc(t("wizard.target.help"))}</p><button{' class="primary"' if action.startswith("/setup") else ""}>{esc(t("wizard.next") if action.startswith("/setup") else t("action.save"))}</button></form>"""
+        if x is chosen:
+            mark = f' · <em class="saved-mark">{esc(t("target.saved_mark"))}</em>'
+        elif chosen is None and selected and x["id"] == selected and not action.startswith("/setup"):
+            mark = f' · <em class="saved-mark">{esc(t("target.saved_id"))}</em>'      # the stored id, not a confirmed target
+        else:
+            mark = ""
+        rows.append(f"""<label class="choice radio"><input type="radio" name="target_player" value="{esc(x["kind"])}:{esc(x["id"])}"
+{" checked" if x is chosen else ""} required><span><strong>{esc(x["name"])}</strong><small>{esc(kind)} · {esc(state)}{mark}</small></span></label>""")
+    setup = action.startswith("/setup")
+    pending = "" if setup else f' data-pending="{esc(t("target.pending"))}"'      # app.js: "not saved yet" once the choice changes
+    note = "" if setup else saved_note(req, info, label)
+    return f"""{note}<form method="post" action="{action}" class="stack"{pending}>{csrf(req)}<fieldset><legend>{esc(t("wizard.target.legend"))}</legend>
+{"".join(rows)}</fieldset><p class="help">{esc(t("wizard.target.help"))}</p><button{' class="primary"' if setup else ""}>{esc(t("wizard.next") if setup else t("target.save_target"))}</button></form>"""
+
+
+def saved_choice(targets: list, tid: str, label: str):
+    """The ONE listed target that is clearly the saved one, else None (see views_target.describe_saved)."""
+    from .views_target import describe_saved
+    return describe_saved(targets, tid, label)["chosen"]
 
 
 def setup_target_get(req):
@@ -359,13 +412,22 @@ def setup_target_post(req):
     return _srv().redirect("/setup/finish")
 
 
+def finish_target(req, st) -> str:
+    """Wizard summary: Lyrion server + player as before; with UPnP/DLNA active (wizard opened again) the system and its renderer."""
+    t = req.t
+    if (st.get("playback") or {}).get("backend") == "dlna":
+        return (f'<div><dt>{esc(t("dash.backend"))}</dt><dd>{esc(t("backend.dlna"))}</dd></div>'
+                f'<div><dt>{esc(t("dash.plays_on"))}</dt><dd>{esc(target_name(req, st))}</dd></div>')
+    return (f'<div><dt>{esc(t("dash.server"))}</dt><dd>{esc(st["lyrion"]["server"] or "–")}</dd></div>'
+            f'<div><dt>{esc(t("dash.target"))}</dt><dd>{esc(target_name(req, st))}</dd></div>')
+
+
 def setup_finish_get(req):
     t, svc = req.t, req.ui.svc
     st = svc.status()
     body = f"""{wizard_steps(req, 5)}<section class="card narrow"><h1>{esc(t("wizard.finish.title"))}</h1><p>{esc(t("wizard.finish.text"))}</p>
 <dl class="facts"><div><dt>{esc(t("field.device_name"))}</dt><dd>{esc(svc.store.get("device_name"))}</dd></div>
-<div><dt>{esc(t("dash.server"))}</dt><dd>{esc(st["lyrion"]["server"] or "–")}</dd></div>
-<div><dt>{esc(t("dash.target"))}</dt><dd>{esc(target_name(req, st))}</dd></div></dl>
+{finish_target(req, st)}</dl>
 <form method="post" action="/diagnostics/test" class="stack">{csrf(req)}<input type="hidden" name="back" value="/setup/finish">
 <button>{esc(t("action.test_sound"))}</button><p class="help">{esc(t("diag.test.help"))}</p></form>
 <form method="post" action="/setup/finish">{csrf(req)}<button class="primary">{esc(t("wizard.finish.done"))}</button></form></section>"""
@@ -600,13 +662,19 @@ def select(req, key, value, choices, help_key: str | None = None) -> str:
     return f'<label>{esc(t("field." + key))}<select name="{key}"{desc}>{opts}</select></label>{helptext}'
 
 
-SECTIONS = ("lyrion", "playback", "bluetooth", "access", "mqtt", "logging", "appearance", "security", "network", "update", "backup")
+SECTIONS = ("target", "playback", "bluetooth", "access", "mqtt", "logging", "appearance", "security", "network", "update", "backup")
 
 
 def section_summary(req, name: str) -> str:
     t, c, svc = req.t, req.ui.svc.store.all(), req.ui.svc
+    if name == "target":
+        from .views_target import summary as target_summary
+        return target_summary(req)
     if name == "lyrion":
         return f'{c["lms_host"] or t("state.not_configured")} · {c["target_label"] or c["target_player"] or "–"}'
+    if name == "dlna":
+        from .views_dlna import summary as dlna_summary
+        return dlna_summary(req)
     if name == "playback":
         return f'{t("choice.pause_strategy." + c["pause_strategy"])} · {"MP3 320 kbit/s" if svc.mp3_only else c["stream_format"].upper()}'
     if name == "bluetooth":
@@ -640,9 +708,9 @@ def settings_page(req):
     return page(req.ui, req, t("nav.settings"), body, active="/settings")
 
 
-def section_page(req, name: str, inner: str):
+def section_page(req, name: str, inner: str, back: str = "/settings", back_key: str = "nav.settings"):
     t = req.t
-    body = (f'<p class="back"><a href="/settings">‹ {esc(t("nav.settings"))}</a></p><h1>{esc(t("settings." + name))}</h1>'
+    body = (f'<p class="back"><a href="{back}">‹ {esc(t(back_key))}</a></p><h1>{esc(t("settings." + name))}</h1>'
             f'<div class="stack-cards">{inner}</div>')
     return page(req.ui, req, t("settings." + name), body, active="/settings")
 
@@ -657,12 +725,17 @@ def form_card(req, title_key: str, action: str, inner: str, note_key: str | None
 
 
 def settings_lyrion_get(req):
-    c = req.ui.svc.store.all()
-    inner = (form_card(req, "settings.lyrion_server", "/settings/lyrion",
-                       field(req, "lms_host", c["lms_host"], spellcheck="false", autocapitalize="off") +
-                       field(req, "lms_port", c["lms_port"], inputmode="numeric"), "settings.lyrion.help") +
-             f'<section class="card"><h2>{esc(req.t("settings.target"))}</h2>{target_choices(req, c["target_player"], "/settings/target")}</section>')
-    return section_page(req, "lyrion", inner)
+    from .views_target import state_line, tech, use_form
+    c, svc = req.ui.svc.store.all(), req.ui.svc
+    on = c["playback_backend"] == "lyrion"
+    head = (f'<section class="card">{state_line(req, "lyrion")}'
+            f'{use_form(req, "lyrion", back="/settings/lyrion") if not on and svc.lyrion_ready() else ""}</section>')
+    inner = (head + form_card(req, "settings.lyrion_server", "/settings/lyrion",
+                              field(req, "lms_host", c["lms_host"], spellcheck="false", autocapitalize="off") +
+                              field(req, "lms_port", c["lms_port"], inputmode="numeric")) +
+             f'<section class="card"><h2>{esc(req.t("target.lyrion_choice"))}</h2>{target_choices(req, c["target_player"], "/settings/target")}</section>'
+             f'<section class="card">{tech(req, "target.tech.lyrion", "target.tech.both")}</section>')
+    return section_page(req, "lyrion", inner, back="/settings/target", back_key="settings.target")
 
 
 def settings_playback_get(req):
@@ -841,7 +914,7 @@ def settings_access_get(req):
     return section_page(req, "access", inner)
 
 
-def _save(req, keys: tuple[str, ...], checkboxes: tuple[str, ...] = (), back: str = "/settings", before=None):
+def _save(req, keys: tuple[str, ...], checkboxes: tuple[str, ...] = (), back: str = "/settings", before=None, ok_text=None):
     """Save a settings form all-or-nothing; ``before`` (e.g. storing a secret) runs only once every field validated."""
     from ..config.schema import validate
     changes = {k: req.form.get(k, "") for k in keys if k in req.form}
@@ -854,19 +927,24 @@ def _save(req, keys: tuple[str, ...], checkboxes: tuple[str, ...] = (), back: st
         req.ui.svc.store.update(changes)
     except SettingError as e:
         return _srv().redirect(back, err_text(req, e), req.secure, error=True)
-    return _srv().redirect(back, req.t("flash.saved"), req.secure)
+    return _srv().redirect(back, ok_text(req) if ok_text else req.t("flash.saved"), req.secure)
+
+
+def _lyrion_saved_text(req) -> str:
+    return req.t("flash.saved") if req.ui.svc.store.get("playback_backend") == "lyrion" else req.t("target.saved.lyrion_inactive")
 
 
 def settings_lyrion(req):
-    return _save(req, ("lms_host", "lms_port"), back="/settings/lyrion")
+    return _save(req, ("lms_host", "lms_port"), back="/settings/lyrion", ok_text=_lyrion_saved_text)
 
 
 def settings_target(req):
+    """Save the Lyrion player/group (the URL is older than the "Wiedergabeziel" page). Never switches the playback system."""
     try:
         req.ui.svc.store.update(_with_label(req, {"target_player": req.form.get("target_player", "")}))
     except SettingError as e:
         return _srv().redirect("/settings/lyrion", err_text(req, e), req.secure, error=True)
-    return _srv().redirect("/settings/lyrion", req.t("flash.saved"), req.secure)
+    return _srv().redirect("/settings/lyrion", _lyrion_saved_text(req), req.secure)
 
 
 def settings_playback(req):
@@ -1155,7 +1233,9 @@ def routes(ui):
     from .views_network import routes as network_routes
     from .views_setup_network import routes as setup_network_routes
     from .views_update import routes as update_routes
-    return network_routes(ui) | setup_network_routes(ui) | update_routes(ui) | {
+    from .views_dlna import routes as dlna_routes
+    from .views_target import routes as target_routes
+    return target_routes(ui) | dlna_routes(ui) | network_routes(ui) | setup_network_routes(ui) | update_routes(ui) | {
         ("GET", "/setup"): setup_get, ("POST", "/setup"): setup_post, ("POST", "/lang"): lang_post,
         ("GET", "/setup/bluetooth"): setup_bluetooth_get, ("POST", "/setup/bluetooth"): setup_bluetooth_post,
         ("GET", "/setup/lyrion"): setup_lyrion_get, ("POST", "/setup/lyrion"): setup_lyrion_post,

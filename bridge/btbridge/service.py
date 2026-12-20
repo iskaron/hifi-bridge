@@ -26,6 +26,7 @@ from .app import BridgeRuntime, RuntimeConfig
 from .config import ConfigStore
 from .core.controller import Config
 from .diag.timeline import export as btlink_export
+from .dlna.backend import DLNA_SETTLE_S, DlnaBackend
 from .lms import discovery
 from .lms.client import LmsClient, LmsUnreachable, Observation, _Resolver
 from .stream.server import redact
@@ -141,7 +142,8 @@ class LogBuffer:
 
 class ApplianceService:
     def __init__(self, data_dir: str, source=None, stream_port: int = 8090, advertise_host: str = "auto",
-                 lms_factory: Callable[[str], object] = LmsClient, monitor: SystemMonitor | None = None,
+                 lms_factory: Callable[[str], object] = LmsClient, dlna_factory: Callable[[str, str], object] = DlnaBackend,
+                 dlna_scanner: Callable[[], list] | None = None, monitor: SystemMonitor | None = None,
                  mqtt_factory: Callable | None = None, discover: Callable = discovery.discover, echo=print, auth_iterations: int | None = None,
                  run_dir: str | None = None, own_bluetooth: bool = False, mp3_only: bool = False):
         self.data_dir, self.own_bluetooth, self.mp3_only = data_dir, own_bluetooth, mp3_only
@@ -164,6 +166,8 @@ class ApplianceService:
             self._apply_media_profile()                 # before the runtime reads the format
         self.auth = Auth(self.store, log=self.logs, **({"iterations": auth_iterations} if auth_iterations else {}))
         self.lms_factory, self.discover, self.advertise_cfg = lms_factory, discover, advertise_host
+        self.dlna_factory, self.dlna_scanner = dlna_factory, dlna_scanner
+        self._scan_lock, self._scan_last, self._scan_results = threading.Lock(), 0.0, []
         self.monitor = monitor or SystemMonitor(data_dir=data_dir)
         self.mqtt_factory, self.mqtt = mqtt_factory, None
         self.mqtt_failed = False                        # enabled but could not be started (shown as degraded)
@@ -173,11 +177,11 @@ class ApplianceService:
         self.ota = None                                 # ota.manager.UpdateManager (RAUC) - set by the appliance entry point
         c = self.store.all()
         rc = RuntimeConfig(lms_url=lms_url(c["lms_host"], c["lms_port"]) if c["lms_host"] else "http://127.0.0.1:9",
-                           advertise_host="" if advertise_host == "auto" else advertise_host, stream_port=stream_port, stream_format=c["stream_format"],
+                           advertise_host="" if advertise_host == "auto" else advertise_host, stream_port=stream_port, stream_format=self._format_for(c),
                            icy_metadata=c["icy_metadata"], icy_mp3=c["icy_mp3"], pairing_s=float(c["pairing_seconds"]),
                            gain_db=c["bridge_gain_db"], level_meter=c["audio_meter"])
-        cc = Config(target_player=c["target_player"], audio_allowed=c["audio_allowed"], override_lms=c["override_lms"],
-                    pause_strategy=c["pause_strategy"])
+        cc = Config(target_player=self._target_for(c), audio_allowed=c["audio_allowed"], override_lms=c["override_lms"],
+                    pause_strategy=c["pause_strategy"], **self._settle_for(c))
         self.runtime = BridgeRuntime(rc, cc, source=source, lms=self._lms_for(c), log=self.logs, token=self.store.secret("stream_token"))
         self._resolvers: dict[tuple, _Resolver | None] = {}
         if advertise_host == "auto":
@@ -338,7 +342,25 @@ class ApplianceService:
         self.runtime.stop()
 
     # ------------------------------------------------------------------ config -> runtime
+    @staticmethod
+    def _target_for(c: dict) -> str:
+        """The one target of the ONE active backend (opaque to the core): Lyrion player/group id, or the renderer's UDN."""
+        return c["dlna_renderer_id"] if c["playback_backend"] == "dlna" else c["target_player"]
+
+    @staticmethod
+    def _settle_for(c: dict) -> dict:
+        return {"settle_s": DLNA_SETTLE_S} if c["playback_backend"] == "dlna" else {}
+
+    @staticmethod
+    def _format_for(c: dict) -> str:
+        """The DLNA backend streams MP3 only (what renderers can play live); the stored stream_format is kept for switching back."""
+        return "mp3" if c["playback_backend"] == "dlna" else c["stream_format"]
+
     def _lms_for(self, c: dict):
+        if c["playback_backend"] == "dlna":
+            if not c["dlna_renderer_id"] or not c["dlna_location"]:
+                return UnconfiguredLms()
+            return self.dlna_factory(c["dlna_renderer_id"], c["dlna_location"])
         if not c["lms_host"] or not c["target_player"]:
             return UnconfiguredLms()
         return self.lms_factory(lms_url(c["lms_host"], c["lms_port"]))
@@ -347,6 +369,17 @@ class ApplianceService:
         """Host LMS and its players use to fetch the stream, computed per session (route toward the LMS host)."""
         if self.advertise_cfg != "auto":
             return self.advertise_cfg
+        if self.store.get("playback_backend") == "dlna":      # route toward the renderer (an IP literal, checked when stored)
+            from urllib.parse import urlsplit
+            try:
+                u = urlsplit(self.store.get("dlna_location"))
+                host, port = u.hostname, u.port or 80
+            except ValueError:
+                return None
+            if not host:
+                return None
+            self._resolvers = {(host, port): None}
+            return local_ip_for(host, port)
         host, port = self.store.get("lms_host"), self.store.get("lms_port")
         if not host:
             return None
@@ -389,9 +422,16 @@ class ApplianceService:
                 ctl.cfg.pause_strategy = ch["pause_strategy"]
         if "audio_allowed" in ch:
             self._step("audio permission", ctl.set_audio_allowed, ch["audio_allowed"])
+        dlna_on = c["playback_backend"] == "dlna"
+        backend_change = "playback_backend" in ch or (dlna_on and {"dlna_renderer_id", "dlna_location"} & set(ch))
+        if backend_change:
+            self._step("playback backend change", self._switch_backend, c)
         if {"stream_format", "icy_metadata", "icy_mp3"} & set(ch):
-            self._step("stream reconfiguration", rt.reconfigure_stream, ch.get("stream_format"), ch.get("icy_metadata"), ch.get("icy_mp3"))
-        if {"lms_host", "lms_port"} & set(ch) or ("target_player" in ch and (not c["target_player"] or isinstance(rt.lms, UnconfiguredLms))):
+            fmt = self._format_for(c) if "stream_format" in ch else None
+            self._step("stream reconfiguration", rt.reconfigure_stream, fmt, ch.get("icy_metadata"), ch.get("icy_mp3"))
+        if backend_change or dlna_on:
+            pass                                              # Lyrion settings are stored but inactive while DLNA is the backend
+        elif {"lms_host", "lms_port"} & set(ch) or ("target_player" in ch and (not c["target_player"] or isinstance(rt.lms, UnconfiguredLms))):
             self._step("Lyrion server change", lambda: rt.set_lms(self._lms_for(c), c["target_player"] if "target_player" in ch else None))
         elif "target_player" in ch:
             self._step("target change", ctl.set_target, c["target_player"])
@@ -402,6 +442,21 @@ class ApplianceService:
         if self.access is not None and {"local_hostname", "mdns_enabled", "mdns_backend", "extra_hostnames", "tls_mode", "device_name"} & set(ch):
             self._step("local access reconfiguration", self.access.reconfigure, set(ch))
         self._emit("settings_changed", {"keys": sorted(ch)})
+
+    def _switch_backend(self, c: dict) -> None:
+        """Another backend or renderer: release OUR stream on the old one first (URL-addressed, never another source), take the format
+        of the new backend while nothing of ours plays, then continue on the new one."""
+        rt = self.runtime
+        # No separate release first: between a release and the swap the controller tick (every second) sees "phone wanted, no
+        # session" and could start a session on the OLD target. Format and settle time only affect NEW sessions, so they are set
+        # directly; set_lms then releases at the old backend and swaps to the new one in a single step under the controller lock.
+        fmt = self._format_for(c)
+        with rt.controller.lock:
+            rt.controller.cfg.settle_s = self._settle_for(c).get("settle_s", Config.settle_s)
+            if fmt is not None:
+                rt.stream.fmt = rt.rcfg.stream_format = fmt
+        rt.set_lms(self._lms_for(c), self._target_for(c))
+        self.logs(f"playback backend: {c['playback_backend']}")
 
     def _restart_syslog(self) -> None:
         if self.syslog:
@@ -570,6 +625,8 @@ class ApplianceService:
         return iid
 
     def configured(self) -> bool:
+        if self.store.get("playback_backend") == "dlna":
+            return bool(self.store.get("dlna_renderer_id") and self.store.get("dlna_location"))
         return bool(self.store.get("lms_host") and self.store.get("target_player"))
 
     def status(self) -> dict:
@@ -585,6 +642,7 @@ class ApplianceService:
                     if d["address"].upper() == str(device_addr).upper():
                         name = d["name"]
             dev = {"address": device_addr, "name": name or device_addr}
+        dlna = self.store.get("playback_backend") == "dlna"
         degraded = []
         if self.bluetooth_unavailable():
             degraded.append("bluetooth_unavailable")
@@ -599,7 +657,7 @@ class ApplianceService:
         if not self.configured():
             degraded.append("not_configured")
         elif b["lyrion_reachability"] == "unreachable":
-            degraded.append("lyrion_unreachable")
+            degraded.append("renderer_unreachable" if dlna else "lyrion_unreachable")
         if b["blocked_reason"] == "stream_address_unavailable":
             degraded.append("stream_address_unavailable")
         if b["blocked_reason"] == "stream_encoder_unavailable" or (self.mp3_only and rt.stream.encoder_error()):
@@ -625,8 +683,10 @@ class ApplianceService:
                           "pairing_mode": self.store.get("pairing_mode"),
                           "pairing_request": self._pairing_request_id(),      # an id, never the number
                           "pairing_refusal": getattr(self.source, "pairing_refusal", "")},
-            "lyrion": {"server": f"{self.store.get('lms_host')}:{self.store.get('lms_port')}" if self.store.get("lms_host") else None,
-                       "target": self.store.get("target_player") or None},
+            "lyrion": ({"server": None, "target": None} if dlna else
+                       {"server": f"{self.store.get('lms_host')}:{self.store.get('lms_port')}" if self.store.get("lms_host") else None,
+                        "target": self.store.get("target_player") or None}),
+            "playback": self.playback_view(),
             "now_playing": rt.stream.title or None,
             "mqtt": self.mqtt.state() if self.mqtt else {"enabled": bool(self.store.get("mqtt_enabled")), "connected": False},
             "system": self.last_system,
@@ -649,6 +709,8 @@ class ApplianceService:
             return "audio_disabled"
         if "lyrion_unreachable" in degraded:
             return "lyrion_unreachable"
+        if "renderer_unreachable" in degraded:
+            return "renderer_unreachable"
         if b["bluetooth_connection"] != "connected":
             return "ready"
         if b["target_ownership"] == "owned" and b["bt_media_activity"] == "playing":
@@ -828,6 +890,75 @@ class ApplianceService:
             out.append({"host": d.get("address"), "port": port, "name": d.get("NAME", ""), "version": d.get("VERS", "")})
         return out
 
+    # ------------------------------------------------------------------ DLNA/UPnP renderer (optional backend)
+    DLNA_SCAN_MIN_GAP_S = 5.0
+
+    def playback_view(self) -> dict:
+        """Which backend is active, its one target and what it can do (truthful: DLNA here has no power and no volume)."""
+        from .core.backend import capabilities_of
+        c = self.store.all()
+        dlna = c["playback_backend"] == "dlna"
+        caps = capabilities_of(self.runtime.lms)
+        # display name only: a renderer without a name shows none (never its UUID or address); Lyrion keeps its id fallback
+        label = c["dlna_renderer_label"] if dlna else (c["target_label"] or c["target_player"])
+        return {"backend": c["playback_backend"], "target": self._target_for(c) or None, "target_label": label or None,
+                "capabilities": {"power": caps.power, "volume": caps.volume},
+                "stream_format": "mp3" if dlna else c["stream_format"]}
+
+    def dlna_scan(self) -> dict:
+        """Owner-requested, bounded, read-only search for renderers (the only place SSDP is used). At most one at a time and not
+        more often than every few seconds; the result is kept so a selection can be made by id without a client-supplied URL."""
+        if not self._scan_lock.acquire(blocking=False):
+            return {"ok": False, "error": "busy", "renderers": list(self._scan_results)}
+        try:
+            wait = self.DLNA_SCAN_MIN_GAP_S - (time.monotonic() - self._scan_last)
+            if self._scan_last and wait > 0:
+                return {"ok": False, "error": "too_soon", "renderers": list(self._scan_results)}
+            self._scan_last = time.monotonic()
+            from .dlna import ssdp
+            from .dlna.netpolicy import DlnaError
+            try:
+                found = (self.dlna_scanner or ssdp.scan)()
+            except (DlnaError, OSError) as e:
+                self.logs(f"renderer search failed: {type(e).__name__}")
+                return {"ok": False, "error": "network", "renderers": []}
+            self._scan_results = found
+            self.logs(f"renderer search: {len(found)} found")
+            return {"ok": True, "renderers": list(found)}
+        finally:
+            self._scan_lock.release()
+
+    def select_renderer(self, renderer_id: str) -> bool:
+        """Make a renderer of the last search the one target and DLNA the backend. False if it was not in the last search."""
+        return self.save_renderer(renderer_id) and self.use_dlna()
+
+    def save_renderer(self, renderer_id: str) -> bool:
+        """Store a renderer of the last search as the DLNA target WITHOUT changing which system plays (WebUI "Wiedergabeziel": saving
+        and activating are separate steps). False if it was not in the last search."""
+        r = next((x for x in self._scan_results if x["id"] == renderer_id), None)
+        if r is None:
+            return False
+        self.store.update({"dlna_renderer_id": r["id"], "dlna_renderer_label": r["name"], "dlna_location": r["location"]})
+        return True
+
+    def lyrion_ready(self) -> bool:
+        """A Lyrion server and a player/group are saved (Lyrion can be activated)."""
+        return bool(self.store.get("lms_host") and self.store.get("target_player"))
+
+    def dlna_ready(self) -> bool:
+        """A renderer is saved (UPnP/DLNA can be activated)."""
+        return bool(self.store.get("dlna_renderer_id") and self.store.get("dlna_location"))
+
+    def use_dlna(self) -> bool:
+        """Activate the saved renderer (explicit owner action). False (nothing changes) if none is saved."""
+        if not self.dlna_ready():
+            return False
+        self.store.update({"playback_backend": "dlna"})
+        return True
+
+    def use_lyrion(self) -> None:
+        self.store.update({"playback_backend": "lyrion"})
+
     def check_server(self, host: str, port: int) -> dict:
         try:
             return {"reachable": True, "version": self.lms_factory(lms_url(host, port)).server_version()}
@@ -839,7 +970,11 @@ class ApplianceService:
         port = port or self.store.get("lms_port")
         if not host:
             return []
-        return self.lms_factory(lms_url(host, port)).targets()
+        targets = self.lms_factory(lms_url(host, port)).targets()
+        # the last list the Lyrion view loaded, so the "Playback target" page can describe the saved target without asking the server
+        # (memory only, never stored; matched against the current server before use)
+        self.targets_seen = {"at": time.time(), "host": host, "port": port, "targets": targets}
+        return targets
 
     def diagnostic_test(self) -> str:
         if not self.configured():

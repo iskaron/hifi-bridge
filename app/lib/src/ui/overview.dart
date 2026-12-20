@@ -102,7 +102,11 @@ class HeroCard extends StatelessWidget {
               status.connectedDevice ?? s('phone.none'),
             ),
             if (status.target != null)
-              line(Icons.speaker_group_outlined, s('target'), status.target!),
+              line(
+                Icons.speaker_group_outlined,
+                s('target'),
+                '${status.target!} · ${s('backend.${status.backend.name}')}',
+              ),
           ],
         ),
       ),

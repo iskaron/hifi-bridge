@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib
 
+from ..dlna import SSDP_REPLY_PORT as DLNA_SSDP_REPLY_PORT
+from ..dlna import SSDP_REPLY_SOURCES as DLNA_SSDP_REPLY_SOURCES
 from ..lms.discovery import REPLY_PORT as LYRION_DISCOVERY_REPLY_PORT
 from ..lms.discovery import SERVER_PORT as LYRION_DISCOVERY_PORT
 from .netconfig import HOTSPOT_ADDRESS, HOTSPOT_NETWORK
@@ -159,7 +161,9 @@ def nftables(http_port: int, https_port: int, stream_port: int, hotspot_iface: s
     Hotspot clients (``hotspot_iface``): DHCP and the WebUI (HTTP/HTTPS) only - no stream port, no other service, nothing forwarded.
     Other interfaces (LAN via Ethernet or client Wi-Fi): WebUI, the stream port for Lyrion/players, DHCPv4/DHCPv6 client replies and
     replies to the Lyrion discovery broadcast - from the server port 3483 to the bridge's fixed discovery port only (a unicast reply to
-    a broadcast has no conntrack entry; before review N-8 every port >= 1024 was open to a spoofed source port 3483)."""
+    a broadcast has no conntrack entry; before review N-8 every port >= 1024 was open to a spoofed source port 3483) and answers to the
+    owner's DLNA renderer search - to the search's fixed reply port only, from local IPv4 networks only, from any source port (a unicast
+    answer to a multicast M-SEARCH has no conntrack entry either, and renderers answer from their own port: the Yamaha RX-V575 from 3911)."""
     web = f"{http_port}, {https_port}"
     lines = [
         "#!/usr/sbin/nft -f",
@@ -185,6 +189,7 @@ def nftables(http_port: int, https_port: int, stream_port: int, hotspot_iface: s
         "\t\tudp sport 67 udp dport 68 accept",
         "\t\tip6 saddr fe80::/10 udp sport 547 udp dport 546 accept",
         f"\t\tudp sport {LYRION_DISCOVERY_PORT} udp dport {LYRION_DISCOVERY_REPLY_PORT} accept",
+        f"\t\tip saddr {{ {', '.join(DLNA_SSDP_REPLY_SOURCES)} }} udp dport {DLNA_SSDP_REPLY_PORT} accept",
         f"\t\ttcp dport {{ {web}, {stream_port} }} accept",
         "\t}",
     ]

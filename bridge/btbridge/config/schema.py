@@ -49,6 +49,25 @@ def _player(v: str) -> str:
     return v.lower() if re.match(r"^[0-9a-fA-F:]{17}$", v) else v
 
 
+def _udn(v: str) -> str:
+    from ..dlna.description import valid_id
+    v = v.strip()
+    if v and not valid_id(v):
+        raise ValueError("invalid_player")
+    return v
+
+
+def _dlna_location(v: str) -> str:
+    from ..dlna.netpolicy import DlnaError, check_device_url
+    v = v.strip()
+    if v:
+        try:
+            check_device_url(v)
+        except DlnaError:
+            raise ValueError("invalid_url") from None
+    return v
+
+
 def _topic(v: str) -> str:
     v = v.strip().strip("/")
     if not _TOPIC.match(v) or "//" in v:
@@ -161,6 +180,11 @@ SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting("lms_port", int, 9000, min=1, max=65535, group="lyrion", restart=True),
     Setting("target_player", str, "", check=_player, group="lyrion"),
     Setting("target_label", str, "", check=lambda v: " ".join(v.split())[:80], group="lyrion"),
+    # optional UPnP/DLNA renderer backend (docs/DLNA_BACKEND.md): one backend, one target; "lyrion" stays the default
+    Setting("playback_backend", str, "lyrion", choices=("lyrion", "dlna"), group="playback"),
+    Setting("dlna_renderer_id", str, "", check=_udn, group="dlna"),
+    Setting("dlna_renderer_label", str, "", check=lambda v: " ".join(v.split())[:80], group="dlna"),
+    Setting("dlna_location", str, "", check=_dlna_location, group="dlna"),
     # local access (DECISIONS #35; docs/LOCAL_ACCESS_TLS.md)
     Setting("local_hostname", str, "hifi-bridge", check=_label, group="access", restart=True),
     Setting("mdns_enabled", bool, True, group="access", restart=True),

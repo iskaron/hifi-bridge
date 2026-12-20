@@ -14,6 +14,7 @@ only a device can show are listed as HARDWARE-PENDING. Exit code 1 if any check 
 from __future__ import annotations
 
 import argparse
+import ast
 import glob
 import hashlib
 import json
@@ -661,6 +662,101 @@ def check_bridge(r, root):
         r.add(f"bridge.dep-{mod}", bool(glob.glob(os.path.join(root, f"usr/lib/python3*/site-packages/{mod}"))), mod)
 
 
+# Imports that are NOT expected in the image, each with its reason (anything else the bridge imports must be in the image):
+LAB_ONLY_IMPORTS = {"btkit": "test kit; only `--source sim` imports it, the appliance unit starts with --source bluez"}
+# Submodules a package registers in sys.modules instead of shipping a file: name -> module that must exist instead
+SYS_MODULES_ALIASES = {"collections.abc": "_collections_abc"}        # CPython >= 3.13: collections/__init__ registers it
+
+
+def bridge_imports(pkg):
+    """{absolute module name: [importing files]} of every import in the bridge package - module level AND inside functions, since a
+    lazily imported module that is missing fails just as hard when its code path runs. Relative imports and btbridge itself are ours."""
+    found = {}
+    for path in sorted(glob.glob(os.path.join(pkg, "**", "*.py"), recursive=True)):
+        if "__pycache__" in path:
+            continue
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), path)
+        for node in ast.walk(tree):                   # optional imports (try/except ImportError) count too: jeepney is one
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            else:
+                continue
+            for n in names:
+                if n.split(".")[0] not in ("btbridge", "__future__") and n.split(".")[0] not in LAB_ONLY_IMPORTS:
+                    found.setdefault(n, []).append(os.path.relpath(path, pkg))
+    return found
+
+
+def target_modules(root):
+    """(python version dir, set of importable module names, set of package names) of the image's interpreter: stdlib and site-packages modules (.py/.pyc,
+    packages with __init__), extension modules in lib-dynload, and the modules compiled INTO the interpreter (PyInit_* in libpython)."""
+    libs = sorted(glob.glob(os.path.join(root, "usr/lib/python3.*")))
+    libs = [d for d in libs if os.path.isdir(d) and re.fullmatch(r"python3\.\d+", os.path.basename(d))]
+    if not libs:
+        return None, set(), set()
+    lib = libs[-1]
+    mods, pkgs = set(), set()
+    for base in (lib, os.path.join(lib, "site-packages")):
+        if not os.path.isdir(base):
+            continue
+        for top, dirs, files in os.walk(base):
+            rel = os.path.relpath(top, base)
+            # descend only into packages (a directory with __init__); never into __pycache__ or, from the stdlib, site-packages
+            dirs[:] = [d for d in dirs if d != "__pycache__" and not (top == lib and d == "site-packages")
+                       and any(os.path.isfile(os.path.join(top, d, i)) for i in ("__init__.py", "__init__.pyc"))]
+            prefix = "" if rel == "." else rel.replace(os.sep, ".") + "."
+            if prefix:
+                mods.add(prefix[:-1])
+                pkgs.add(prefix[:-1])
+            for f in files:
+                m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\.(py|pyc)", f)
+                if m and m.group(1) != "__init__":
+                    mods.add(prefix + m.group(1))
+    for so in glob.glob(os.path.join(lib, "lib-dynload", "*.so")):
+        mods.add(os.path.basename(so).split(".")[0])
+    for libpy in glob.glob(os.path.join(root, "usr/lib/libpython3*.so*")) + glob.glob(os.path.join(root, "usr/bin/python3.*")):
+        if os.path.isfile(libpy) and not os.path.islink(libpy):
+            with open(libpy, "rb") as fh:
+                mods.update(m.decode() for m in re.findall(rb"PyInit_([A-Za-z_][A-Za-z0-9_]*)\x00", fh.read()))
+    mods.update(("sys", "builtins"))                   # always built in (no PyInit_ symbol of their own)
+    return os.path.basename(lib), mods, pkgs
+
+
+def importable(name, mods, pkgs):
+    """`a.b.c` resolves if each prefix is a module; below a plain (non-package) module the rest is an attribute (os.path)."""
+    if name in SYS_MODULES_ALIASES:
+        return SYS_MODULES_ALIASES[name] in mods and name.rsplit(".", 1)[0] in mods
+    parts = name.split(".")
+    for i in range(1, len(parts) + 1):
+        head = ".".join(parts[:i])
+        if head not in mods:
+            return False
+        if head not in pkgs and i < len(parts):
+            return True
+    return True
+
+
+def check_bridge_imports(r, root):
+    """Every module the bridge imports must exist in the image's OWN interpreter (0.3.13-dev: `xml` was not in the image, the service
+    could not start, the update rolled back). Checked against the files of the built rootfs, not against the build host's Python."""
+    pkg = os.path.join(root, "usr/lib/hifi-bridge/btbridge")
+    version, mods, pkgs = target_modules(root)
+    if not r.add("bridge.target-python", bool(version and mods), f"interpreter modules found: {version} ({len(mods)})"):
+        return
+    imports = bridge_imports(pkg)
+    missing = {}
+    for name, files in sorted(imports.items()):
+        if not importable(name, mods, pkgs):
+            missing[name] = sorted(set(files))
+    detail = (f"{len(imports)} imported modules, all in {version}" if not missing else
+              "missing in the image: " + "; ".join(f"{m} ({', '.join(f[:3])})" for m, f in missing.items()))
+    r.add("bridge.stdlib-imports", bool(imports) and not missing, detail)
+    r.facts["bridge_imports"] = sorted(imports)
+
+
 def _conf_text(root, pattern):
     return "\n".join(open(p, errors="replace").read() for p in sorted(glob.glob(os.path.join(root, pattern))) if os.path.isfile(p))
 
@@ -741,6 +837,38 @@ def systemd_verify(r, root):
         r.add(f"units.exposure-{u}", bool(m), m.group(0) if m else "could not compute exposure", info=not m)
 
 
+def ssdp_reply_constants(root):
+    """(port, sources) from the image's own btbridge/dlna/__init__.py (literal assignments only), or (None, None)."""
+    p = os.path.join(root, "usr/lib/hifi-bridge/btbridge/dlna/__init__.py")
+    if not os.path.isfile(p):
+        return None, None
+    vals = {}
+    for node in ast.parse(open(p, encoding="utf-8").read()).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            try:
+                vals[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+    return vals.get("SSDP_REPLY_PORT"), vals.get("SSDP_REPLY_SOURCES")
+
+
+def check_ssdp_reply_rule(r, root, text):
+    """The DLNA renderer search's answers (unicast, any source port, no conntrack entry) pass only to the search's fixed reply port, only
+    from local IPv4 networks - and the boot ruleset uses the same port and networks as the bridge code in this image."""
+    import ipaddress
+    port, sources = ssdp_reply_constants(root)
+    lines = [ln.strip() for ln in text.splitlines() if port is not None and f"dport {port}" in ln]
+    local = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"), ipaddress.ip_network("192.168.0.0/16"),
+             ipaddress.ip_network("169.254.0.0/16"))
+    try:
+        nets_ok = bool(sources) and all(any(ipaddress.ip_network(s).subnet_of(n) for n in local) for s in sources)
+    except (TypeError, ValueError):
+        nets_ok = False
+    want = f"ip saddr {{ {', '.join(sources)} }} udp dport {port} accept" if isinstance(port, int) and nets_ok else None
+    r.add("network.firewall-ssdp-reply-only", bool(want) and nets_ok and lines == [want],
+          f"DLNA search answers only to the fixed reply port {port} from local IPv4 networks {sources}: {lines}")
+
+
 def check_network_and_misc(r, root):
     nets = sorted(os.path.relpath(p, root) for p in glob.glob(os.path.join(root, "etc/systemd/network/*")) +
                   glob.glob(os.path.join(root, "usr/lib/systemd/network/*")))
@@ -754,6 +882,7 @@ def check_network_and_misc(r, root):
     disc = [ln.strip() for ln in text.splitlines() if "sport 3483" in ln]
     r.add("network.firewall-discovery-reply-only", disc == ["udp sport 3483 udp dport 3484 accept"] and "1024-65535" not in text,
           f"Lyrion discovery replies only to the bridge's fixed discovery port (review N-8): {disc}")
+    check_ssdp_reply_rule(r, root, text)
     res = os.path.join(root, "etc/systemd/resolved.conf.d/hifi-bridge.conf")
     rv = kv_file(res) if os.path.isfile(res) else {}
     r.add("network.resolved-no-responders", rv.get("LLMNR") == "no" and rv.get("MulticastDNS") == "no",
@@ -1056,6 +1185,7 @@ def main(argv=None):
     check_users(r, a.rootfs)
     check_setuid(r, a.rootfs)
     check_bridge(r, a.rootfs)
+    check_bridge_imports(r, a.rootfs)
     check_audio_ingress(r, a.rootfs)
     check_units(r, a.rootfs, enabled_units(a.rootfs))
     systemd_verify(r, a.rootfs)

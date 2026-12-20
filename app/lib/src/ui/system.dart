@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controller.dart';
 import '../l10n.dart';
+import '../status.dart';
 import 'common.dart';
 
 String uptime(num seconds) {
@@ -70,7 +71,9 @@ class SystemPage extends StatelessWidget {
             children: [
               row('system.address', '${bridge.host}:${bridge.port}'),
               row('system.trust', s('system.trust.${bridge.pin.kind.name}')),
-              row('system.lyrion', status.lyrionServer),
+              row('system.backend', s('backend.${status.backend.name}')),
+              if (status.backend == Backend.lyrion)
+                row('system.lyrion', status.lyrionServer),
               row('target', status.target),
             ],
           ),

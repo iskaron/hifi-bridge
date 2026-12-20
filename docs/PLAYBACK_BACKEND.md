@@ -1,8 +1,8 @@
 # Playback backend boundary (phase one of a UPnP/DLNA option)
 
 The bridge core (`bridge/btbridge/core/controller.py`) decides *when* to take over, hold and release a target. *How* a target is told
-to play lives behind `core/backend.py`. Lyrion is the only production backend (`lms/client.py`, unchanged behaviour); a DLNA/UPnP
-renderer backend is future work and is **not** part of this step (no DLNA code, no fan-out, no own sync, no UI or settings change).
+to play lives behind `core/backend.py`. Lyrion is the only production backend (`lms/client.py`, unchanged behaviour); an optional
+UPnP/DLNA renderer backend is implemented on top of this boundary (docs/DLNA_BACKEND.md): opt-in, one renderer, no fan-out, no own sync.
 
 ## Rules
 * **One active backend per bridge, one target.** The target is an opaque string the backend understands; it may be a group the

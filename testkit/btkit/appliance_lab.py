@@ -9,6 +9,8 @@ manual tests can 'press Play on the phone'.  The control API exists only here (t
 pages are managed; its control API (``/ethernet/on|off``, ``/stations/<n>``) listens on PORT (default 8098). With ``--boot-dir`` the
 provisioning file there is applied BEFORE the agent starts (as hifi-bridge-boot.service runs before hifi-netd on the image), so a lab
 device can start like a card from the flash tool: setup hotspot and country, no home Wi-Fi (tests/browser/test_ui_wizard_network.py).
+``--sim-dlna`` starts two SIMULATED UPnP/DLNA renderers on loopback (btkit.sim_dlna); "Search now" finds them without SSDP
+(tests/browser/test_playback_target_browser.py).
 """
 from __future__ import annotations
 
@@ -92,6 +94,9 @@ def main(argv=None) -> int:
     if "--sim-rauc" in argv:
         argv.remove("--sim-rauc")
         argv += start_sim_rauc()
+    sim_dlna = "--sim-dlna" in argv
+    if sim_dlna:
+        argv.remove("--sim-dlna")
     sim_port = 8099
     if "--sim-port" in argv:
         i = argv.index("--sim-port"); sim_port = int(argv[i + 1]); del argv[i:i + 2]
@@ -108,7 +113,13 @@ def main(argv=None) -> int:
         argv += ["--net-agent", start_sim_network(data, port)]
     a = appliance.parser().parse_args(argv)
     sim = SimulatedA2dpSource(device="02:00:00:00:00:A1")      # an address, so the per-device switch is shown
-    return appliance.run(a, sim, ready=lambda svc, ui: control(sim, svc, sim_port))
+
+    def ready(svc, ui):
+        control(sim, svc, sim_port)
+        if sim_dlna:
+            from . import sim_dlna as dlna
+            svc._sim_renderers, svc.dlna_scanner = dlna.start()
+    return appliance.run(a, sim, ready=ready)
 
 
 if __name__ == "__main__":

@@ -293,6 +293,10 @@ const Map<String, (String, String)> texts = {
   'system.connection': ('Connection', 'Verbindung'),
   'system.address': ('Address', 'Adresse'),
   'system.lyrion': ('Lyrion server', 'Lyrion-Server'),
+  'system.backend': ('Playback system', 'Wiedergabesystem'),
+  'backend.lyrion': ('Lyrion', 'Lyrion'),
+  'backend.dlna': ('UPnP/DLNA', 'UPnP/DLNA'),
+  'backend.unknown': ('Unknown', 'Unbekannt'),
   'system.trust': ('Certificate check', 'Zertifikatsprüfung'),
   'system.trust.ca': (
     'Pinned bridge authority',

@@ -13,6 +13,8 @@ ap.add_argument("--ping", action="store_true")
 ap.add_argument("--udp-open", default="")
 ap.add_argument("--udp-closed", default="")
 ap.add_argument("--udp-sport", type=int, default=0, help="source port of the UDP probes (3483 = a spoofed Lyrion server)")
+ap.add_argument("--udp-accepted", default="", help="ports WITHOUT a listener that the firewall must let in (ICMP port unreachable)")
+ap.add_argument("--udp-filtered", default="", help="ports WITHOUT a listener that the firewall must drop (no answer at all)")
 a = ap.parse_args()
 
 
@@ -24,6 +26,28 @@ def udp(port):
     try:
         s.sendto(b"probe", (a.target, port))
         return "open" if s.recvfrom(64)[0].startswith(b"echo") else "other"
+    except socket.timeout:
+        return "dropped"
+    except OSError as e:
+        return f"error:{e.errno}"
+    finally:
+        s.close()
+
+
+def reach(port):
+    """Connected UDP socket, so an ICMP port-unreachable comes back as ECONNREFUSED: 'refused' = the firewall let the datagram in (no
+    listener there), 'dropped' = no answer at all (the firewall dropped it)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", a.udp_sport))
+    s.settimeout(2)
+    try:
+        s.connect((a.target, port))
+        s.send(b"probe")
+        s.recv(64)
+        return "open"
+    except ConnectionRefusedError:
+        return "refused"
     except socket.timeout:
         return "dropped"
     except OSError as e:
@@ -57,6 +81,11 @@ for p in [int(x) for x in a.closed.split(",") if x]:
 for kind, want in (("udp_open", "open"), ("udp_closed", "dropped")):
     for p in [int(x) for x in getattr(a, kind).split(",") if x]:
         r = udp(p)
+        bad += r != want
+        print(f"{'PASS' if r == want else 'FAIL'} {me} -> {a.target}:{p}/udp from source port {a.udp_sport} expected {want}, got {r}")
+for kind, want in (("udp_accepted", "refused"), ("udp_filtered", "dropped")):
+    for p in [int(x) for x in getattr(a, kind).split(",") if x]:
+        r = reach(p)
         bad += r != want
         print(f"{'PASS' if r == want else 'FAIL'} {me} -> {a.target}:{p}/udp from source port {a.udp_sport} expected {want}, got {r}")
 if a.ping:

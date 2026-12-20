@@ -114,10 +114,14 @@ class MockApi implements BridgeApi {
     ),
   );
 
+  /// When set, `status()` parses this `/api/v1/status` body with the real
+  /// parser (realistic payloads of both playback systems, old firmware).
+  Map<String, dynamic>? v1;
+
   @override
   Future<BridgeStatus> status() async {
     _call('status');
-    return _status;
+    return v1 != null ? BridgeStatus.fromV1(v1!) : _status;
   }
 
   @override

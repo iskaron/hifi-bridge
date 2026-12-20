@@ -205,3 +205,20 @@ code.fp { font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .check + .help, label + .help { margin-top: -.5rem; }
 .pair-confirm .passkey { font-size: 2.8rem; letter-spacing: .18em; font-variant-numeric: tabular-nums; margin: .3rem 0; }
 .pair-confirm form { display: inline-block; margin-right: .6rem; }
+
+/* Settings -> Playback target (views_target.py): active vs. not active, saved marks, folded technical details */
+.badge { display: inline-block; vertical-align: middle; margin-left: .4rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line);
+  font: 600 .75rem/1.4 var(--sans); letter-spacing: .04em; color: var(--muted); }
+.badge.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.target-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.target-state .badge { margin-left: 0; }
+.system-card.active { border-color: var(--accent); }
+.current-target .facts, .system-card .facts, .target-state ~ .facts { justify-content: start; margin-top: .75rem; }   /* not centred like the hero on phones */
+.system-card .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; align-items: center; }
+.system-card .actions form { display: contents; }
+.saved-mark { font-style: normal; font-weight: 600; color: var(--accent); }
+.saved-name { color: var(--muted); font-weight: 400; }
+.target-note { border: 1px solid var(--warn); border-radius: 12px; padding: .75rem 1rem; margin-bottom: 1rem; }
+.target-note p { margin: .25rem 0; }
+.pending-note { margin: 0; font-weight: 600; color: var(--warn); }
+details.tech summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent); }

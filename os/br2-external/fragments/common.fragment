@@ -19,6 +19,9 @@ BR2_PACKAGE_PYTHON3=y
 BR2_PACKAGE_PYTHON3_PYC_ONLY=y
 BR2_PACKAGE_PYTHON3_SSL=y
 BR2_PACKAGE_PYTHON3_ZLIB=y
+# xml (pyexpat + expat): the DLNA backend parses device descriptions and SOAP replies with xml.etree (0.3.13-dev did not start
+# without it; the image check bridge.stdlib-imports now compares every bridge import with the image's interpreter)
+BR2_PACKAGE_PYTHON3_PYEXPAT=y
 BR2_PACKAGE_PYTHON_JEEPNEY=y
 BR2_PACKAGE_LIBOPENSSL=y
 BR2_PACKAGE_LIBOPENSSL_BIN=y

@@ -94,7 +94,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('password')), 'y');
     await tap(tester, find.byKey(const Key('signIn')));
     expect(find.text('Miles Davis – So What'), findsOneWidget);
-    expect(find.text('Living room'), findsOneWidget);
+    // 0.3.4: the target line names the playback system too (mock bridge without `playback` = Lyrion)
+    expect(find.text('Living room · Lyrion'), findsOneWidget);
     expect(find.text('Everything works'), findsOneWidget);
     await tap(tester, find.byKey(const Key('audioSwitch')));
     expect(rig.api.calls, contains('audio false'));

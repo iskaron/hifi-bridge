@@ -118,7 +118,7 @@ pinned equal to the renderer by a test) is loaded before any interface is config
 | Source | Allowed inbound | Everything else |
 |---|---|---|
 | all interfaces | loopback; replies to own connections (`ct state established,related`); ICMP errors; echo (rate-limited 10/s); ICMPv6 errors, packet-too-big, router advertisements, neighbour solicitation/advertisement, MLD query; mDNS (UDP 5353) | dropped (`policy drop`) |
-| LAN (Ethernet, client Wi-Fi) | WebUI HTTP/HTTPS (80/443), stream (8090) for Lyrion and players; DHCPv4 replies (67→68); DHCPv6 replies from link-local (547→546); replies to the Lyrion discovery broadcast: **source port 3483 to the bridge's fixed discovery port 3484 only** (review N-8) | dropped |
+| LAN (Ethernet, client Wi-Fi) | WebUI HTTP/HTTPS (80/443), stream (8090) for Lyrion and players; DHCPv4 replies (67→68); DHCPv6 replies from link-local (547→546); replies to the Lyrion discovery broadcast: **source port 3483 to the bridge's fixed discovery port 3484 only** (review N-8); answers to the owner's DLNA renderer search: **UDP to the search's fixed reply port 1902 only, from local IPv4 networks (10/8, 172.16/12, 192.168/16, 169.254/16) only**, any source port | dropped |
 | setup-hotspot clients | DHCP (67), WebUI HTTP/HTTPS only | dropped - no stream port, no other service |
 | forwarding | nothing (`policy drop`; IP forwarding is off anyway) | |
 Outbound is not restricted (Lyrion, MQTT, syslog, NTP, update checks are connections the device opens). Live-tested across containers:
@@ -134,6 +134,24 @@ Live-tested: UDP probes from source port 3483 to 5355 and 40000 are dropped (wit
 probe against it), 5353 is open (positive control), and the bridge's real discovery behind the generated ruleset finds a fake Lyrion
 server on the LAN (`tests/net/fw_lms.py`, `fw_discover.py`). Residual: a LAN host can still spoof answers to the discovery port while a
 discovery runs; they are parsed defensively and only offered to the owner as a choice (wizard).
+
+**DLNA renderer search (regression 0.3.14-dev).** *Search now* (Settings -> UPnP/DLNA) sends an SSDP `M-SEARCH` to the multicast group
+239.255.255.250:1900; renderers answer by unicast to the sender's address and port, **from a port of their own** (measured: the Yamaha
+RX-V575 answers from 3911, not 1900). Such an answer matches no conntrack entry of the multicast request, so up to 0.3.14-dev the base
+ruleset dropped every answer and the search found nothing on the device (it worked on a host without this firewall). Now
+`btbridge.dlna.ssdp` binds the fixed local port **1902** (`btbridge.dlna.SSDP_REPLY_PORT`; exclusive bind; one search at a time - a
+second concurrent search fails with a clean "search not possible" instead of sharing the port; a busy port is the same clean error), and
+the firewall accepts `ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } udp dport 1902` - the IPv4 part of the
+networks the DLNA URL policy accepts (`netpolicy._LOCAL_NETS`). A rule keyed on source port 1900 would not have helped. Hotspot clients
+jump to their own chain before this rule and cannot reach it. The port is bound only while a search runs (<= 5 s, owner action); at any
+other time a datagram to 1902 meets no listener. Answers are still accepted only if their LOCATION host is the sender and local.
+Boot ruleset and generated ruleset are the same (`tests/unit/test_network_os.py`); the image check `network.firewall-ssdp-reply-only`
+compares the built image's boot ruleset with the port and networks of the bridge code in the same image.
+Live-tested across containers (`scripts/run_net.sh` part 3): the bridge's real `ssdp.scan` behind the generated ruleset finds a fake
+renderer that answers from source port 3911 (`tests/net/fw_renderer.py`, `fw_ssdp.py`); with the 0.3.14-dev ruleset the same search
+found nothing while the renderer logged its answers; 1902 is reachable from the LAN, dropped from a hotspot client and from a non-local
+source network (TEST-NET-2), and 1901/1903/5355 stay dropped. Residual: while a search runs, a LAN host can send forged answers to 1902;
+they pass the same checks as real ones (local LOCATION on the sender's host, bounded XML) and are only offered to the owner as a choice.
 
 **Listeners besides ours.** `systemd-resolved` is the device's DNS client (DNS servers from DHCP, stub on 127.0.0.53/127.0.0.54 only).
 Its compiled-in defaults run an LLMNR responder on UDP+TCP 5355 of every multicast link; the image drop-in

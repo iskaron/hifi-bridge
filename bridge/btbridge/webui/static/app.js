@@ -51,6 +51,17 @@
     }).catch(function () { window.location.href = a.getAttribute("href"); });
   });
 
+  // A target choice (Settings -> Playback target) that differs from what is saved says so until it is saved: choosing alone changes nothing.
+  document.querySelectorAll("form[data-pending]").forEach(function (f) {
+    var note = document.createElement("p"), initial = new FormData(f).getAll("target_player").concat(new FormData(f).getAll("renderer_id")).join("|");
+    note.className = "pending-note"; note.setAttribute("role", "status"); note.hidden = true; note.textContent = f.getAttribute("data-pending");
+    var btn = f.querySelector("button"); f.insertBefore(note, btn);
+    f.addEventListener("change", function () {
+      var now = new FormData(f).getAll("target_player").concat(new FormData(f).getAll("renderer_id")).join("|");
+      note.hidden = now === initial;
+    });
+  });
+
   var countdown = document.querySelector(".countdown[data-remaining]");
   // the Bluetooth name guests select (review M6: the header shows the product name, not this one)
   var deviceName = countdown ? (countdown.getAttribute("data-name") || "") : "";
@@ -85,6 +96,12 @@
         text("live-headline", t("headline." + h)); text("live-detail", t("headline." + h + ".detail"));
         var dev = st.bluetooth.connected_device; text("live-device", dev ? dev.name : t("state.no_device"));
         text("live-now", st.now_playing || "–");
+        // playback system and its target follow a switch without reloading (a renderer is named, never shown by its UUID)
+        var pb = st.playback || {}, backend = pb.backend === "lyrion" || pb.backend === "dlna" ? pb.backend : "unknown";
+        text("live-backend", t("backend." + backend));
+        text("live-target", pb.target_label || t("state.not_configured"));
+        var note = document.getElementById("live-target-note");       // "(saved name)" belongs to exactly the rendered system + name
+        if (note) note.hidden = pb.backend !== note.getAttribute("data-backend") || (pb.target_label || "") !== note.getAttribute("data-label");
       }
       var confirm = document.getElementById("live-confirm");          // a number to compare appeared or went away
       if (confirm && confirm.getAttribute("data-request") !== (st.bluetooth.pairing_request || "")) window.location.reload();

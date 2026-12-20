@@ -152,10 +152,15 @@ def test_healthz_reports_a_hung_control_loop(ui):
 
 def test_settings_overview_and_sections(ui):
     page = ui.c.get("/settings").body
-    for n in ("lyrion", "playback", "bluetooth", "access", "mqtt", "logging", "appearance", "security"):
+    for n in ("target", "playback", "bluetooth", "access", "mqtt", "logging", "appearance", "security"):
         assert f'href="/settings/{n}"' in page
         sub = ui.c.get(f"/settings/{n}")
         assert sub.status == 200 and 'href="/settings"' in sub.body, n
+    # 0.3.16-dev: Lyrion and UPnP/DLNA are reached through "Playback target", not as two equal overview entries; their old URLs stay
+    assert 'href="/settings/lyrion"' not in page and 'href="/settings/dlna"' not in page
+    for n in ("lyrion", "dlna"):
+        sub = ui.c.get(f"/settings/{n}")
+        assert sub.status == 200 and 'href="/settings/target"' in sub.body, n
     assert "Not enabled." in page                                        # MQTT disabled by default
     mq = ui.c.get("/settings/mqtt").body
     assert 'name="mqtt_allow_pairing"' in mq and "checked" not in mq.split('name="mqtt_allow_pairing"')[1][:30]

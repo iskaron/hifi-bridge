@@ -74,7 +74,8 @@ def status_view(svc) -> dict:
         "pairing": {"open": bt["pairing_open"], "remaining_s": bt["pairing_remaining_s"], "mode": bt["pairing_mode"],
                     "request_id": bt["pairing_request"], "refusal": bt["pairing_refusal"]},
         "lyrion": {"server": st["lyrion"]["server"], "target": st["lyrion"]["target"],
-                   "target_label": svc.store.get("target_label") or None},
+                   "target_label": None if st["playback"]["backend"] == "dlna" else svc.store.get("target_label") or None},
+        "playback": st["playback"],                       # additive: active backend, its one target and capabilities
         "states": st["bridge"], "uptime_s": st["uptime_s"],
     }
 

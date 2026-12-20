@@ -19,6 +19,19 @@ class Pairing {
   final String? refusal;
 }
 
+/// Playback system reported in `/api/v1/status` -> `playback.backend`.
+enum Backend {
+  lyrion,
+  dlna,
+  unknown;
+
+  static Backend parse(Object? v) => switch (v) {
+    'lyrion' => Backend.lyrion,
+    'dlna' => Backend.dlna,
+    _ => Backend.unknown,
+  };
+}
+
 class BridgeStatus {
   const BridgeStatus({
     required this.headline,
@@ -30,6 +43,7 @@ class BridgeStatus {
     this.connectedDevice,
     this.lyrionServer,
     this.target,
+    this.backend = Backend.lyrion,
     this.degraded = const [],
     this.pairing = const Pairing(),
   });
@@ -43,8 +57,17 @@ class BridgeStatus {
   final String? name;
   final String? nowPlaying;
   final String? connectedDevice;
+
+  /// Only for [Backend.lyrion].
   final String? lyrionServer;
+
+  /// Display name of what plays: the Lyrion player/group, or the UPnP/DLNA
+  /// renderer's name. Never a renderer UUID or address.
   final String? target;
+
+  /// Which playback system the bridge uses. Firmware before 0.3.13 has no
+  /// `playback` object and only knows Lyrion.
+  final Backend backend;
   final List<String> degraded;
   final Pairing pairing;
 
@@ -52,6 +75,11 @@ class BridgeStatus {
   factory BridgeStatus.fromV1(Map<String, dynamic> j) {
     final p = _map(j['pairing']);
     final lyrion = _map(j['lyrion']);
+    final hasPlayback = j['playback'] is Map;
+    final playback = _map(j['playback']);
+    final backend = hasPlayback
+        ? Backend.parse(playback['backend'])
+        : Backend.lyrion;
     final headline = j['headline'];
     if (headline is! String) throw const FormatException('headline');
     return BridgeStatus(
@@ -62,8 +90,17 @@ class BridgeStatus {
       name: _text(j['name']),
       nowPlaying: _text(j['now_playing']),
       connectedDevice: _text(_map(j['connected_device'])['name']),
-      lyrionServer: _text(lyrion['server']),
-      target: _text(lyrion['target_label']) ?? _text(lyrion['target']),
+      lyrionServer: backend == Backend.lyrion ? _text(lyrion['server']) : null,
+      target: switch (backend) {
+        // the id of a Lyrion player is its name of last resort (as before)
+        Backend.lyrion =>
+          _text(lyrion['target_label']) ??
+              _text(lyrion['target']) ??
+              _text(playback['target_label']),
+        // name only: playback.target is a UUID, never shown
+        Backend.dlna || Backend.unknown => _text(playback['target_label']),
+      },
+      backend: backend,
       degraded: [for (final d in j['degraded'] as List? ?? []) '$d'],
       pairing: Pairing(
         open: p['open'] == true,
