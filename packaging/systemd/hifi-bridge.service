@@ -14,6 +14,8 @@ NotifyAccess=main
 ExecStart=/usr/bin/python3 -m btbridge.appliance --data /var/lib/hifi-bridge --run-dir /run/hifi-bridge --source bluez --own-bluetooth --mp3-only --http-port 80 --https-port 443 --updates rauc
 Environment=PYTHONPATH=/usr/lib/hifi-bridge PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 Environment=PIPEWIRE_RUNTIME_DIR=/run/pipewire
+# shared Flutter configuration, web build (docs/FLUTTER_MIGRATION.md): /app/ exists only when this directory holds a build
+Environment=BTBRIDGE_FLUTTER_WEB=/usr/lib/hifi-bridge/flutter-web
 # health() not 'failed' -> WATCHDOG=1 every 15 s; a hung control loop stops the pings -> SIGABRT + restart
 WatchdogSec=30
 Restart=always

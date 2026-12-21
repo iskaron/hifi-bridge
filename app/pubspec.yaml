@@ -17,6 +17,8 @@ dependencies:
   nsd: ^5.0.1
   crypto: ^3.0.8
   pointycastle: ^4.0.0
+  # same-origin fetch of the web build (lib/src/target/web_channel.dart); already in the lock as a dependency of Flutter
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -27,4 +29,13 @@ dev_dependencies:
 flutter:
 
   uses-material-design: true
+
+  # Bundled for the web build (the bridge serves it without internet access, so no font may come from a CDN).
+  # Liberation Sans, SIL Open Font License 1.1: fonts/LiberationSans-LICENSE.txt
+  fonts:
+    - family: BridgeSans
+      fonts:
+        - asset: fonts/LiberationSans-Regular.ttf
+        - asset: fonts/LiberationSans-Bold.ttf
+          weight: 700
 

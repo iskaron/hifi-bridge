@@ -17,7 +17,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 
-from . import api_v1, views
+from . import api_v1, flutter_web, views  # api_v1 loads api_target
+from . import api_target  # noqa: E402  (after api_v1: circular import)
 from .auth import AuthError
 from .i18n import LANGS, Translator, pick_language
 
@@ -110,6 +111,7 @@ class Response:
         self.body = body.encode("utf-8") if isinstance(body, str) else body
         self.headers: list[tuple[str, str]] = []
         self.close = False
+        self.csp: str | None = None                     # own policy (only the opt-in Flutter web build under /app/)
 
     def cookie(self, name: str, value: str, secure: bool, max_age: int | None = None, http_only: bool = True) -> "Response":
         parts = [f"{name}={value}", "Path=/", "SameSite=Strict"]
@@ -300,6 +302,10 @@ class WebUI:
             return views.static(self, req)
         if req.path.startswith(api_v1.PREFIX):               # own authentication; session cookies are not used
             return api_v1.handle(self, req, same_origin)
+        if req.path.startswith(api_target.WEB_PREFIX):       # web build's playback-target routes: WebUI session + CSRF + Origin
+            return api_target.handle_web(self, req, same_origin)
+        if flutter_web.matches(req.path):                     # opt-in web build of the shared Flutter configuration (prototype)
+            return flutter_web.serve(req)
         method = "GET" if req.method == "HEAD" else req.method
         handler = self.routes.get((method, req.path))
         if handler is None:
@@ -367,7 +373,7 @@ class WebUI:
             h.send_response(r.status)
             h.send_header("Content-Type", r.ctype)
             h.send_header("Content-Length", str(len(r.body)))
-            h.send_header("Content-Security-Policy", CSP)
+            h.send_header("Content-Security-Policy", r.csp or CSP)
             h.send_header("X-Content-Type-Options", "nosniff")
             h.send_header("X-Frame-Options", "DENY")
             # same-origin (not no-referrer): with no-referrer, browsers send "Origin: null" on form POSTs (found by the browser test)

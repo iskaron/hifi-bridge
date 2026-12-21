@@ -4,6 +4,8 @@ library;
 import 'dart:convert';
 
 import 'status.dart';
+import 'target/target_api.dart';
+import 'target/token_channel.dart';
 import 'transport.dart';
 
 export 'status.dart';
@@ -58,20 +60,28 @@ T _parse<T>(Reply reply, T Function(Map<String, dynamic>) read) {
 }
 
 /// `/api/v1`.
-class TokenApi implements BridgeApi {
+class TokenApi implements BridgeApi, TargetSource {
   TokenApi(this._transport, this._token);
+
+  @override
+  JsonChannel get targetChannel => TokenChannel(this);
 
   final Transport _transport;
   final String _token;
 
+  /// One `/api/v1` call with this token, the answer as it is (any status):
+  /// for screens with their own API wrapper (lib/src/target).
+  Future<Reply> raw(String path, [Map<String, Object?>? body]) =>
+      _transport.send(
+        body == null ? 'GET' : 'POST',
+        '/api/v1/$path',
+        headers: {tokenHeader: _token},
+        contentType: body == null ? null : 'application/json',
+        body: body == null ? null : utf8.encode(jsonEncode(body)),
+      );
+
   Future<Reply> _call(String path, [Map<String, Object?>? body]) async {
-    final reply = await _transport.send(
-      body == null ? 'GET' : 'POST',
-      '/api/v1/$path',
-      headers: {tokenHeader: _token},
-      contentType: body == null ? null : 'application/json',
-      body: body == null ? null : utf8.encode(jsonEncode(body)),
-    );
+    final reply = await raw(path, body);
     if (reply.status != 200) throw _refusal(reply);
     return reply;
   }

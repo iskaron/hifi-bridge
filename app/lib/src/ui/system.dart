@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../controller.dart';
 import '../l10n.dart';
 import '../status.dart';
+import '../target/target_page.dart';
+import 'live_page.dart';
 import 'common.dart';
 
 String uptime(num seconds) {
@@ -78,6 +80,41 @@ class SystemPage extends StatelessWidget {
             ],
           ),
         ),
+        if (controller.liveChannel case final channel?)
+          Section(
+            title: s('system.live'),
+            icon: Icons.dashboard_outlined,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                key: const ValueKey('open-live'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LivePage(
+                      channel: channel,
+                      baseUrl: 'https://${bridge.host}:${bridge.port}',
+                    ),
+                  ),
+                ),
+                child: Text(s('system.live.open')),
+              ),
+            ),
+          ),
+        if (controller.targetApi case final api?)
+          Section(
+            title: s('system.target_settings'),
+            icon: Icons.speaker_group_outlined,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                key: const ValueKey('open-target'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => TargetPage(api: api)),
+                ),
+                child: Text(s('system.target_settings.open')),
+              ),
+            ),
+          ),
       ],
     );
   }

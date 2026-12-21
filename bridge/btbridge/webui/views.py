@@ -440,15 +440,23 @@ def setup_finish_post(req):
 
 
 # ============================================================== login / logout
+LOGIN_RETURN = ("/app/",)        # the only pages a login may return to (the opt-in web build); never a free URL
+
+
+def _login_next(value) -> str | None:
+    return value if value in LOGIN_RETURN else None
+
+
 @public
 def login_get(req):
     t, ui = req.t, req.ui
     if not ui.svc.auth.has_password():
         return _srv().redirect("/setup")
+    nxt = _login_next((req.query.get("next") or [""])[-1])
     if req.session:
-        return _srv().redirect("/")
+        return _srv().redirect(nxt or "/")
     body = f"""<section class="card narrow"><h1>{esc(t("login.title"))}</h1>{lang_switch(req)}
-<form method="post" action="/login" class="stack"><input type="text" name="username" value="owner" autocomplete="username" hidden>
+<form method="post" action="/login" class="stack"><input type="text" name="username" value="owner" autocomplete="username" hidden>{f'<input type="hidden" name="next" value="{esc(nxt)}">' if nxt else ""}
 <label>{esc(t("field.password"))}<input type="password" name="password" autocomplete="current-password" required autofocus></label>
 <button class="primary">{esc(t("login.submit"))}</button></form><p class="help">{esc(t("login.help"))}</p></section>"""
     return page(ui, req, t("login.title"), body)
@@ -457,11 +465,12 @@ def login_get(req):
 @public
 def login_post(req):
     ui = req.ui
+    nxt = _login_next(req.form.get("next"))
     try:
         sid, _ = ui.svc.auth.login(req.client, req.form.get("password", ""))
     except AuthError as e:
-        return _srv().redirect("/login", err_text(req, e), req.secure, error=True)
-    return _srv().redirect("/").cookie(_srv().COOKIE, sid, req.secure)
+        return _srv().redirect("/login" + (f"?next={nxt}" if nxt else ""), err_text(req, e), req.secure, error=True)
+    return _srv().redirect(nxt or "/").cookie(_srv().COOKIE, sid, req.secure)
 
 
 def logout_post(req):
@@ -702,7 +711,9 @@ def section_summary(req, name: str) -> str:
 
 def settings_page(req):
     t = req.t
-    items = "".join(f"""<li><a class="setting-link" href="/settings/{n}"><span><strong>{esc(t("settings." + n))}</strong>
+    from . import flutter_web
+    href = lambda n: flutter_web.PREFIX + "/" if n == "target" and flutter_web.enabled() else f"/settings/{n}"   # noqa: E731
+    items = "".join(f"""<li><a class="setting-link" href="{href(n)}"><span><strong>{esc(t("settings." + n))}</strong>
 <small>{esc(section_summary(req, n))}</small></span><span aria-hidden="true" class="chev">›</span></a></li>""" for n in SECTIONS)
     body = f"""<h1>{esc(t("nav.settings"))}</h1><nav aria-label="{esc(t("nav.settings"))}"><ul class="settings-list">{items}</ul></nav>"""
     return page(req.ui, req, t("nav.settings"), body, active="/settings")

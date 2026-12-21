@@ -86,3 +86,5 @@ reports/screenshots/*.png
 # Local scratch and test reports (never committed)
 .work/
 .evidence/
+# web build of the shared Flutter configuration, staged for an image (scripts/stage_flutter_web.sh)
+/bridge/flutter-web/

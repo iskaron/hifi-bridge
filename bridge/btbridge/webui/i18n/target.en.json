@@ -45,5 +45,6 @@
  "target.now_in_group": "It is part of the group “{group}” today.",
  "target.now_missing": "This ID is not in the server’s list right now (for example switched off or removed).",
  "target.no_preselect": "Nothing is preselected because the saved name does not clearly match today’s list. Nothing has changed: the bridge still uses the saved ID. To change it, choose a player or group and save.",
- "target.as_of": "As of {time} (last time the Lyrion list was loaded)."
+ "target.as_of": "As of {time} (last time the Lyrion list was loaded).",
+ "diag.test.unavailable": "Not available in this app. Use “Play test sound” on the Diagnostics page of the bridge’s classic web interface in a browser."
 }

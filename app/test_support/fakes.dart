@@ -235,7 +235,7 @@ class MockGateway implements BridgeGateway {
 }
 
 class Rig {
-  Rig() : api = MockApi() {
+  Rig({MockApi? mock}) : api = mock ?? MockApi() {
     store = BridgeStore(kv);
     gateway = MockGateway(api, store);
   }

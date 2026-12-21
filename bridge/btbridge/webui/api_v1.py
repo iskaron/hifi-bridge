@@ -77,6 +77,11 @@ def status_view(svc) -> dict:
                    "target_label": None if st["playback"]["backend"] == "dlna" else svc.store.get("target_label") or None},
         "playback": st["playback"],                       # additive: active backend, its one target and capabilities
         "states": st["bridge"], "uptime_s": st["uptime_s"],
+        # additive (status page): the pairing window setting, and whether the last LOADED Lyrion list shows that the saved
+        # name no longer matches (never a request; "no list loaded yet" is False, as on the classic page)
+        "pairing_seconds": svc.store.get("pairing_seconds"),
+        "appearance": {"language": svc.store.get("language"), "theme": svc.store.get("theme")},   # auto|de|en, auto|light|dark
+        "saved_name_unconfirmed": st["playback"]["backend"] == "lyrion" and api_target.saved_state(svc) in ("changed", "missing", "ambiguous"),
     }
 
 
@@ -90,6 +95,9 @@ def system_view(svc) -> dict:
         "storage_percent": (s.get("storage") or {}).get("used_percent"),
         "audio_stack": st["audio_stack"].get("state"), "mqtt_enabled": bool(st["mqtt"].get("enabled")),
         "mqtt_connected": bool(st["mqtt"].get("connected")),
+        # additive (system page)
+        "load": s.get("load"), "memory_free_mb": (s.get("memory") or {}).get("available_mb"),
+        "storage_free_mb": (s.get("storage") or {}).get("free_mb"),
     }
 
 
@@ -219,6 +227,24 @@ ROUTES = {
     ("POST", "devices/enabled"): (device_enabled, "manage"), ("POST", "devices/label"): (device_label, "manage"),
     ("POST", "devices/remove"): (device_remove, "manage"),
 }
+
+from . import api_target  # noqa: E402 - the "Playback target" screen (shared Flutter configuration); imports this module
+ROUTES.update(api_target.ROUTES)
+# The web build (/app/, WebUI session instead of a token) gets exactly the status page's functions, no more: see api_target.handle_web.
+for _name in (("GET", "status"), ("GET", "system"), ("POST", "audio"), ("POST", "pairing"), ("GET", "pairing/request"),
+              ("POST", "pairing/confirm"), ("GET", "devices"), ("POST", "devices/enabled"),
+              ("POST", "devices/label"), ("POST", "devices/remove")):
+    api_target.WEB_ROUTES[_name] = ROUTES[_name][0]
+from . import api_settings  # noqa: E402 - web session only, never an app token (see its module doc)
+api_target.WEB_ROUTES.update(api_settings.WEB_ROUTES)
+from . import api_pages  # noqa: E402 - log lines, diagnostics file, Lyrion check, trends: web session only as well
+api_target.WEB_ROUTES.update(api_pages.WEB_ROUTES)
+from . import api_admin  # noqa: E402 - password, stream token, app access, certificates: web session only (see its module doc)
+api_target.WEB_ROUTES.update(api_admin.WEB_ROUTES)
+from . import api_network  # noqa: E402 - the Network pages: the same NetworkService.save trial/confirm path as the classic forms
+api_target.WEB_ROUTES.update(api_network.WEB_ROUTES)
+from . import api_update  # noqa: E402 - update + backup pages; upload/import stay classic
+api_target.WEB_ROUTES.update(api_update.WEB_ROUTES)
 
 
 def handle(ui, req, same_origin):

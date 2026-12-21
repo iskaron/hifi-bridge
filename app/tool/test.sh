@@ -21,7 +21,7 @@ docker run -d --name "$BRIDGE" --network "$NET" -v "$APP/../bridge:/bridge:ro" \
   -v "$APP/../testkit:/testkit:ro" -e PYTHONPATH=/bridge:/testkit -e PYTHONDONTWRITEBYTECODE=1 "$BRIDGE_IMAGE" \
   timeout 900 python3 -m btbridge.appliance --data /tmp/data --source sim \
   --no-mqtt --no-mdns --thermal-path "" >/dev/null
-docker run -d --name "$SDK" -v "$APP:/work" -w /work "$FLUTTER_IMAGE" \
+docker run -d --name "$SDK" -v "$APP:/work" -v "$APP/../bridge/btbridge/webui/i18n:/bridge/btbridge/webui/i18n:ro" -w /work "$FLUTTER_IMAGE" \
   sleep 900 >/dev/null
 # The SDK image runs as root: give the files back afterwards.
 in_sdk() { docker exec "$@"; }

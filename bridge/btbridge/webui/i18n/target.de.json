@@ -45,5 +45,6 @@
  "target.now_in_group": "Er gehört heute zur Gruppe „{group}“.",
  "target.now_missing": "Diese ID ist derzeit nicht in der Liste des Servers (zum Beispiel ausgeschaltet oder entfernt).",
  "target.no_preselect": "Nichts ist vorausgewählt, weil der gespeicherte Name nicht eindeutig zur heutigen Liste passt. Geändert ist nichts: Die Bridge verwendet weiter die gespeicherte ID. Zum Ändern einen Player oder eine Gruppe wählen und speichern.",
- "target.as_of": "Stand {time} (zuletzt geladene Lyrion-Liste)."
+ "target.as_of": "Stand {time} (zuletzt geladene Lyrion-Liste).",
+ "diag.test.unavailable": "In dieser App nicht verfügbar. Nutze „Testton abspielen“ auf der Diagnose-Seite der klassischen Weboberfläche der Bridge im Browser."
 }

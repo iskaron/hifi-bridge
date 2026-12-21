@@ -294,6 +294,16 @@ const Map<String, (String, String)> texts = {
   'system.address': ('Address', 'Adresse'),
   'system.lyrion': ('Lyrion server', 'Lyrion-Server'),
   'system.backend': ('Playback system', 'Wiedergabesystem'),
+  'system.target_settings': ('Playback target', 'Wiedergabeziel'),
+  'system.target_settings.open': (
+    'Change playback target',
+    'Wiedergabeziel ändern',
+  ),
+  'system.live': ('Bridge pages', 'Bridge-Seiten'),
+  'system.live.open': (
+    'Open status page (web design)',
+    'Statusseite öffnen (Web-Design)',
+  ),
   'backend.lyrion': ('Lyrion', 'Lyrion'),
   'backend.dlna': ('UPnP/DLNA', 'UPnP/DLNA'),
   'backend.unknown': ('Unknown', 'Unbekannt'),

@@ -46,7 +46,11 @@ class BridgeStatus {
     this.backend = Backend.lyrion,
     this.degraded = const [],
     this.pairing = const Pairing(),
+    this.states = const {},
   });
+
+  /// Bridge states by dimension (`bluetooth`, `lyrion`, ...): `states` of the status.
+  final Map<String, String> states;
 
   final String headline;
   final String version;
@@ -102,6 +106,10 @@ class BridgeStatus {
       },
       backend: backend,
       degraded: [for (final d in j['degraded'] as List? ?? []) '$d'],
+      states: {
+        for (final e in _map(j['states']).entries)
+          if (e.value is String) e.key: e.value as String,
+      },
       pairing: Pairing(
         open: p['open'] == true,
         remainingS: _num(p['remaining_s'])?.toInt() ?? 0,
@@ -182,7 +190,15 @@ class SystemInfo {
     this.audioStack,
     this.mqttEnabled = false,
     this.mqttConnected = false,
+    this.thermalState,
+    this.load,
+    this.memoryFreeMb,
+    this.storageFreeMb,
   });
+  final String? thermalState;
+  final List<num>? load;
+  final num? memoryFreeMb;
+  final num? storageFreeMb;
   final num? uptimeS;
   final num? cpuPercent;
   final num? temperatureC;
@@ -201,5 +217,14 @@ class SystemInfo {
     audioStack: _text(j['audio_stack']),
     mqttEnabled: j['mqtt_enabled'] == true,
     mqttConnected: j['mqtt_connected'] == true,
+    thermalState: _text(j['thermal_state']),
+    load: j['load'] is List
+        ? [
+            for (final v in j['load'] as List)
+              if (v is num) v,
+          ]
+        : null,
+    memoryFreeMb: _num(j['memory_free_mb']),
+    storageFreeMb: _num(j['storage_free_mb']),
   );
 }

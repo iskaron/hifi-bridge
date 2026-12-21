@@ -10,6 +10,7 @@ import 'api.dart';
 import 'gateway.dart';
 import 'model.dart';
 import 'store.dart';
+import 'target/target_api.dart';
 import 'widget_sync.dart';
 
 const Duration refreshInterval = Duration(seconds: 5);
@@ -31,6 +32,22 @@ class BridgeController extends ChangeNotifier {
   final DateTime Function() now;
 
   BridgeApi? _api;
+
+  /// The "Playback target" screen of the shared configuration: only with an
+  /// app token (the bridge decides by its scopes what may be changed).
+  TargetApi? get targetApi {
+    final api = _api;
+    return api is TargetSource
+        ? TargetApi((api as TargetSource).targetChannel)
+        : null;
+  }
+
+  /// The channel of the shared bridge UI (same transport and token).
+  JsonChannel? get liveChannel {
+    final api = _api;
+    return api is TargetSource ? (api as TargetSource).targetChannel : null;
+  }
+
   Timer? _timer;
   bool _disposed = false;
   bool _refreshing = false;

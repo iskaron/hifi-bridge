@@ -225,6 +225,9 @@ Needs a bridge with firmware 0.3.9-dev or newer.
 * iOS has **never been compiled** (needs macOS, Xcode and an Apple developer
   team). There are no iOS widgets.
 * No test against a physical bridge or a real reverse proxy.
+* The test tone is not available in the app (the bridge offers it to the web session only; no token scope may play it): the app
+  says so and names the classic web interface. The shared pages in the web build were run in Chromium only (desktop and mobile
+  emulation); Firefox, WebKit/Safari and real mobile browsers are untested.
 
 ## Identifiers
 

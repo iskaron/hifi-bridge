@@ -445,3 +445,90 @@ def test_every_network_key_exists_in_both_languages():
 def test_signal_words():
     from btbridge.webui.views_network import signal_word
     assert [signal_word(x) for x in (None, -40, -60, -70, -90)] == ["unknown", "excellent", "good", "fair", "weak"]
+
+
+# ---------------------------------------------------------------- Flutter web build: /api/target/network/* (api_network.py)
+def _api(u, method, name, body=None, csrf=True):
+    headers = {}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        headers["Origin"] = f"http://127.0.0.1:{u.web.port}"
+    if csrf:
+        headers["X-CSRF-Token"] = json.loads(u.c.req("GET", "/api/target/session").body)["csrf"]
+    r = u.c.req(method, "/api/target/" + name, raw_body=None if body is None else json.dumps(body), headers=headers)
+    return r.status, json.loads(r.body)
+
+
+def test_api_network_status_has_no_secret_and_join_confirm_flow(net_ui):
+    u = net_ui
+    u.advance(16)
+    st, v = _api(u, "GET", "network/status")
+    assert st == 200 and v["managed"] and v["hotspot"]["active"] and v["config"]["hotspot"] == {"ssid": HOTSPOT["ssid"], "psk_set": True}
+    assert {n["ssid"] for n in v["scan"]["results"]} >= {"Home", "Cafe Gast"} and v["scan"]["results"][0]["joinable"] in (True, False)
+    no_secrets(json.dumps(v))
+    assert _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "wifi-secret-123"}, csrf=False)[0] == 403
+    st, r = _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "wifi-secret-123"})
+    assert st == 200 and r == {"result": "pending"}
+    u.advance(4)
+    st, v = _api(u, "GET", "network/status")
+    assert v["trial"]["state"] == "pending" and v["trial"]["confirm_in_s"] > 0 and v["config"]["wifi"]["psk_set"] is True
+    no_secrets(json.dumps(v))
+    assert _api(u, "POST", "network/confirm", {}) == (200, {"result": "kept"})
+    assert N.load(os.path.join(u.data, N.FILE_NAME))["wifi"]["ssid"] == "Home"
+    assert _api(u, "POST", "network/confirm", {}) == (200, {"result": "too_late"})
+    # the stored password is kept when none is typed (hidden-network toggle), exactly as in the classic form
+    st, r = _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "", "hidden": True})
+    assert st == 200
+    cw = _api(u, "GET", "network/status")[1]["config"]["wifi"]
+    assert cw["psk_set"] is True and cw["hidden"] is True                          # the typed-nothing password was kept
+    assert _api(u, "POST", "network/revert", {})[1]["result"] in ("undone", "too_late")
+
+
+def test_api_network_wrong_password_rolls_back_and_errors_name_the_field(net_ui):
+    u = net_ui
+    u.advance(16)
+    assert _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "not-the-password"})[1] == {"result": "pending"}
+    u.advance(61)
+    v = _api(u, "GET", "network/status")[1]
+    assert v["trial"]["state"] == "rolled_back" and v["trial"]["reason"] and v["hotspot"]["active"]
+    assert not os.path.exists(os.path.join(u.data, N.PENDING_NAME))
+    st, e = _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "short"})
+    assert st == 400 and e["error"] == "invalid" and e["problems"] and "wifi.psk" in e["problems"][0]
+    assert _api(u, "POST", "network/wifi", {"ssid": 5, "password": ""})[0] == 400
+    assert _api(u, "POST", "network/ip", {"iface": "nope", "ipv4": {"method": "dhcp"}, "ipv6": {"method": "auto"}})[0] == 400
+    st, e = _api(u, "POST", "network/ip", {"iface": "ethernet", "ipv4": {"method": "static", "address": "999.1.1.1/24", "gateway": "", "dns": ""},
+                                           "ipv6": {"method": "auto"}})
+    assert st == 400 and e["problems"]
+    no_secrets(json.dumps(e))
+
+
+def test_api_network_ip_hotspot_forget_scan_and_unmanaged(net_ui):
+    u = net_ui
+    u.system.ethernet_link = True
+    u.advance(2)
+    st, r = _api(u, "POST", "network/ip", {"iface": "ethernet", "ipv4": {"method": "static", "address": "192.168.1.50/24",
+                                                                            "gateway": "192.168.1.1", "dns": "192.168.1.1"},
+                                           "ipv6": {"method": "auto"}})
+    assert st == 200 and r["result"] in ("pending", "confirmed")
+    _api(u, "POST", "network/confirm", {})
+    assert N.load(os.path.join(u.data, N.FILE_NAME))["ethernet"]["ipv4"]["method"] == "static"
+    # hotspot: rename keeps the password, a too short new one is refused, removing works
+    assert _api(u, "POST", "network/hotspot", {"country": "AT", "ssid": "Setup Wohnzimmer", "password": ""})[0] == 200
+    cfg = N.load(os.path.join(u.data, N.FILE_NAME))
+    assert cfg["hotspot"] == {"ssid": "Setup Wohnzimmer", "psk": HOTSPOT["psk"]} and cfg["country"] == "AT"
+    st, e = _api(u, "POST", "network/hotspot", {"country": "AT", "ssid": "Setup Wohnzimmer", "password": "too-short"})
+    assert st == 400 and "hotspot.psk" in e["problems"][0]
+    assert _api(u, "POST", "network/hotspot/remove", {})[0] == 200
+    assert N.load(os.path.join(u.data, N.FILE_NAME))["hotspot"] is None
+    assert _api(u, "POST", "network/forget", {})[0] == 200
+    assert _api(u, "POST", "network/scan", {}) == (200, {"ok": True})
+    anon = Client(u.web.port)
+    assert anon.req("GET", "/api/target/network/status").status == 401
+    saved, u.svc.network = u.svc.network, None                          # unmanaged installation
+    try:
+        assert _api(u, "GET", "network/status")[1]["managed"] is False
+        assert _api(u, "POST", "network/wifi", {"ssid": "Home", "password": "wifi-secret-123"}) == (409, {"error": "unmanaged"})
+        assert _api(u, "POST", "network/scan", {})[0] == 503
+        assert _api(u, "POST", "network/confirm", {}) == (200, {"result": "too_late"})
+    finally:
+        u.svc.network = saved

@@ -512,3 +512,79 @@ def test_a_reset_boot_environment_is_announced_first_and_accessibly(u, lang, tit
     assert card and title in card.group(1) and text in card.group(1) and "0.3.0" in card.group(1)
     assert page.index('id="bootenv-reset"') < page.index("<dl")
     assert [c for c in getattr(u.rauc, "calls", [])[len(calls):] if "mark" in str(c) or "install" in str(c)] == []
+
+
+# ---------------------------------------------------------------- Flutter web build: /api/target/update|backup/* (api_update.py)
+def _api(u, method, name, body=None, csrf=True):
+    headers = {}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        headers["Origin"] = f"http://127.0.0.1:{u.c.port}"
+    if csrf:
+        headers["X-CSRF-Token"] = json.loads(u.c.req("GET", "/api/target/session").body)["csrf"]
+    r = u.c.req(method, "/api/target/" + name, raw_body=None if body is None else json.dumps(body), headers=headers)
+    return r.status, json.loads(r.body)
+
+
+def test_api_update_flow_and_whitelisted_view(u):
+    st, v = _api(u, "GET", "update/status")
+    assert st == 200 and v["managed"] and v["phase"] == "idle" and v["version"] == "0.3.0" and v["trust"]["mode"] == "own"
+    assert v["trust"]["certificates"][0]["sha256"] == "AA:BB:CC" and v["slots"]["available"]
+    assert "path" not in json.dumps(v) and "/" not in json.dumps(v["slots"])
+    assert _api(u, "POST", "update/install", {}, csrf=False)[0] == 403
+    st, e = _api(u, "POST", "update/install", {})                                   # nothing staged
+    assert st in (400, 409) and e["error"] == "update_error" and e["reason"]
+    stage(u)                                                                            # the upload itself stays classic
+    v = _api(u, "GET", "update/status")[1]
+    assert v["phase"] == "staged" and v["staged"]["version"] == "0.4.0"
+    assert _api(u, "POST", "update/install", {})[1] == {"ok": True}
+    u.svc.ota._thread.join(5)
+    v = _api(u, "GET", "update/status")[1]
+    assert v["phase"] == "installed" and v["reboot_required"] and u.reboots == []
+    assert _api(u, "POST", "update/cancel", {})[0] == 200 and _api(u, "GET", "update/status")[1]["phase"] == "idle"
+    stage(u)
+    assert _api(u, "POST", "update/discard", {})[0] == 200 and _api(u, "GET", "update/status")[1]["staged"] is None
+    stage(u)
+    _api(u, "POST", "update/install", {})
+    u.svc.ota._thread.join(5)
+    assert _api(u, "POST", "update/reboot", {})[1] == {"ok": True} and u.reboots == [1]
+    assert _api(u, "POST", "update/dismiss", {})[0] in (200, 400, 409)
+    anon = Client(u.c.port)
+    assert anon.req("GET", "/api/target/update/status").status == 401
+
+
+def test_api_update_check_download_rollback_unmanaged_and_busy(u):
+    st, e = _api(u, "POST", "update/check", {})
+    assert st in (200, 400, 409)                                                       # no release server in this fixture: answered, not crashed
+    assert _api(u, "POST", "update/cancel-download", {})[0] in (200, 400, 409)
+    st, e = _api(u, "POST", "update/rollback", {})
+    assert st in (400, 409) and e["error"] == "update_error"                           # the other slot is not known good: refused by the manager
+    assert _api(u, "POST", "backup/restore-snapshot", {})[1]["error"] == "update_error"  # no snapshot of this version
+    u.svc.ota._busy = "installing"
+    try:
+        st, e = _api(u, "POST", "update/discard", {})
+        assert st == 409 and e["reason"] == "busy"
+    finally:
+        u.svc.ota._busy = None
+    saved, u.svc.ota = u.svc.ota, None
+    try:
+        assert _api(u, "GET", "update/status")[1]["managed"] is False
+        assert _api(u, "POST", "update/install", {}) == (409, {"error": "unmanaged"})
+    finally:
+        u.svc.ota = saved
+
+
+def test_api_backup_export_matches_classic_and_protects_secrets(u):
+    st, r = _api(u, "POST", "backup/export", {"include_secrets": False})
+    classic = u.c.post("/settings/backup/export", {}).body
+    assert st == 200 and r["filename"].startswith("hifi-bridge-backup-") and json.loads(r["content"]) == json.loads(classic)
+    assert "pbkdf" not in r["content"].lower()
+    phrase = "long enough pass"
+    assert _api(u, "POST", "backup/export", {"include_secrets": True, "passphrase": phrase, "confirm": "other pass long"})[1] == {"error": "passphrase_mismatch"}
+    st, e = _api(u, "POST", "backup/export", {"include_secrets": True, "passphrase": "short", "confirm": "short"})
+    assert st == 400 and e["error"] == "backup_error" and e["reason"]
+    assert _api(u, "POST", "backup/export", {"include_secrets": "yes"})[0] == 400
+    st, r = _api(u, "POST", "backup/export", {"include_secrets": True, "passphrase": phrase, "confirm": phrase})
+    assert st == 200 and phrase not in r["content"]
+    assert "admin_password_hash" not in json.loads(r["content"])["settings"]          # never exported, as in classic
+    assert _api(u, "POST", "backup/export", {}, csrf=False)[0] == 403

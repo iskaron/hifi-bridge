@@ -19,7 +19,12 @@ define HIFI_BRIDGE_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/lib/hifi-bridge
 	rsync -a --chmod=D755,F644 --delete --exclude '__pycache__' --exclude '*.pyc' --exclude '_generate*.py' \
 		$(@D)/btbridge/ $(TARGET_DIR)/usr/lib/hifi-bridge/btbridge/
+	rm -rf $(TARGET_DIR)/usr/lib/hifi-bridge/flutter-web
+	if [ -f $(@D)/flutter-web/index.html ]; then \
+		rsync -a --chmod=D755,F644 --delete $(@D)/flutter-web/ $(TARGET_DIR)/usr/lib/hifi-bridge/flutter-web/; fi
 endef
+# bridge/flutter-web: the web build of the shared Flutter configuration, staged by scripts/stage_flutter_web.sh (not in Git).
+# Without it the image has no /app/ and Settings -> Playback target stays the server-rendered page.
 
 # Bytecode for the read-only root: Python cannot write __pycache__ there and would recompile every imported module in memory at each
 # start. "unchecked-hash" pycs carry no source timestamp (reproducible); source and bytecode always come from the same image.
