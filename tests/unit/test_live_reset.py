@@ -105,6 +105,7 @@ def test_what_the_old_process_still_writes_is_removed_before_the_new_one_reads(t
     monkeypatch.setattr(SV.ApplianceService, "stop", stale_write_then_stop)
     with Supervisor(tmp_path, Bus(1)) as sup:
         assert cli(tmp_path, "factory-reset", "--yes") == 0
+        assert wait(lambda: len(sup.services) == 2)                        # the CLI can return before the new one is ready
         new = sup.services[-1]
         assert new.store.get("device_name") == "Hi-Fi Bridge" and not new.auth.has_password()
 

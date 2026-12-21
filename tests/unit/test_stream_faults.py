@@ -73,8 +73,17 @@ def test_a_reader_that_falls_a_whole_ring_behind_is_skipped_forward_and_counted(
     s, port, feeder = srv
     c = socket.create_connection(("127.0.0.1", port), timeout=3)
     c.sendall(f"GET /s/{TOKEN}/sess1.wav HTTP/1.0\r\n\r\n".encode())
-    got = c.recv(4096)                                                        # the header: the stream is running
+    start_deadline = time.monotonic() + 3
+    got = b""
+    while not got.partition(b"\r\n\r\n")[2]:  # first HTTP body byte: the server has taken its read position
+        remaining = start_deadline - time.monotonic()
+        assert remaining > 0, "stream body did not arrive within 3 s"
+        c.settimeout(remaining)
+        chunk = c.recv(4096)
+        assert chunk, "stream closed before sending body bytes"
+        got += chunk
     assert got.startswith(b"HTTP/1.0 200")
+    c.settimeout(3)
     def read_on():
         try:
             while c.recv(65536):
