@@ -185,6 +185,90 @@ def test_default_capture_resolves_the_node_through_pw_dump_and_uses_no_fallback_
     assert argv[argv.index("--target") + 1] == "bluez_input.X.2" and "node.dont-fallback = true" in argv[argv.index("-P") + 1]
 
 
+# ---- stdout at EOF before the child has exited --------------------------------------------------------------------------
+class SignalRecorder(subprocess.Popen):
+    """A real child process that notes every signal the supervisor sends it."""
+
+    def __init__(self, argv, **kw):
+        self.signals = []
+        super().__init__(argv, **kw)
+
+    def terminate(self):
+        self.signals.append("TERM")
+        super().terminate()
+
+    def kill(self):
+        self.signals.append("KILL")
+        super().kill()
+
+
+def supervise(code, **kw):
+    """A capture whose children run ``code``; returns (capture, children, log, delivered PCM)."""
+    procs, logs, got = [], [], []
+
+    def popen(argv, **pkw):
+        procs.append(SignalRecorder(argv, **pkw))
+        return procs[-1]
+    cap = PipeWireCapture(resolve=lambda a: ("n", "ok"), argv_for_node=lambda n: [sys.executable, "-c", code], popen=popen,
+                          log=logs.append, **{"retry_s": 5, **kw})
+    cap.start(PHONE, got.append)
+    return cap, procs, logs, got
+
+
+# the child closes its stdout first and needs another 0.3 s for its last words and its exit
+_CLOSE_THEN_EXIT = ("import os,sys,time\nsys.stdout.buffer.write(b'\\x07'*%d); sys.stdout.flush()\n"
+                    "sys.stderr.write('earlier\\n'); sys.stderr.flush()\nos.close(1); %s\ntime.sleep(0.3)\n%s\nsys.exit(3)")
+_LAST_WORDS = "sys.stderr.write('error: target not found\\n'); sys.stderr.flush()"
+
+
+@pytest.mark.parametrize("between,last", [
+    ("pass", _LAST_WORDS),
+    ("sys.stderr.write(('x'*1000+'\\n')*400); sys.stderr.flush()", _LAST_WORDS),       # more than a pipe buffer: must be read
+    (_LAST_WORDS + "; os.close(2)", "pass"),                                             # both pipes at EOF, still not exited
+], ids=["late-stderr", "stderr-flood", "both-pipes-closed"])
+def test_stdout_eof_before_the_exit_keeps_exit_status_and_last_stderr_line(between, last):
+    cap, procs, logs, got = supervise(_CLOSE_THEN_EXIT % (CHUNK_BYTES * 3, between, last))
+    assert wait_for(lambda: any("capture child" in m for m in logs), timeout=10)
+    msg, signals = cap.status()["last_error"], list(procs[0].signals)                 # before stop(), which signals too
+    cap.stop()
+    assert "exited with status 3" in msg and msg.endswith("error: target not found"), msg
+    assert signals == [] and procs[0].returncode == 3
+    assert got == [b"\x07" * CHUNK_BYTES] * 3                                            # the audio before the EOF, unchanged
+
+
+def test_a_normal_end_of_the_child_needs_no_signal():
+    cap, procs, logs, got = supervise(f"import sys; sys.stdout.buffer.write(b'\\x07'*{CHUNK_BYTES})")
+    assert wait_for(lambda: any("exited with status 0" in m for m in logs))
+    signals = list(procs[0].signals)
+    cap.stop()
+    assert signals == [] and got == [b"\x07" * CHUNK_BYTES]
+
+
+@pytest.mark.parametrize("ignore_term", [False, True], ids=["ends-on-term", "ignores-term"])
+def test_a_child_that_closes_stdout_and_stays_is_ended_in_bounded_time_and_reaped(ignore_term):
+    code = ("import os,signal,time\n" + ("signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_term else "")
+            + "os.close(1); time.sleep(60)")
+    cap, procs, logs, _ = supervise(code, retry_s=0.05, stall_s=30)
+    assert wait_for(lambda: len(procs) >= 2, timeout=10)                                  # restarted: no deadlock
+    cap.stop()
+    assert all(p.returncode is not None and p.stdout.closed and p.stderr.closed for p in procs)     # no zombies, no open pipes
+    assert procs[0].signals == (["TERM", "KILL"] if ignore_term else ["TERM"])
+
+
+def test_stop_does_not_sit_out_the_wait_for_the_exit(monkeypatch):
+    monkeypatch.setattr("btbridge.adapters.bluez.pcm.EXIT_GRACE_S", 60.0, raising=False)
+    code = ("import os,signal,sys,time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nos.close(1)\n"
+            "sys.stderr.write('closed\\n'); sys.stderr.flush(); time.sleep(60)")
+    cap, procs, _, _ = supervise(code, stall_s=90)
+    assert wait_for(lambda: procs)
+    time.sleep(0.5)                                                                       # stdout is closed by now
+    thread = cap._thread
+    t0 = time.monotonic()
+    cap.stop()
+    assert time.monotonic() - t0 < 4.5 and not thread.is_alive()
+    assert procs[0].returncode is not None and cap._proc is None
+
+
 # ---- adapter: transport events -> one capture worker ----------------------------------------------------------------------
 class CountingPcm:
     def __init__(self):

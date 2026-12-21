@@ -194,6 +194,7 @@ def source_present(node: str, run=subprocess.run) -> bool:
 RESTART_MAX_S = 5.0           # capture child restart back-off cap (review L4)
 FAST_RETRIES = 4              # first retries at retry_s: the node usually appears within ~2 s of the transport (start latency)
 HEALTHY_RUN_S = 5.0           # a child that delivered audio this long resets the back-off
+EXIT_GRACE_S = 1.0            # stdout at EOF: time the child gets to write its last stderr and exit by itself
 
 
 def reap(proc, timeout: float = 2.0) -> None:
@@ -346,8 +347,9 @@ class PipeWireCapture:
                             break
                         continue
                     data = proc.stdout.read(CHUNK_BYTES - len(buf))
-                    if not data:
-                        break                              # child exited (node missing / PipeWire restarted): retry
+                    if not data:                           # child exiting (node missing / PipeWire restarted): retry
+                        err = self._await_exit(proc, err, stop)
+                        break
                     last_data = time.monotonic()
                     if first_data is None:
                         first_data = last_data
@@ -380,6 +382,26 @@ class PipeWireCapture:
             delay = self.retry_s if fails <= FAST_RETRIES else min(RESTART_MAX_S, self.retry_s * 2 ** (fails - FAST_RETRIES))
             if stop.wait(delay):
                 return
+
+    @staticmethod
+    def _await_exit(proc, err: bytes, stop: threading.Event) -> bytes:
+        """stdout is at EOF, which can come before the exit: wait at most EXIT_GRACE_S for it, reading stderr meanwhile (a full
+        pipe would keep the child from exiting). Returns early on ``stop``; a child that is still there is ended by ``reap``."""
+        f = getattr(proc, "stderr", None)
+        deadline = time.monotonic() + EXIT_GRACE_S
+        try:
+            while not stop.is_set() and time.monotonic() < deadline and proc.poll() is None:
+                if f is None or f.closed:
+                    stop.wait(0.02)
+                elif select.select([f], [], [], 0.02)[0]:
+                    chunk = os.read(f.fileno(), 4096)
+                    if chunk:
+                        err = (err + chunk)[-STDERR_KEEP:]
+                    else:
+                        f = None                           # stderr at EOF too: only the exit is left to wait for
+        except (OSError, ValueError):
+            pass
+        return err
 
     @staticmethod
     def _drain_stderr(proc, err: bytes, limit: int = 1 << 20) -> bytes:
