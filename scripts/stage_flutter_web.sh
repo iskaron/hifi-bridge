@@ -8,7 +8,7 @@ set -euo pipefail
 SRC=${1:?usage: stage_flutter_web.sh <build/web> [dest]}
 DEST=${2:-bridge/flutter-web}
 BUDGET_KIB=20480
-for f in index.html flutter.js flutter_bootstrap.js main.dart.js assets/NOTICES fallback-fonts/LICENSE.txt \
+for f in index.html flutter.js flutter_bootstrap.js main.dart.js splash.css assets/NOTICES fallback-fonts/LICENSE.txt \
          canvaskit/canvaskit.js canvaskit/canvaskit.wasm canvaskit/chromium/canvaskit.js canvaskit/chromium/canvaskit.wasm; do
   [ -f "$SRC/$f" ] || { echo "stage_flutter_web: missing $f in $SRC" >&2; exit 2; }
 done
@@ -17,7 +17,7 @@ grep -q '/api/target/' "$SRC/main.dart.js" || { echo "stage_flutter_web: build i
 umask 022
 rm -rf "$DEST"
 mkdir -p "$DEST/canvaskit/chromium"
-for f in index.html flutter.js flutter_bootstrap.js main.dart.js manifest.json version.json favicon.png; do
+for f in index.html flutter.js flutter_bootstrap.js main.dart.js splash.css manifest.json version.json favicon.png; do
   [ -f "$SRC/$f" ] && cp "$SRC/$f" "$DEST/$f"
 done
 cp -r "$SRC/assets" "$SRC/fallback-fonts" "$DEST/"

@@ -178,10 +178,5 @@ const Map<String, (String, String)> targetTexts = {
     'Dieser Zugang darf nur ansehen.',
   ),
   // web build: the bridge's existing login and session
-  'web.sign_in': ('Sign in', 'Anmelden'),
-  'web.sign_in_hint': (
-    'Please sign in on the bridge with the owner password.',
-    'Bitte mit dem Besitzer-Passwort der Bridge anmelden.',
-  ),
   'web.bridge_page': ('Bridge page', 'Bridge-Seite'),
 };

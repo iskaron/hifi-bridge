@@ -45,6 +45,14 @@ broken, the bridge must still be set up and repaired from any browser.
   bridge page. No app-token slots are used.
 - **Transport**: `JsonChannel` interface; Android/desktop use the pinned `Transport`, the web build uses same-origin `fetch`
   (`credentials: same-origin`).
+- **Start** (web): `web/index.html` shows mark and name (`splash.css`, light/dark; the bridge's own setting is written into the
+  page as `data-theme`) until Flutter draws the same picture, which stays until session and first status are in. A clear 401 at
+  start replaces the page with `/login?next=/app/`; any other failure stays with "try again". No `Navigator` exists before the
+  normal pages, so the browser gets no extra history entry ("back" from the login does not return). "Log out" posts the classic
+  `/logout` with the session's CSRF token.
+  Without Flutter (script blocked or missing, loader or renderer hanging) the static screen shows "retry" and "classic pages"
+  after 30 s, by CSS alone. Only status 401 counts as "no session". The GETs the start waits for (`session`, `status`,
+  `system`, `pairing/request`) and the logout are aborted after 10 s; no POST is repeated.
 - **Serving**: the web build is opt-in under `/app/` (prototype: only when the bridge is started with `BTBRIDGE_FLUTTER_WEB` pointing at
   a build directory). It gets its own CSP (`'wasm-unsafe-eval'` for CanvasKit, everything else `'self'`) and bundles its fonts:
   the bridge has no internet access, so nothing may be fetched from a CDN.

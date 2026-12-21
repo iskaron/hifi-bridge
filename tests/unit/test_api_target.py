@@ -272,6 +272,17 @@ def test_settings_lead_to_the_web_build_only_when_one_is_installed(t, monkeypatc
     assert anon.req("GET", "/setup").status in (200, 303)
 
 
+def test_web_build_start_screen_follows_the_theme_setting(t, monkeypatch, tmp_path):
+    (tmp_path / "index.html").write_text('<!DOCTYPE html>\n<html lang="de">\n<body></body></html>')
+    monkeypatch.setenv(flutter_web.ENV, str(tmp_path))
+    anon = TlsClient(t.tls_port, t.ca)
+    for theme, tag in (("auto", '<html lang="de">'), ("dark", '<html lang="de" data-theme="dark">'),
+                       ("light", '<html lang="de" data-theme="light">')):
+        t.svc.store.update({"theme": theme})
+        r = anon.req("GET", "/app/")
+        assert r.status == 200 and tag in r.body and r.headers.get("Content-Security-Policy") == flutter_web.CSP, theme
+
+
 def test_image_unit_points_at_the_installed_web_build():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[2]

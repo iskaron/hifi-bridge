@@ -51,7 +51,12 @@ def serve(req):
     if os.path.commonpath([base, path]) != base or not os.path.isfile(path):          # no way out of the build directory
         return Response(404, "not found", "text/plain")
     with open(path, "rb") as fh:
-        r = Response(200, fh.read(), TYPES.get(os.path.splitext(path)[1], mimetypes.guess_type(path)[0] or "application/octet-stream"))
+        data = fh.read()
+    if rel == "index.html":                                # the start screen follows the bridge's light/dark setting, like the classic pages
+        theme = req.ui.svc.store.get("theme")
+        if theme in ("light", "dark"):
+            data = data.replace(b'<html lang="de">', b'<html lang="de" data-theme="%s">' % theme.encode(), 1)
+    r = Response(200, data, TYPES.get(os.path.splitext(path)[1], mimetypes.guess_type(path)[0] or "application/octet-stream"))
     r.csp = CSP
     if rel != "index.html" and not rel.endswith(("flutter_bootstrap.js", "version.json")):
         r.headers.append(("Cache-Control", "public, max-age=300"))
