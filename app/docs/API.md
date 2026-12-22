@@ -143,6 +143,15 @@ Errors are `{"error": code}`: 400 `bad_body` `bad_json` `bad_field`, 401
 `not_removed`, 415 `json_required`, 429 `rate_limited` (with `retry_after_s`; the
 limiter is the WebUI login's).
 
+## Management right (owner app 0.4.0)
+
+`POST /api/v1/tokens/admin` `{"password", "label", "confirm": true}` -> `201 {"id", "token", "scopes": ["admin"], "bridge_id"}`; errors
+`403 bad_password`, `429 rate_limited`, `409 too_many_tokens | setup_incomplete`, `400 confirm_required | bad_field`. The token holds the scope
+`admin` only; `POST /api/v1/tokens` refuses it. It opens `/api/v1/admin/<name>` (the web build's `/api/target/<name>` functions except the
+ones above: settings, security, network, update, backup, diagnostics, system details) plus `POST admin/update/upload` (octet-stream) and
+`POST admin/backup/import` (JSON). It does not open `status`, `audio`, `pairing*`, `devices*`, `playback/*`, `lyrion/*`, `dlna/*`. Full
+matrix: docs/APP_MANAGE_ACCESS.md. The app keeps this token in its own secret, never gives it to the widgets, and forgets it on a 401.
+
 ## Which 401 stops the app (a heuristic, not proof)
 
 A 401 with status 401, **no** `WWW-Authenticate` header, `Content-Type:

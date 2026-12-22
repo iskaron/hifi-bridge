@@ -4,8 +4,8 @@ library;
 import 'dart:convert';
 
 import 'status.dart';
+import 'target/manage_channel.dart';
 import 'target/target_api.dart';
-import 'target/token_channel.dart';
 import 'transport.dart';
 
 export 'status.dart';
@@ -14,6 +14,9 @@ export 'transport.dart' show BridgeException, Failure, Transport;
 const String tokenHeader = 'X-Bridge-Token';
 const List<String> appScopes = ['status', 'control', 'manage'];
 const List<String> widgetScopes = ['status', 'control'];
+
+/// The management right: its own token, never part of [appScopes] or [widgetScopes] (the bridge refuses it there).
+const String adminScope = 'admin';
 
 abstract class BridgeApi {
   Future<BridgeStatus> status();
@@ -60,14 +63,49 @@ T _parse<T>(Reply reply, T Function(Map<String, dynamic>) read) {
 }
 
 /// `/api/v1`.
-class TokenApi implements BridgeApi, TargetSource {
-  TokenApi(this._transport, this._token);
+class TokenApi implements BridgeApi, TargetSource, ManageSource {
+  TokenApi(this._transport, this._token, {String? adminToken})
+    : _admin = adminToken;
 
+  /// The one channel of the shared bridge UI: status, pairing and playback target with the app token, everything of the management
+  /// pages with the admin token - or, without one, a refusal that sends nothing.
   @override
-  JsonChannel get targetChannel => TokenChannel(this);
+  ManageChannel get targetChannel => ManageChannel(() => this);
 
   final Transport _transport;
   final String _token;
+  final String? _admin;
+
+  /// Whether this phone holds the bridge's management right.
+  @override
+  bool get canManage => _admin != null;
+
+  /// One `/api/v1/admin/...` call with the admin token (see `webui/api_manage.py`); the answer as it is. Never called without one.
+  Future<Reply> rawAdmin(String path, [Map<String, Object?>? body]) =>
+      _transport.send(
+        body == null ? 'GET' : 'POST',
+        '/api/v1/admin/$path',
+        headers: {tokenHeader: _admin!},
+        contentType: body == null ? null : 'application/json',
+        body: body == null ? null : utf8.encode(jsonEncode(body)),
+        maxBody: manageMaxBody,
+      );
+
+  /// A file as the request body (the update bundle), streamed.
+  Future<Reply> uploadAdmin(
+    String path,
+    Stream<List<int>> data,
+    int length, {
+    Map<String, String> headers = const {},
+    void Function(int sent)? onProgress,
+  }) => _transport.sendStream(
+    'POST',
+    '/api/v1/admin/$path',
+    data: data,
+    length: length,
+    headers: {...headers, tokenHeader: _admin!},
+    onProgress: onProgress,
+  );
 
   /// One `/api/v1` call with this token, the answer as it is (any status):
   /// for screens with their own API wrapper (lib/src/target).

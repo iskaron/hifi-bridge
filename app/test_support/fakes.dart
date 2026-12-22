@@ -4,6 +4,7 @@ import 'package:hifi_bridge/src/gateway.dart';
 import 'package:hifi_bridge/src/model.dart';
 import 'package:hifi_bridge/src/services.dart';
 import 'package:hifi_bridge/src/store.dart';
+import 'package:hifi_bridge/src/target/target_api.dart';
 import 'package:hifi_bridge/src/widget_sync.dart';
 
 class MemoryStore implements KeyValueStore {
@@ -55,7 +56,11 @@ class FakeWidgets implements WidgetSync {
 }
 
 /// MOCK of a bridge; no network.
-class MockApi implements BridgeApi {
+class MockApi implements BridgeApi, ManageSource {
+  /// Set by the mock gateway from the stored management token.
+  @override
+  bool canManage = false;
+
   final calls = <String>[];
 
   /// Thrown by every call while set.
@@ -210,8 +215,11 @@ class MockGateway implements BridgeGateway {
   }
 
   @override
-  Future<BridgeApi?> open(Bridge bridge) async =>
-      await store.read(Secret.token, bridge.id) == null ? null : api;
+  Future<BridgeApi?> open(Bridge bridge) async {
+    if (await store.read(Secret.token, bridge.id) == null) return null;
+    api.canManage = await store.read(Secret.adminToken, bridge.id) != null;
+    return api;
+  }
 
   @override
   Future<Bridge> signIn(Bridge bridge, String password, String label) async {
@@ -221,13 +229,33 @@ class MockGateway implements BridgeGateway {
     return bridge;
   }
 
+  /// What `grantAdmin` does next (null: the bridge grants it and the mock stores a token).
+  BridgeException? grantFailure;
+  final grants = <String>[];
+  bool confirmsAdminRevoke = true;
+  final adminRevoked = <String>[];
+
+  @override
+  Future<void> grantAdmin(Bridge bridge, String password, String label) async {
+    grants.add(password);
+    if (grantFailure != null) throw grantFailure!;
+    await store.put(Secret.adminToken, bridge.id, 'mock-admin-token');
+  }
+
+  @override
+  Future<bool> revokeAdmin(Bridge bridge) async {
+    adminRevoked.add(bridge.id);
+    await store.delete(Secret.adminToken, bridge.id);
+    return confirmsAdminRevoke;
+  }
+
   @override
   Future<bool> signOut(Bridge bridge) async {
     signedOut.add(bridge.id);
     await holdSignOut;
     signedOutAt.add(bridge);
     tokenAtSignOut.add(await store.read(Secret.token, bridge.id));
-    for (final s in [Secret.token, Secret.widgetToken]) {
+    for (final s in [Secret.token, Secret.widgetToken, Secret.adminToken]) {
       await store.delete(s, bridge.id);
     }
     return confirmsSignOut;

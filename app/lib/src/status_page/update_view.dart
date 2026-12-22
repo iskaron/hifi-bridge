@@ -11,8 +11,10 @@ import 'package:flutter/material.dart';
 
 import '../target/target_api.dart';
 import 'controls.dart';
+import '../target/manage_api.dart';
 import 'details_model.dart';
 import 'download.dart';
+import 'files.dart';
 import 'form_widgets.dart';
 import 'live_strings.dart';
 import 'look.dart';
@@ -470,6 +472,80 @@ class _UpdateViewState extends State<UpdateView> {
     );
   }
 
+  /// The owner app with the management right and a file picker uploads itself; the web build (and anything else) keeps the classic page.
+  bool get _canUpload {
+    final c = widget.channel;
+    return c is UploadChannel && c.canManage && filePlatform != null;
+  }
+
+  int? _sent;
+  int _total = 0;
+
+  Future<void> _upload(WebLook look) async {
+    final files = filePlatform;
+    if (files == null || _busy) return;
+    PickedFile? file;
+    try {
+      file = await files.pick(maxBytes: 1 << 30);
+    } on FileProblem catch (e) {
+      widget.onFlash(Flash(look.l('file.error.${e.code}'), error: true));
+      return;
+    }
+    if (file == null || !mounted) {
+      if (file != null) await files.discard(file);
+      return;
+    }
+    final picked = file;
+    try {
+      if (!await askConfirm(
+        context,
+        look.l('file.upload.confirm', {
+          'name': picked.name,
+          'size': _size(picked.size),
+        }),
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = true;
+        _sent = 0;
+        _total = picked.size;
+      });
+      final r = await _model.upload(
+        'update/upload',
+        files.open(picked),
+        picked.size,
+        fileName: picked.name,
+        onProgress: (n) {
+          if (mounted) setState(() => _sent = n);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _sent = null;
+      });
+      widget.onFlash(
+        r.body != null
+            ? Flash(
+                look.t('upd.uploaded', {
+                  'version': '${r.body!['version'] ?? '–'}',
+                }),
+              )
+            : Flash(
+                r.problem == 'no_connection'
+                    ? look.l('file.error.no_connection')
+                    : updateProblem(look, r.problem ?? 'bad_response', r.error),
+                error: true,
+              ),
+      );
+      await _model.load();
+    } finally {
+      await files.discard(picked); // the private copy never outlives the action
+    }
+  }
+
   Widget _uploadCard(WebLook look) => WebCard(
     title: look.t('upd.upload'),
     children: [
@@ -478,15 +554,36 @@ class _UpdateViewState extends State<UpdateView> {
         style: look.help,
       ),
       const SizedBox(height: .6 * rem),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: WebButton(
-          key: const ValueKey('upd-upload-classic'),
-          label: look.t('upd.upload.button'),
-          onTap: () => widget.onOpenClassic('/settings/update'),
+      if (_sent != null) ...[
+        LinearProgressIndicator(
+          key: const ValueKey('upd-upload-progress'),
+          value: _total == 0 ? null : (_sent! / _total).clamp(0, 1).toDouble(),
         ),
-      ),
-      WebHelp(look.l('settings.classic')),
+        WebHelp(
+          look.l('file.upload.progress', {
+            'percent': _total == 0 ? 0 : (_sent! * 100 ~/ _total),
+          }),
+        ),
+      ] else if (_canUpload)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: WebButton(
+            key: const ValueKey('upd-upload'),
+            label: look.l('file.upload.choose'),
+            onTap: _busy ? null : () => _upload(look),
+          ),
+        )
+      else ...[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: WebButton(
+            key: const ValueKey('upd-upload-classic'),
+            label: look.t('upd.upload.button'),
+            onTap: () => widget.onOpenClassic('/settings/update'),
+          ),
+        ),
+        WebHelp(look.l('settings.classic')),
+      ],
     ],
   );
 
@@ -550,13 +647,102 @@ class BackupView extends StatefulWidget {
 class _BackupViewState extends State<BackupView> {
   late final _model = DetailsModel(widget.channel, 'update/status')..load();
   final _phrase = TextEditingController(), _confirm = TextEditingController();
+  final _importPhrase = TextEditingController();
   bool _secrets = false, _busy = false;
+
+  /// The owner app with the management right and a file picker restores a backup itself; the web build keeps the classic page.
+  bool get _canImport {
+    final c = widget.channel;
+    return c is UploadChannel && c.canManage && filePlatform != null;
+  }
+
+  static const _maxBackup = 256 * 1024;
+
+  Future<void> _import(WebLook look) async {
+    final files = filePlatform;
+    if (files == null || _busy) return;
+    PickedFile? file;
+    try {
+      file = await files.pick(
+        maxBytes: _maxBackup,
+        types: const [
+          'application/json',
+          'text/plain',
+          'application/octet-stream',
+        ],
+      );
+    } on FileProblem catch (e) {
+      widget.onFlash(
+        Flash(
+          e.code == 'too_large'
+              ? look.l('file.import.too_large')
+              : look.l('file.error.${e.code}'),
+          error: true,
+        ),
+      );
+      return;
+    }
+    if (file == null) return;
+    String text;
+    try {
+      text = await files.readText(file);
+    } on FormatException {
+      widget.onFlash(Flash(look.l('file.error.not_text'), error: true));
+      return;
+    } on Object {
+      widget.onFlash(Flash(look.l('file.error.unreadable'), error: true));
+      return;
+    } finally {
+      await files.discard(file); // the private copy is only needed to read it
+    }
+    if (!mounted) return;
+    if (!await askConfirm(context, look.t('bak.import.confirm'))) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    final phrase = _importPhrase.text;
+    final r = await _model.post('backup/import', {
+      'content': text,
+      if (phrase.isNotEmpty) 'passphrase': phrase,
+    });
+    _importPhrase.clear();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final b = r.body;
+    if (b == null) {
+      widget.onFlash(
+        Flash(
+          r.problem == 'bad_body'
+              ? look.l('file.import.too_large')
+              : updateProblem(
+                  look,
+                  r.problem ?? 'bad_response',
+                  r.error,
+                  prefix: 'bak.error.',
+                ),
+          error: true,
+        ),
+      );
+      return;
+    }
+    final skipped = b['skipped'] is List ? (b['skipped'] as List) : const [];
+    final secrets = b['secrets'] is List ? (b['secrets'] as List) : const [];
+    var msg = look.t('bak.restored', {'n': '${b['changed'] ?? 0}'});
+    if (skipped.isNotEmpty) {
+      msg += ' ${look.t('bak.skipped', {'keys': skipped.join(', ')})}';
+    }
+    msg +=
+        ' ${look.t(secrets.isNotEmpty ? 'bak.secrets_restored' : 'bak.secrets_not_included')}';
+    if (b['signed_out'] == true) msg += ' ${look.l('file.import.signed_out')}';
+    widget.onFlash(Flash(msg));
+    if (b['signed_out'] != true) await _model.load();
+  }
 
   @override
   void dispose() {
     _model.dispose();
     _phrase.dispose();
     _confirm.dispose();
+    _importPhrase.dispose();
     super.dispose();
   }
 
@@ -581,14 +767,26 @@ class _BackupViewState extends State<BackupView> {
       );
       return;
     }
-    final ok = fileSaver('${r.body!['filename']}', '${r.body!['content']}');
+    final saved = await saveFile(
+      '${r.body!['filename']}',
+      'application/json',
+      '${r.body!['content']}',
+    );
     _phrase.clear();
     _confirm.clear();
-    widget.onFlash(
-      ok
-          ? Flash(look.t('bak.export.button'))
-          : Flash(look.l('err.generic', {'code': 'download'}), error: true),
-    );
+    if (!mounted) return;
+    widget.onFlash(switch (saved) {
+      SaveResult.saved => Flash(
+        filePlatform == null
+            ? look.t('bak.export.button')
+            : look.l('file.saved'),
+      ),
+      SaveResult.cancelled => Flash(look.l('file.cancelled')),
+      SaveResult.failed => Flash(
+        look.l('err.generic', {'code': 'download'}),
+        error: true,
+      ),
+    });
   }
 
   Future<void> _snapshot(WebLook look) async {
@@ -675,15 +873,33 @@ class _BackupViewState extends State<BackupView> {
           children: [
             CssText(look.t('bak.import.help'), style: look.help),
             const SizedBox(height: .6 * rem),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: WebButton(
-                key: const ValueKey('bak-import-classic'),
-                label: look.t('bak.import.button'),
-                onTap: () => widget.onOpenClassic('/settings/backup'),
+            if (_canImport) ...[
+              WebField(
+                key: const ValueKey('field-bak-import-phrase'),
+                label: look.t('bak.import.passphrase'),
+                controller: _importPhrase,
+                secret: true,
               ),
-            ),
-            WebHelp(look.l('settings.classic')),
+              const SizedBox(height: .8 * rem),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: WebButton(
+                  key: const ValueKey('bak-import'),
+                  label: look.l('file.import.choose'),
+                  onTap: _busy ? null : () => _import(look),
+                ),
+              ),
+            ] else ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: WebButton(
+                  key: const ValueKey('bak-import-classic'),
+                  label: look.t('bak.import.button'),
+                  onTap: () => widget.onOpenClassic('/settings/backup'),
+                ),
+              ),
+              WebHelp(look.l('settings.classic')),
+            ],
           ],
         ),
         ListenableBuilder(

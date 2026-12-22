@@ -27,6 +27,7 @@
  "apps.revoke.name": "Zugriff von {app} widerrufen",
  "apps.revoke_all": "Alle widerrufen",
  "apps.revoke_all.confirm": "Zugriff aller Apps widerrufen?",
+ "apps.scope.admin": "Vollständige Verwaltung (App)",
  "apps.scope.control": "Wiedergabe-Freigabe",
  "apps.scope.manage": "Kopplung und Telefone",
  "apps.scope.status": "Status lesen",

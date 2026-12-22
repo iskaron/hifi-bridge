@@ -620,6 +620,11 @@ class _GatedGateway implements BridgeGateway {
   Future<Bridge> signIn(Bridge bridge, String password, String label) =>
       inner.signIn(bridge, password, label);
   @override
+  Future<void> grantAdmin(Bridge bridge, String password, String label) =>
+      inner.grantAdmin(bridge, password, label);
+  @override
+  Future<bool> revokeAdmin(Bridge bridge) => inner.revokeAdmin(bridge);
+  @override
   Future<bool> signOut(Bridge bridge) async {
     signOuts++;
     final answer = confirm; // as it was when this call began

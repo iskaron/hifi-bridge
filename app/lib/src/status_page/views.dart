@@ -14,6 +14,7 @@ import 'controls.dart';
 import 'details_model.dart';
 import 'devices_model.dart';
 import 'download.dart';
+import 'files.dart';
 import 'live_strings.dart';
 import 'look.dart';
 import 'port.dart';
@@ -883,8 +884,21 @@ class _DiagnosticsBody extends StatelessWidget {
       onFlash(
         Flash(reasonText(look, r.problem ?? 'bad_response'), error: true),
       );
-    } else if (!fileSaver('bridge-diagnostics.json', r.text!)) {
-      onFlash(Flash(look.l('download_failed'), error: true));
+    } else {
+      switch (await saveFile(
+        'bridge-diagnostics.json',
+        'application/json',
+        r.text!,
+      )) {
+        case SaveResult.saved:
+          if (filePlatform != null) {
+            onFlash(Flash(look.l('diag.download.saved')));
+          }
+        case SaveResult.cancelled:
+          onFlash(Flash(look.l('file.cancelled')));
+        case SaveResult.failed:
+          onFlash(Flash(look.l('download_failed'), error: true));
+      }
     }
   }
 
@@ -1062,19 +1076,31 @@ class _DiagnosticsBody extends StatelessWidget {
                   ),
                 ),
               ),
-            const SizedBox(height: rem),
-            WebCard(
-              children: [
-                CssText(look.l('diag.classic')),
-                const SizedBox(height: .5 * rem),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextLink(
-                    label: look.l('classic'),
-                    onTap: () => onOpenClassic('/diagnostics'),
+            // With the management right the log, the diagnostic file and the Lyrion check work here; the classic page is the way out
+            // only where they cannot (no right, the web build without it, or a bridge whose details do not load).
+            ListenableBuilder(
+              listenable: details ?? port,
+              builder: (context, _) {
+                if (details != null && details!.problem == null) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: rem),
+                  child: WebCard(
+                    children: [
+                      CssText(look.l('diag.classic')),
+                      const SizedBox(height: .5 * rem),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextLink(
+                          label: look.l('classic'),
+                          onTap: () => onOpenClassic('/diagnostics'),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                );
+              },
             ),
           ],
         );

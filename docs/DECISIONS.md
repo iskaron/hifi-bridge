@@ -639,3 +639,17 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      stays in `lms/client.py`. One backend and one (possibly backend-managed group) target per bridge; the backend alone handles
      multiroom/sync. Power, volume and a reported current URI are optional, with conservative ownership rules when absent. No DLNA code,
      UI, settings migration or version bump. See docs/PLAYBACK_BACKEND.md.
+
+165. **Owner app 0.4.0: full management by a separate right** (owner task, 2026-12-22). The app shows the web interface's pages and actions
+     natively (no browser redirect). Everything beyond status, pairing and playback target needs scope `admin`: a token of its own that is
+     granted only by `POST /api/v1/tokens/admin` with the owner password and an explicit confirmation (same back-off as login, at most 3
+     per bridge, stored hashed and bound to the password like every app token), refused by `POST /api/v1/tokens`, never derived from an
+     existing token and never given to widgets. `status`/`control`/`manage` are unchanged. The web session's functions are offered under
+     `/api/v1/admin/*` with the same handlers; the update bundle (raw stream) and the backup import (bounded JSON) have routes of their own
+     that authenticate before reading. Files go through Android's document picker. No migration: the owner signs in again and unlocks
+     management once per bridge. See docs/APP_MANAGE_ACCESS.md.
+     Follow-up (fix round r1): the 3 places stay and get no expiry. The app asks its own confirmation before granting; a phone that
+     already holds the right replaces its own access when granting again, also at the limit, by showing that token (`replaces`; nobody
+     else's access is ever displaced); entries are labelled `Hi-Fi Bridge App <random 4-character tag of the installation>`; an unknown
+     outcome after the POST is reported as "possibly granted", not as "nothing sent"; the password change keeps the web form's confirmation
+     (old password), the document says so.

@@ -92,6 +92,7 @@ class SystemPage extends StatelessWidget {
                   MaterialPageRoute<void>(
                     builder: (_) => LivePage(
                       channel: channel,
+                      manage: controller,
                       baseUrl: 'https://${bridge.host}:${bridge.port}',
                     ),
                   ),

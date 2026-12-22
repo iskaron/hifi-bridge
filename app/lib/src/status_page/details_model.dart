@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../target/manage_api.dart';
 import '../target/target_api.dart';
 
 class DetailsModel extends ChangeNotifier {
@@ -73,6 +74,54 @@ class DetailsModel extends ChangeNotifier {
         problem: switch (e.failure) {
           TargetFailure.signedOut => 'signed_out',
           TargetFailure.unreachable => 'unreachable',
+          _ => e.code ?? 'bad_response',
+        },
+        error: null,
+      );
+    }
+  }
+
+  /// A file as the body of a POST (the update package), streamed; the same answer shape as [post]. Only a channel that holds the
+  /// management right can ([UploadChannel]): the web build never gets here.
+  Future<
+    ({Map<String, dynamic>? body, String? problem, Map<String, dynamic>? error})
+  >
+  upload(
+    String name,
+    Stream<List<int>> data,
+    int length, {
+    String? fileName,
+    void Function(int sent)? onProgress,
+  }) async {
+    final c = _channel;
+    if (c is! UploadChannel) {
+      return (body: null, problem: 'unsupported', error: null);
+    }
+    try {
+      final r = await c.upload(
+        name,
+        data,
+        length,
+        fileName: fileName,
+        onProgress: onProgress,
+      );
+      final d = _decode(r);
+      if (r.status == 200 && d != null) {
+        return (body: d, problem: null, error: null);
+      }
+      return (
+        body: null,
+        problem:
+            (d?['error'] as String?) ??
+            (r.status == 401 ? 'signed_out' : 'http_${r.status}'),
+        error: d,
+      );
+    } on TargetError catch (e) {
+      return (
+        body: null,
+        problem: switch (e.failure) {
+          TargetFailure.signedOut => 'signed_out',
+          TargetFailure.unreachable => 'no_connection',
           _ => e.code ?? 'bad_response',
         },
         error: null,

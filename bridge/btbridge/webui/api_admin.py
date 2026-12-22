@@ -78,21 +78,27 @@ def security_token(ui, req, token):
     return _json({"ok": True})
 
 
-def security_password(ui, req, token):
-    from .server import COOKIE
+def change_password(ui, req) -> None:
+    """Checks and changes the owner password exactly as the classic form does (old password again, login back-off, strength rules);
+    ends every session and every app access. Shared by the web session route and the owner app's management route."""
     data = _body(req)
     old, new, confirm = _field(data, "old", str), _field(data, "new", str), _field(data, "confirm", str)
     if new != confirm:
         raise ApiError(400, "password_mismatch")
-    auth = ui.svc.auth
     try:
-        auth.change_password(old, new, client=req.client)
+        ui.svc.auth.change_password(old, new, client=req.client)
     except AuthError as e:
         if e.code == "rate_limited":
             raise ApiError(429, "rate_limited", retry_after=int(e.retry_after) + 1) from None
         if e.code.startswith("weak_password:"):
             raise ApiError(400, "weak_password", reasons=e.code.split(":", 1)[1].split(",")) from None
         raise ApiError(400, e.code) from None
+
+
+def security_password(ui, req, token):
+    from .server import COOKIE
+    change_password(ui, req)
+    auth = ui.svc.auth
     sid, csrf = auth.sessions.create()                         # all old sessions are gone; keep this browser signed in
     resp = _json({"ok": True, "new_csrf": csrf})
     resp.cookie(COOKIE, sid, req.secure)

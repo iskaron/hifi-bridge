@@ -54,6 +54,75 @@ const _live = <String, Map<String, String>>{
     'download_failed': 'Der Download wird hier nicht unterstützt.',
     'reload': 'Neu laden',
     'open_classic': 'Klassische Seite öffnen',
+    'manage.title': 'Verwaltung freischalten',
+    'manage.text':
+        'Diese App verwaltet die Bridge nur mit einer eigenen, getrennten Berechtigung. Sie wird erst nach Eingabe des Besitzer-Passworts erteilt, gilt nur für diese Bridge und dieses Telefon und lässt sich jederzeit hier oder in der Weboberfläche unter „Sicherheit“ widerrufen. Das Passwort wird nicht gespeichert; die Widgets bekommen die Berechtigung nie.',
+    'manage.password': 'Besitzer-Passwort',
+    'manage.button': 'Verwaltung auf diesem Telefon erlauben',
+    'manage.working': 'Wird freigeschaltet …',
+    'manage.done': 'Verwaltung freigeschaltet.',
+    'manage.hint':
+        'Diese Seite braucht die Verwaltungs-Berechtigung dieses Telefons.',
+    'manage.err.bad_password': 'Das Passwort ist falsch.',
+    'manage.err.rate_limited':
+        'Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.',
+    'manage.confirm':
+        'Dieses Telefon darf danach diese Bridge verwalten: Einstellungen, Sicherheit, Netzwerk, Updates und Backup. Das gilt, bis du es beendest oder das Passwort geändert wird. Freigeben?',
+    'manage.err.too_many_tokens':
+        'Diese Bridge hat die höchste Zahl an Verwaltungs-Zugängen (3) erreicht. Widerrufe in der Weboberfläche unter „Sicherheit“ einen Eintrag „Hi-Fi Bridge App …“, den du nicht mehr brauchst. Ein Telefon, das schon freigegeben ist, ersetzt seinen eigenen Zugang beim erneuten Freigeben selbst.',
+    'manage.err.grantUnknown':
+        'Die Antwort der Bridge ist ausgeblieben oder unbrauchbar. Die Freigabe ist möglicherweise trotzdem erfolgt und belegt dann einen von 3 Plätzen, ohne dass dieses Telefon den Zugang hat. Prüfe in der Weboberfläche unter „Sicherheit“, ob ein Eintrag „Hi-Fi Bridge App …“ hinzugekommen ist, den du nicht kennst, und widerrufe ihn. Danach kannst du erneut freigeben.',
+    'manage.err.setup_incomplete':
+        'Die Einrichtung der Bridge ist noch nicht abgeschlossen.',
+    'manage.err.upgradeRequired':
+        'Die Software dieser Bridge kennt die Verwaltung per App noch nicht. Aktualisiere sie über die Weboberfläche; Status, Kopplung und Wiedergabeziel funktionieren weiter.',
+    'manage.err.unreachable':
+        'Die Bridge ist nicht erreichbar. Das Passwort wurde nicht gesendet.',
+    'manage.err.timeout':
+        'Die Bridge antwortet nicht. Das Passwort wurde nicht gesendet.',
+    'manage.err.identityChanged':
+        'Unter dieser Adresse meldet sich eine andere Bridge. Das Passwort wurde nicht gesendet.',
+    'manage.err.certificateChanged':
+        'Das Zertifikat der Bridge hat sich geändert. Das Passwort wurde nicht gesendet.',
+    'manage.err.certificateInvalid':
+        'Das Zertifikat der Bridge ist nicht gültig. Das Passwort wurde nicht gesendet.',
+    'manage.err.proxyLogin':
+        'Etwas vor der Bridge verlangt eine Anmeldung. Das Passwort wurde nicht gesendet.',
+    'manage.err.proxyLoginSent':
+        'Etwas vor der Bridge hat die Anfrage samt Passwort mit einer Anmeldeforderung abgewiesen. Das Passwort wurde also gesendet, die Bridge hat die Anfrage vermutlich nicht erhalten. Prüfe in der Weboberfläche unter „Sicherheit“, ob ein neuer Eintrag „Hi-Fi Bridge App …“ entstanden ist.',
+    'manage.err.signedOut':
+        'Dieses Telefon ist bei der Bridge nicht mehr angemeldet. Bitte melde dich neu an.',
+    'manage.err.busy': 'Es läuft schon eine Anfrage.',
+    'manage.err.generic': 'Die Freigabe hat nicht geklappt ({code}).',
+    'manage.active.title': 'Verwaltung auf diesem Telefon',
+    'manage.active.text':
+        'Dieses Telefon darf diese Bridge verwalten. Das gilt nur hier; andere Telefone und die Widgets sind davon nicht betroffen.',
+    'manage.revoke': 'Verwaltung auf diesem Telefon beenden',
+    'manage.revoke.confirm':
+        'Die Verwaltung dieser Bridge auf diesem Telefon beenden? Du kannst sie später mit dem Passwort wieder erlauben.',
+    'manage.revoked': 'Die Verwaltung auf diesem Telefon ist beendet.',
+    'manage.revoke_unconfirmed':
+        'Die Bridge hat den Widerruf nicht bestätigt. Widerrufe den Zugang in der Weboberfläche unter „Sicherheit“.',
+    'file.error.too_large': 'Die Datei ist zu groß.',
+    'file.error.unreadable': 'Die Datei konnte nicht gelesen werden.',
+    'file.error.unwritable': 'Die Datei konnte nicht gespeichert werden.',
+    'file.error.unsupported':
+        'Dieses Gerät kann hier keine Dateien auswählen oder speichern.',
+    'file.error.busy': 'Es läuft schon eine Dateiauswahl.',
+    'file.error.not_text': 'Die Datei ist keine Textdatei.',
+    'file.error.no_connection':
+        'Die Verbindung wurde unterbrochen. Prüfe, ob die Bridge das Paket angenommen hat, bevor du es erneut sendest.',
+    'file.upload.choose': 'Paket auswählen und hochladen',
+    'file.upload.confirm':
+        '„{name}“ ({size}) an die Bridge senden und prüfen lassen? Installiert wird erst nach deiner Bestätigung.',
+    'file.upload.progress': 'Wird gesendet … {percent} %',
+    'file.import.choose': 'Sicherung auswählen und wiederherstellen',
+    'file.import.too_large': 'Die Sicherung ist zu groß (höchstens 256 KB).',
+    'file.import.signed_out':
+        'Das Besitzer-Passwort wurde wiederhergestellt: alle App-Zugänge sind beendet. Bitte melde dich neu an.',
+    'file.saved': 'Datei gespeichert.',
+    'file.cancelled': 'Abgebrochen. Es wurde nichts gespeichert.',
+    'diag.download.saved': 'Die Diagnosedatei wurde gespeichert.',
   },
   'en': {
     'loading': 'Loading status …',
@@ -96,6 +165,72 @@ const _live = <String, Map<String, String>>{
     'download_failed': 'Downloads are not supported here.',
     'reload': 'Reload',
     'open_classic': 'Open the classic page',
+    'manage.title': 'Unlock management',
+    'manage.text':
+        'This app manages the bridge only with its own, separate permission. It is granted only after you enter the owner password, applies to this bridge and this phone only, and can be revoked here or in the web interface under “Security” at any time. The password is not stored; the widgets never get this permission.',
+    'manage.password': 'Owner password',
+    'manage.button': 'Allow management on this phone',
+    'manage.working': 'Unlocking …',
+    'manage.done': 'Management unlocked.',
+    'manage.hint': 'This page needs this phone’s management permission.',
+    'manage.err.bad_password': 'The password is wrong.',
+    'manage.err.rate_limited':
+        'Too many attempts. Please wait a moment and try again.',
+    'manage.confirm':
+        'Afterwards this phone may manage this bridge: settings, security, network, updates and backup. This lasts until you end it or the password is changed. Allow it?',
+    'manage.err.too_many_tokens':
+        'This bridge has reached its maximum number of management accesses (3). In the web interface under “Security” revoke an entry “Hi-Fi Bridge App …” you no longer need. A phone that is already allowed replaces its own access when you allow it again.',
+    'manage.err.grantUnknown':
+        'The bridge’s answer did not arrive or could not be used. The access may have been created anyway and then takes one of 3 places without this phone having it. In the web interface under “Security” check whether an entry “Hi-Fi Bridge App …” you do not know has been added, and revoke it. Then you can allow it again.',
+    'manage.err.setup_incomplete': 'The bridge setup is not finished yet.',
+    'manage.err.upgradeRequired':
+        'This bridge’s software does not know management by app yet. Update it in the web interface; status, pairing and playback target keep working.',
+    'manage.err.unreachable':
+        'The bridge cannot be reached. The password was not sent.',
+    'manage.err.timeout':
+        'The bridge does not answer. The password was not sent.',
+    'manage.err.identityChanged':
+        'A different bridge answers at this address. The password was not sent.',
+    'manage.err.certificateChanged':
+        'The bridge’s certificate has changed. The password was not sent.',
+    'manage.err.certificateInvalid':
+        'The bridge’s certificate is not valid. The password was not sent.',
+    'manage.err.proxyLogin':
+        'Something in front of the bridge asks for a login. The password was not sent.',
+    'manage.err.proxyLoginSent':
+        'Something in front of the bridge rejected the request, password included, with a login demand. So the password was sent; the bridge probably did not receive the request. In the web interface under “Security” check whether a new entry “Hi-Fi Bridge App …” has appeared.',
+    'manage.err.signedOut':
+        'This phone is no longer signed in to the bridge. Please sign in again.',
+    'manage.err.busy': 'A request is already running.',
+    'manage.err.generic': 'Unlocking did not work ({code}).',
+    'manage.active.title': 'Management on this phone',
+    'manage.active.text':
+        'This phone may manage this bridge. This applies here only; other phones and the widgets are not affected.',
+    'manage.revoke': 'End management on this phone',
+    'manage.revoke.confirm':
+        'End management of this bridge on this phone? You can allow it again later with the password.',
+    'manage.revoked': 'Management on this phone has ended.',
+    'manage.revoke_unconfirmed':
+        'The bridge did not confirm the revocation. Revoke the access in the web interface under “Security”.',
+    'file.error.too_large': 'The file is too large.',
+    'file.error.unreadable': 'The file could not be read.',
+    'file.error.unwritable': 'The file could not be saved.',
+    'file.error.unsupported': 'This device cannot choose or save files here.',
+    'file.error.busy': 'A file choice is already open.',
+    'file.error.not_text': 'The file is not a text file.',
+    'file.error.no_connection':
+        'The connection was interrupted. Check whether the bridge accepted the package before sending it again.',
+    'file.upload.choose': 'Choose a package and upload',
+    'file.upload.confirm':
+        'Send “{name}” ({size}) to the bridge to be verified? Nothing is installed until you confirm.',
+    'file.upload.progress': 'Sending … {percent} %',
+    'file.import.choose': 'Choose a backup and restore',
+    'file.import.too_large': 'The backup is too large (256 KB at most).',
+    'file.import.signed_out':
+        'The owner password was restored: every app access has ended. Please sign in again.',
+    'file.saved': 'File saved.',
+    'file.cancelled': 'Cancelled. Nothing was saved.',
+    'diag.download.saved': 'The diagnostics file was saved.',
   },
 };
 

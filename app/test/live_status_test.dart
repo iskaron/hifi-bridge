@@ -585,17 +585,23 @@ void main() {
       },
     );
 
-    testWidgets('diagnostics: test sound, states, classic fallback link', (
-      tester,
-    ) async {
-      final h = await pump(tester, route: '/diagnostics');
-      await settle(tester);
-      expect(find.text(de('diag.states')), findsOneWidget);
-      await tapText(tester, de('action.test_sound'));
-      expect(h.bridge.count('POST diagnostics/test'), 1);
-      await tapText(tester, 'Klassische Oberfläche');
-      expect(h.classic, ['/diagnostics']);
-    });
+    testWidgets(
+      'diagnostics: test sound, states; no classic card while the details work',
+      (tester) async {
+        final h = await pump(tester, route: '/diagnostics');
+        await settle(tester);
+        expect(find.text(de('diag.states')), findsOneWidget);
+        await tapText(tester, de('action.test_sound'));
+        expect(h.bridge.count('POST diagnostics/test'), 1);
+        // log, diagnostic file and Lyrion check work here: no pointer to the classic page that would be wrong
+        expect(
+          find.textContaining('stehen in der klassischen Diagnose'),
+          findsNothing,
+        );
+        expect(find.text('Klassische Oberfläche'), findsNothing);
+        expect(h.classic, isEmpty);
+      },
+    );
 
     testWidgets(
       'settings: target opens the Flutter page, others the classic one',
@@ -1831,38 +1837,34 @@ void main() {
     }
   });
 
-  testWidgets(
-    'the app opens the shared UI from the System tab (token channel)',
-    (tester) async {
-      final bridge = FakeBridge();
-      bridge.status['now_playing'] = 'Aja';
-      final rig = Rig(mock: LiveMockApi(bridge));
-      await rig.addBridge('1', 'Kitchen');
-      tester.view.physicalSize = const Size(412, 915);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(HifiBridgeApp(services: rig.services));
-      await settle(tester);
-      addTearDown(() => tester.pumpWidget(const SizedBox()));
-      await tapText(tester, 'System');
-      await tapText(tester, 'Open status page (web design)');
-      await settle(tester);
-      expect(find.text('Aja'), findsOneWidget);
-      expect(
-        find.text('Log out'),
-        findsNothing,
-        reason: 'the app has no web session',
-      );
-      // a section without a page in the shared UI names the classic address
-      await tapText(tester, 'Settings');
-      await tapText(tester, 'MQTT / Home Assistant');
-      expect(find.byKey(const ValueKey('classic-url')), findsOneWidget);
-      expect(
-        tester
-            .widget<SelectableText>(find.byKey(const ValueKey('classic-url')))
-            .data,
-        endsWith('/settings/mqtt'),
-      );
-    },
-  );
+  testWidgets('the app opens the shared UI from the System tab (token channel)', (
+    tester,
+  ) async {
+    final bridge = FakeBridge();
+    bridge.status['now_playing'] = 'Aja';
+    final rig = Rig(mock: LiveMockApi(bridge));
+    await rig.addBridge('1', 'Kitchen');
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(HifiBridgeApp(services: rig.services));
+    await settle(tester);
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    await tapText(tester, 'System');
+    await tapText(tester, 'Open status page (web design)');
+    await settle(tester);
+    expect(find.text('Aja'), findsOneWidget);
+    expect(
+      find.text('Log out'),
+      findsNothing,
+      reason: 'the app has no web session',
+    );
+    // The management sections are in the app too (no browser, no address to copy): without the management right they ask for it,
+    // and nothing of that area is requested before.
+    await tapText(tester, 'Settings');
+    await tapText(tester, 'MQTT / Home Assistant');
+    expect(find.byKey(const ValueKey('classic-url')), findsNothing);
+    expect(find.byKey(const ValueKey('manage-unlock')), findsOneWidget);
+    expect(bridge.calls.where((c) => c.contains('settings/mqtt')), isEmpty);
+  });
 }

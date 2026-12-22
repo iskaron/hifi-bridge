@@ -25,8 +25,8 @@ class LiveStatusPort extends ChangeNotifier implements StatusPort {
     this._channel, {
     this.interval = const Duration(seconds: 2),
     this.maxBackoff = const Duration(seconds: 15),
-    this.testSoundAvailable = false,
-  });
+    bool testSoundAvailable = false,
+  }) : _testSound = testSoundAvailable;
 
   final JsonChannel _channel;
   final Duration interval;
@@ -265,13 +265,20 @@ class LiveStatusPort extends ChangeNotifier implements StatusPort {
   @override
   Future<ActionResult> closePairing() => _post('pairing', {'open': false});
 
-  /// False for the app's token channel (the bridge has no test-tone route for
-  /// tokens); true only for the web build's session channel.
+  /// True for the web build's session channel and for an app that holds the
+  /// bridge's management right (the test tone is a management function; no
+  /// other token reaches it). Follows the right when it is given or taken back.
   @override
-  final bool testSoundAvailable;
+  bool get testSoundAvailable => _testSound;
+  bool _testSound;
+  set testSoundAvailable(bool value) {
+    if (_testSound == value || _disposed) return;
+    _testSound = value;
+    notifyListeners();
+  }
 
   @override
-  Future<ActionResult> playTestSound() async => testSoundAvailable
+  Future<ActionResult> playTestSound() async => _testSound
       ? _post('diagnostics/test', {}, showsStatus: false)
       : 'test_sound_unavailable'; // nothing is sent
 

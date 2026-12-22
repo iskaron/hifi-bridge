@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'api.dart';
 import 'model.dart';
 import 'store.dart';
+import 'transport.dart' show Reply;
 import 'trust.dart' as trust;
 
 abstract class BridgeGateway {
@@ -17,6 +18,16 @@ abstract class BridgeGateway {
 
   /// Returns the bridge as stored afterwards. The password is not kept.
   Future<Bridge> signIn(Bridge bridge, String password, String label);
+
+  /// Asks the bridge for its management right for this phone: the owner password (never stored) and an explicit confirmation, over
+  /// the pinned connection of a bridge whose identity is the one signed in to. Replaces an earlier management token of this phone.
+  /// Throws [BridgeException] (`refused` with the bridge's code: `bad_password`, `rate_limited`, `too_many_tokens`, ...;
+  /// [Failure.upgradeRequired] for software without it).
+  Future<void> grantAdmin(Bridge bridge, String password, String label);
+
+  /// Ends the management token of this phone on the bridge, then forgets it. False when the bridge did not confirm that (the
+  /// warning about a token to revoke by hand is then kept, as for a sign-out).
+  Future<bool> revokeAdmin(Bridge bridge);
 
   /// Revokes the tokens over [bridge]'s address and pin, then forgets them.
   /// False when the bridge did not confirm that every one of them is invalid.
@@ -39,7 +50,13 @@ class HttpsGateway implements BridgeGateway {
   Future<BridgeApi?> open(Bridge bridge) async {
     await store.retireLegacySession(bridge.id);
     final token = await store.read(Secret.token, bridge.id);
-    if (token != null) return TokenApi(await _transport(bridge), token);
+    if (token != null) {
+      return TokenApi(
+        await _transport(bridge),
+        token,
+        adminToken: await store.read(Secret.adminToken, bridge.id),
+      );
+    }
     if (await store.upgradeRequired(bridge.id)) {
       throw const BridgeException(Failure.upgradeRequired);
     }
@@ -84,9 +101,12 @@ class HttpsGateway implements BridgeGateway {
     final replaced = [
       await store.read(Secret.widgetToken, bridge.id),
       await store.read(Secret.token, bridge.id),
+      await store.read(Secret.adminToken, bridge.id),
     ];
     await store.put(Secret.token, bridge.id, token);
     await store.put(Secret.widgetToken, bridge.id, widget);
+    // A new sign-in never carries the management right over: the owner grants it again (and it is never raised from these tokens).
+    await store.delete(Secret.adminToken, bridge.id);
     await store.clearUpgradeRequired(bridge.id);
     // Old tokens are only sent to a bridge whose identity was saved before and
     // is the same now (checked above); a first sign-in has nothing to confirm.
@@ -96,6 +116,116 @@ class HttpsGateway implements BridgeGateway {
       }
     }
     return updated;
+  }
+
+  @override
+  Future<void> grantAdmin(Bridge bridge, String password, String label) async {
+    final transport = await _transport(bridge);
+    final info = await transport.send('GET', '/api/v1/info');
+    if (info.status == 404) {
+      throw const BridgeException(Failure.upgradeRequired);
+    }
+    if (info.status != 200) {
+      throw const BridgeException(Failure.badResponse);
+    }
+    final id = info.json['bridge_id'];
+    if (id is! String || id.isEmpty) {
+      throw const BridgeException(Failure.badResponse);
+    }
+    // Before the password leaves the phone: only the bridge that was signed in to.
+    if (bridge.bridgeId == null || bridge.bridgeId != id) {
+      throw const BridgeException(Failure.identityChanged);
+    }
+    // The phone's own current management token is the proof that lets the bridge swap it for the new one even when all places are
+    // taken; it goes only to the bridge whose identity was just confirmed (above), never to another one.
+    final old = await store.read(Secret.adminToken, bridge.id);
+    final Reply reply;
+    try {
+      reply = await transport.send(
+        'POST',
+        '/api/v1/tokens/admin',
+        contentType: 'application/json',
+        body: utf8.encode(
+          jsonEncode({
+            'password': password,
+            'label': label,
+            'confirm': true,
+            'replaces': ?old,
+          }),
+        ),
+      );
+    } on BridgeException catch (e) {
+      // Once the request was handed to the connection, a timeout or a broken connection does not say whether the bridge made the
+      // access. Before that (connect, certificate, trust) it did not.
+      if (e.maybeSent &&
+          (e.failure == Failure.timeout || e.failure == Failure.unreachable)) {
+        throw const BridgeException(Failure.grantUnknown);
+      }
+      // Something in front of the bridge answered 401 to the request that carried the password: it was sent, to that something.
+      if (e.failure == Failure.proxyLogin) {
+        throw const BridgeException(Failure.proxyLogin, code: 'sent');
+      }
+      rethrow;
+    }
+    if (reply.status == 201) {
+      final token = reply.json['token'];
+      final scopes = reply.json['scopes'];
+      // Exactly the management right, nothing else is kept as one. The bridge made an access we cannot use: possibly orphaned.
+      if (token is! String ||
+          scopes is! List ||
+          scopes.length != 1 ||
+          scopes.first != adminScope) {
+        throw const BridgeException(Failure.grantUnknown);
+      }
+      await store.put(Secret.adminToken, bridge.id, token);
+      // A bridge that knows `replaces` swapped the old access itself; an older one did not.
+      if (old != null && reply.json['replaced'] != true) {
+        await _revoke(transport, old);
+      }
+      return;
+    }
+    String? code;
+    try {
+      code = reply.json['error'] as String?;
+    } on Object {
+      code = null;
+    }
+    // Without the route the software is older (404/405 without an error code of the bridge's API).
+    if (code == null && (reply.status == 404 || reply.status == 405)) {
+      throw const BridgeException(Failure.upgradeRequired);
+    }
+    if (code == 'not_found' || code == 'method') {
+      throw const BridgeException(Failure.upgradeRequired);
+    }
+    // A server error may come after the access was made.
+    if (reply.status >= 500) throw const BridgeException(Failure.grantUnknown);
+    throw BridgeException(Failure.refused, code: code);
+  }
+
+  @override
+  Future<bool> revokeAdmin(Bridge bridge) async {
+    var confirmed = true;
+    try {
+      final token = await store.read(Secret.adminToken, bridge.id);
+      if (token != null) {
+        final transport = await _transport(bridge);
+        if (await _sameBridge(transport, bridge)) {
+          try {
+            await TokenApi(transport, token).revoke();
+          } on BridgeException catch (e) {
+            // The identified bridge does not know the token any more: that is what ending it means.
+            confirmed = e.failure == Failure.signedOut;
+          }
+        } else {
+          confirmed = false;
+        }
+      }
+    } on Object {
+      confirmed = false;
+    }
+    confirmed = await store.settleRevocation(bridge.id, confirmed, bridge.name);
+    await store.delete(Secret.adminToken, bridge.id);
+    return confirmed;
   }
 
   /// Best effort: a token nobody keeps should not stay valid.
@@ -155,6 +285,7 @@ class HttpsGateway implements BridgeGateway {
       final tokens = [
         await store.read(Secret.widgetToken, bridge.id),
         await store.read(Secret.token, bridge.id),
+        await store.read(Secret.adminToken, bridge.id),
       ].nonNulls.toList();
       if (tokens.isNotEmpty) {
         final transport = await _transport(bridge);
@@ -180,7 +311,7 @@ class HttpsGateway implements BridgeGateway {
     // an unconfirmed revocation into a clean one, and a retry that finds no
     // token must still say so.
     confirmed = await store.settleRevocation(bridge.id, confirmed);
-    for (final s in [Secret.token, Secret.widgetToken]) {
+    for (final s in [Secret.token, Secret.widgetToken, Secret.adminToken]) {
       await store.delete(s, bridge.id);
     }
     return confirmed;

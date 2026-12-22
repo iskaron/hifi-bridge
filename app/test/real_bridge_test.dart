@@ -4,6 +4,7 @@
 /// throw-away instance only.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:hifi_bridge/src/api.dart';
 import 'package:hifi_bridge/src/gateway.dart';
 import 'package:hifi_bridge/src/model.dart';
 import 'package:hifi_bridge/src/store.dart';
+import 'package:hifi_bridge/src/target/manage_api.dart';
 
 import '../test_support/fakes.dart';
 
@@ -94,6 +96,71 @@ void main() {
 
       final page = await curl('/settings/security');
       expect(page, contains('Test (Widget)'));
+
+      // The management right: separate, only by the password, never from the other tokens.
+      final app = api as TokenApi;
+      expect(app.canManage, isFalse);
+      final locked = await app.targetChannel.call('settings/appearance');
+      expect(locked.status, 403, reason: 'not even sent without the right');
+      final direct = await app.raw('admin/settings/appearance');
+      expect(direct.status, 403);
+      expect(jsonDecode(direct.body), {'error': 'scope', 'required': 'admin'});
+      await expectLater(
+        gateway.grantAdmin(bridge, 'wrong password', 'Test'),
+        refused('bad_password'),
+      );
+      await gateway.grantAdmin(bridge, password, 'Test (Verwaltung)');
+      final manager = (await gateway.open(bridge))! as TokenApi;
+      expect(manager.canManage, isTrue);
+      final adminToken = (await store.read(Secret.adminToken, '1'))!;
+      expect(adminToken, isNot(await store.read(Secret.token, '1')));
+      // management token: the management area only
+      final admin = TokenApi(Transport(bridge), adminToken);
+      await expectLater(admin.status(), refused('scope'));
+      await expectLater(admin.setAudio(false), refused('scope'));
+      expect((await manager.targetChannel.call('status')).status, 200);
+      final channel = manager.targetChannel;
+      final theme = await channel.call('settings/appearance', {
+        'theme': 'dark',
+      });
+      expect(theme.status, 200);
+      expect(
+        (await channel.call('settings/appearance')).body,
+        contains('dark'),
+      );
+      expect((await channel.call('diagnostics/details')).status, 200);
+      expect((await channel.call('system/details')).status, 200);
+      expect((await channel.call('update/status')).status, 200);
+      final apps = await channel.call('security/apps');
+      expect(apps.body, contains('"admin"'));
+      expect(apps.body, isNot(contains(adminToken)));
+      // files: the backup goes out and comes back; an update bundle is refused by the simulated appliance (no update service)
+      final export = await channel.call('backup/export', {});
+      expect(export.status, 200);
+      final content = RegExp(r'"content":\s*"').hasMatch(export.body);
+      expect(content, isTrue);
+      final bad = await channel.call('backup/import', {'content': 'nope'});
+      expect(bad.status, 400);
+      final up = await (channel as UploadChannel).upload(
+        'update/upload',
+        Stream.value([1, 2, 3]),
+        3,
+        fileName: 'x.raucb',
+      );
+      expect(up.status, 409);
+      expect(await curl('/settings/security'), contains('Test (Verwaltung)'));
+      // giving it back: the bridge revokes it, the sign-in stays
+      expect(await gateway.revokeAdmin(bridge), isTrue);
+      // an API object that still holds the old token is refused by the bridge; a freshly opened one holds none
+      expect((await channel.call('settings/appearance')).status, 401);
+      final after = (await gateway.open(bridge))! as TokenApi;
+      expect(after.canManage, isFalse);
+      expect(
+        (await after.targetChannel.call('settings/appearance')).status,
+        403,
+      );
+      expect((await admin.raw('admin/info')).status, 401, reason: 'revoked');
+      expect((await app.status()).headline, isNotEmpty);
 
       final copy = TokenApi(
         Transport(bridge),

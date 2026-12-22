@@ -18,6 +18,11 @@ abstract class TargetSource {
   JsonChannel get targetChannel;
 }
 
+/// An API object that may hold the bridge's management right (the app's token API).
+abstract class ManageSource {
+  bool get canManage;
+}
+
 class JsonReply {
   const JsonReply(this.status, this.body);
   final int status;

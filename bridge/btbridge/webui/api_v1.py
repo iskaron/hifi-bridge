@@ -29,12 +29,12 @@ def _json(data, status: int = 200):
     return json_response(data, status)
 
 
-def _receive(req) -> bytes:
+def _receive(req, limit: int = MAX_JSON) -> bytes:
     """The raw body, read before any check: closing a socket with unread data resets it and the error answer gets lost.
     Bounded by MAX_JSON and the connection timeout."""
     from .server import BodyError
     try:
-        n = req.content_length(MAX_JSON)
+        n = req.content_length(limit)
     except BodyError as e:
         raise ApiError(e.status, "bad_body") from None
     raw = req.h.rfile.read(n) if n else b""
@@ -245,6 +245,8 @@ from . import api_network  # noqa: E402 - the Network pages: the same NetworkSer
 api_target.WEB_ROUTES.update(api_network.WEB_ROUTES)
 from . import api_update  # noqa: E402 - update + backup pages; upload/import stay classic
 api_target.WEB_ROUTES.update(api_update.WEB_ROUTES)
+from . import api_manage  # noqa: E402 - the owner app's separate "admin" right: the web session's functions behind one revocable token
+api_manage.install(api_target.WEB_ROUTES)
 
 
 def handle(ui, req, same_origin):
@@ -252,6 +254,8 @@ def handle(ui, req, same_origin):
     name = req.path[len(PREFIX):]
     method = "GET" if req.method == "HEAD" else req.method
     try:
+        if (method, name) in api_manage.STREAM:               # big or non-JSON bodies: authenticate first, then read
+            return api_manage.handle_stream(ui, req, same_origin, name)
         req.raw_body = _receive(req) if method == "POST" else b""
         route = ROUTES.get((method, name))
         if route is None:

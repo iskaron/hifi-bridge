@@ -27,6 +27,7 @@
  "apps.revoke.name": "Revoke access of {app}",
  "apps.revoke_all": "Revoke all",
  "apps.revoke_all.confirm": "Revoke the access of all apps?",
+ "apps.scope.admin": "Full management (app)",
  "apps.scope.control": "Playback permission",
  "apps.scope.manage": "Pairing and phones",
  "apps.scope.status": "Read status",

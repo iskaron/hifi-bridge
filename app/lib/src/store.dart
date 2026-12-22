@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -50,6 +51,10 @@ enum Secret {
   widgetToken,
 
   proxy,
+
+  /// The bridge's separate management right (`admin`), granted after an explicit owner password step. Only the app reads it; it is
+  /// never part of what the widgets get (see [widgetConfig]) and never replaces or widens [token].
+  adminToken,
 }
 
 class Preferences {
@@ -221,6 +226,22 @@ class BridgeStore {
     if (await _kv.read(_legacy(id)) == null) return;
     await _kv.write(_upgrade(id), '1');
     await _kv.delete(_legacy(id));
+  }
+
+  /// A short random tag of this installation (no device data, no account), kept so the entries of several phones differ in the
+  /// bridge's list of accesses. The same tag is used for every bridge on this phone; it identifies nothing outside it.
+  Future<String> installTag([math.Random? random]) async {
+    final known = await _kv.read('install_tag');
+    if (known != null && RegExp(r'^[A-HJ-NP-Z2-9]{4}$').hasMatch(known)) {
+      return known;
+    }
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
+    final r = random ?? math.Random.secure();
+    final tag = String.fromCharCodes([
+      for (var i = 0; i < 4; i++) letters.codeUnitAt(r.nextInt(letters.length)),
+    ]);
+    await _kv.write('install_tag', tag);
+    return tag;
   }
 
   /// True until the next sign-in of a bridge whose session was retired.

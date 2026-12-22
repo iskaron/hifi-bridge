@@ -7,11 +7,20 @@ import 'package:flutter/material.dart';
 
 import '../status_page/bridge_app.dart';
 import '../status_page/live_port.dart';
+import '../target/manage_api.dart';
 import '../target/target_api.dart';
 
 class LivePage extends StatefulWidget {
-  const LivePage({super.key, required this.channel, required this.baseUrl});
+  const LivePage({
+    super.key,
+    required this.channel,
+    required this.baseUrl,
+    this.manage,
+  });
   final JsonChannel channel;
+
+  /// The management right of this phone for this bridge: the pages that need it ask for it (the owner password, once).
+  final ManageControl? manage;
 
   /// `https://host:port`: the bridge's classic pages (fallback for sections
   /// that have no page in the shared UI yet) are named there, to open in a browser.
@@ -22,10 +31,28 @@ class LivePage extends StatefulWidget {
 }
 
 class _LivePageState extends State<LivePage> {
-  late final LiveStatusPort _port = LiveStatusPort(widget.channel);
+  late final ManageControl? _manage = widget.manage == null
+      ? null
+      : DistinctManage(widget.manage!);
+  late final LiveStatusPort _port = LiveStatusPort(
+    widget.channel,
+    testSoundAvailable: _manage?.unlocked ?? false,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _manage?.addListener(_manageChanged);
+  }
+
+  void _manageChanged() {
+    _port.testSoundAvailable = _manage?.unlocked ?? false;
+  }
 
   @override
   void dispose() {
+    _manage?.removeListener(_manageChanged);
+    (_manage as DistinctManage?)?.dispose();
     _port.dispose();
     super.dispose();
   }
@@ -54,6 +81,7 @@ class _LivePageState extends State<LivePage> {
         port: _port,
         channel: widget.channel,
         onOpenClassic: _classic,
+        manage: _manage,
       ),
     ),
   );

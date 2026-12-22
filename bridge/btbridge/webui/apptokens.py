@@ -23,7 +23,9 @@ from ..config.store import _atomic_write
 
 FILE_NAME = "api_tokens.json"
 SCOPES = ("status", "control", "manage")          # read; playback permission; pairing and paired phones
+ADMIN = "admin"                                   # full bridge management of the owner app: its own token, never part of SCOPES
 MAX_TOKENS = 30
+MAX_ADMIN = 3                                     # admin tokens per bridge (phones of the owner), counted within MAX_TOKENS
 MAX_LABEL = 40
 _LAST_USED_STEP_S = 3600                          # last use is written at most hourly (SD card wear)
 
@@ -118,6 +120,45 @@ class AppTokens:
                                    "created": int(self.clock()), "last_used": 0, "pw": self._binding() or ""}
             self._save()
             return f"hbt1.{ident}.{secret}", self._public(ident)
+
+    def _own_admin(self, token: str | None) -> str | None:
+        """The id of the admin token that ``token`` really is (id and secret match, scope ``admin``), else None. Caller holds the lock."""
+        parts = (token or "").split(".")
+        if len(parts) != 3 or parts[0] != "hbt1":
+            return None
+        t = self._tokens.get(parts[1])
+        if t is None or ADMIN not in t["scopes"] or not hmac.compare_digest(t["hash"], _digest(parts[2])):
+            return None
+        return parts[1]
+
+    def create_admin(self, label: str, replaces: str | None = None) -> tuple[str, dict]:
+        """The one way to get the management right: a token that holds ``admin`` and nothing else. It is only called after the owner
+        password was checked (api_manage.token_admin); ``create`` refuses the scope and no existing token is ever changed.
+
+        ``replaces``: the full admin token the phone holds now. Only if it proves to be a valid admin token of this bridge it is
+        swapped for the new one in one write, also when the limit is reached; the count never rises. Anything else (unknown, revoked,
+        wrong secret, not an admin token) is ignored: it never frees or touches any other token."""
+        with self._lock:
+            self._refresh()
+            self._prune()
+            old_id = self._own_admin(replaces)
+            old = self._tokens.pop(old_id) if old_id else None
+            ident = None
+            try:
+                if len(self._tokens) >= MAX_TOKENS or sum(ADMIN in t["scopes"] for t in self._tokens.values()) >= MAX_ADMIN:
+                    raise TokenLimit()
+                ident, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+                self._tokens[ident] = {"label": clean_label(label), "scopes": [ADMIN], "hash": _digest(secret),
+                                       "created": int(self.clock()), "last_used": 0, "pw": self._binding() or ""}
+                self._save()
+            except BaseException:
+                self._tokens.pop(ident, None)
+                if old is not None:
+                    self._tokens[old_id] = old
+                raise
+            record = self._public(ident)
+            record["replaced"] = old is not None
+            return f"hbt1.{ident}.{secret}", record
 
     def _public(self, ident: str) -> dict:
         t = self._tokens[ident]
