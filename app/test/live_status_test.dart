@@ -608,6 +608,12 @@ void main() {
         await settle(tester);
         expect(h.bridge.count('GET playback/targets'), 1);
         expect(find.byKey(const ValueKey('card-lyrion')), findsOneWidget);
+        // one shell (no second header), no "bridge page" button, Settings active
+        expect(find.text('Bridge-Seite'), findsNothing);
+        expect(find.byType(AppBar), findsNothing);
+        expect(find.text('‹ Einstellungen'), findsOneWidget);
+        await tapText(tester, '‹ Einstellungen');
+        expect(find.byKey(const ValueKey('section-target')), findsOneWidget);
       },
     );
   });

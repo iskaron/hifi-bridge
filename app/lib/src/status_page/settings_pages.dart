@@ -691,7 +691,7 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
           for (final c in options)
             Padding(
               padding: const EdgeInsets.only(bottom: .35 * rem),
-              child: _Radio(
+              child: WebRadio(
                 key: ValueKey('choice-${f.key}-$c'),
                 label: look.t('choice.${f.key}.$c'),
                 selected: current == c,
@@ -750,14 +750,18 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
 
 /// One radio-style option (`<select>` of the classic form, spread out so every
 /// choice is visible and reachable by touch and keyboard).
-class _Radio extends StatelessWidget {
-  const _Radio({
+class WebRadio extends StatelessWidget {
+  const WebRadio({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.subtitle,
   });
   final String label;
+
+  /// A second, muted line under [label].
+  final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
 
@@ -795,7 +799,16 @@ class _Radio extends StatelessWidget {
                   color: selected ? look.accent : look.muted,
                 ),
                 const SizedBox(width: .7 * rem),
-                Expanded(child: CssText(label, style: look.body)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CssText(label, style: look.body),
+                      if (subtitle != null)
+                        CssText(subtitle!, style: look.help),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

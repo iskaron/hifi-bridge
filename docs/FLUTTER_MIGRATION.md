@@ -110,7 +110,7 @@ The status page of the parity preview is now real, and the other pages of the ma
   after sign-out; an answer older than an action is dropped. States: loading, ready, offline (last values stay with the banner),
   signed out (button to the bridge's login), bridge too old, failed (with the bridge's error code).
 - `bridge_app.dart` `BridgeApp`: status, pairing (window, number comparison with allow/deny, paired phones with switch, rename,
-  forget), settings (overview), diagnostics (test sound in the web build only, states), system. "Playback target" is the existing `TargetPage`.
+  forget), settings (overview), diagnostics (test sound in the web build only, states), system. "Playback target" (`status_page/target_view.dart`, route `/settings/target`) is a settings page like Bluetooth: the same `BridgeWebShell` (brand, device name, "Settings" active), back link `‹ Settings`, headline and cards; Lyrion and UPnP/DLNA with their server, player and renderer choices are sub-views of it (back goes one level: sub-view, overview, settings; no second app bar, no "bridge page" button). The Android app's direct entry (System tab) opens the same views in `TargetShellPage` (shell on a route of its own; the system's back also goes one level). Logic, texts and rules are unchanged (`target/target_api.dart`, `target_text.dart`).
   Settings sections without a Flutter page open the classic page (web) or name its address (app). Setup, recovery, `/trust`,
   `/healthz` and the whole classic UI stay server-rendered and unchanged.
 - Second step (same day): the form pages **Playback, Bluetooth, Log (remote syslog) and Appearance** (`settings_pages.dart`,

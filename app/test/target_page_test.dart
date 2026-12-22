@@ -7,7 +7,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hifi_bridge/main.dart';
 import 'package:hifi_bridge/src/target/target_api.dart';
-import 'package:hifi_bridge/src/target/target_page.dart';
+import 'package:hifi_bridge/src/ui/app_theme.dart';
+import 'package:hifi_bridge/src/status_page/controls.dart';
+import 'package:hifi_bridge/src/status_page/target_view.dart';
 
 import '../test_support/fakes.dart';
 
@@ -105,10 +107,11 @@ Future<void> pumpPage(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: appTheme(Brightness.light),
       locale: Locale(lang),
       supportedLocales: const [Locale('de'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: TargetPage(api: TargetApi(ch)),
+      home: TargetShellPage(api: TargetApi(ch), deviceName: 'Küche'),
     ),
   );
   await settle(tester);
@@ -273,11 +276,8 @@ void main() {
       expect(find.text('Bitte das Ziel erneut auswählen.'), findsOneWidget);
       // the saved name is not repeated on this page
       expect(find.textContaining('Wohnzimmer + Arbeitszimmer'), findsNothing);
-      final save = find.widgetWithText(FilledButton, 'Ziel speichern');
-      expect(
-        tester.widget<FilledButton>(save).onPressed,
-        isNull,
-      ); // nothing selected
+      final save = find.widgetWithText(WebButton, 'Ziel speichern');
+      expect(tester.widget<WebButton>(save).onTap, isNull); // nothing selected
       await tap(tester, find.byKey(const ValueKey('entry-group:$arb')));
       await tap(tester, save);
       expect(
@@ -355,7 +355,7 @@ void main() {
     await tap(tester, find.text('Geräte suchen'));
     expect(ch.calls.last, 'POST dlna/search {}');
     await tap(tester, find.byKey(const ValueKey('renderer-Küche')));
-    await tap(tester, find.widgetWithText(FilledButton, 'Ziel speichern'));
+    await tap(tester, find.widgetWithText(WebButton, 'Ziel speichern'));
     expect(ch.calls.last, 'POST dlna/renderer {"id":"uuid:k"}');
     expect(ch.calls.where((c) => c.contains('activate')), isEmpty);
     expect(
@@ -421,6 +421,114 @@ void main() {
     );
   });
 
+  testWidgets('same shell as the Bluetooth settings: brand, nav, back link', (
+    tester,
+  ) async {
+    final ch = FakeChannel({
+      'playback/targets': (_) => FakeChannel.ok(overview()),
+    });
+    await pumpPage(tester, ch);
+    expect(find.text('KÜCHE'), findsOneWidget); // device name in the brand
+    expect(find.text('‹ Einstellungen'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing); // no foreign full-screen app bar
+    expect(find.text('Bridge-Seite'), findsNothing);
+    expect(find.text('Wiedergabeziel'), findsOneWidget);
+  });
+
+  testWidgets('back goes one level: sub-page -> overview -> app', (
+    tester,
+  ) async {
+    final ch = FakeChannel({
+      'playback/targets': (_) => FakeChannel.ok(overview()),
+      'lyrion/targets': (_) => FakeChannel.ok(liveList),
+    });
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(Brightness.light),
+        navigatorKey: nav,
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Scaffold(body: Text('app-home')),
+      ),
+    );
+    nav.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => TargetShellPage(api: TargetApi(ch), deviceName: 'K'),
+      ),
+    );
+    await settle(tester);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const ValueKey('card-lyrion')),
+        matching: find.text('Ziel ändern'),
+      ),
+    );
+    expect(find.text('Lyrion-Server & Player'), findsOneWidget);
+    expect(find.text('‹ Wiedergabeziel'), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-lyrion')), findsNothing);
+    // the system's back (Android) closes the sub-page first ...
+    await nav.currentState!.maybePop();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('card-lyrion')), findsOneWidget);
+    expect(find.text('app-home'), findsNothing);
+    // ... then the page; the back link does the same
+    await tap(tester, find.text('‹ Einstellungen'));
+    expect(find.text('app-home'), findsOneWidget);
+  });
+
+  testWidgets('the sub-page back link returns to the overview', (tester) async {
+    final ch = FakeChannel({
+      'playback/targets': (_) => FakeChannel.ok(overview()),
+    });
+    await pumpPage(tester, ch);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const ValueKey('card-dlna')),
+        matching: find.text('Ziel ändern'),
+      ),
+    );
+    expect(find.text('Geräte suchen'), findsOneWidget);
+    await tap(tester, find.text('‹ Wiedergabeziel'));
+    expect(find.byKey(const ValueKey('card-dlna')), findsOneWidget);
+    expect(ch.calls.where((c) => c == 'GET playback/targets').length, 2);
+  });
+
+  testWidgets('dark theme renders without overflow at 320 px', (tester) async {
+    final ch = FakeChannel({
+      'playback/targets': (_) => FakeChannel.ok(overview()),
+      'lyrion/targets': (_) => FakeChannel.ok(liveList),
+    });
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(Brightness.dark),
+        locale: const Locale('en'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: TargetShellPage(api: TargetApi(ch), deviceName: 'K'),
+      ),
+    );
+    await settle(tester);
+    expect(find.text('Playback target'), findsOneWidget);
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const ValueKey('card-lyrion')),
+        matching: find.text('Change target'),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the app reaches the screen from the System tab', (tester) async {
     final ch = FakeChannel({
       'playback/targets': (_) => FakeChannel.ok(overview()),
@@ -436,6 +544,8 @@ void main() {
     await tap(tester, find.text('System').last);
     await tap(tester, find.byKey(const ValueKey('open-target')));
     expect(find.byKey(const ValueKey('card-lyrion')), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing); // the shell, not a foreign bar
+    expect(find.text('‹ Settings'), findsOneWidget); // test locale: English
     expect(ch.calls, ['GET playback/targets']);
   });
 }

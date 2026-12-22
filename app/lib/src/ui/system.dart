@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../controller.dart';
 import '../l10n.dart';
 import '../status.dart';
-import '../target/target_page.dart';
+import '../status_page/target_view.dart';
 import 'live_page.dart';
 import 'common.dart';
 
@@ -109,7 +109,13 @@ class SystemPage extends StatelessWidget {
               child: OutlinedButton(
                 key: const ValueKey('open-target'),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => TargetPage(api: api)),
+                  MaterialPageRoute<void>(
+                    builder: (_) => TargetShellPage(
+                      api: api,
+                      deviceName: bridge.name,
+                      version: status.version,
+                    ),
+                  ),
                 ),
                 child: Text(s('system.target_settings.open')),
               ),

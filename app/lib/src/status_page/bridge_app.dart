@@ -5,15 +5,16 @@
 /// page of the bridge (the fallback that always stays).
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../target/target_api.dart';
-import '../target/target_page.dart';
 import '../theming.dart';
 import 'look.dart';
 import 'port.dart';
 import 'network_view.dart';
 import 'security_view.dart';
+import 'target_view.dart';
 import 'update_view.dart';
 import 'settings_pages.dart';
 import 'shell.dart';
@@ -30,7 +31,6 @@ class BridgeApp extends StatefulWidget {
     this.onSignIn,
     this.initialRoute = '/',
     this.sessionSettings = false,
-    this.targetActions = const [],
   });
 
   final StatusPort port;
@@ -50,7 +50,6 @@ class BridgeApp extends StatefulWidget {
 
   /// The web build's session may use `settings/<section>`; an app token may not.
   final bool sessionSettings;
-  final List<Widget> targetActions;
 
   @override
   State<BridgeApp> createState() => _BridgeAppState();
@@ -59,6 +58,7 @@ class BridgeApp extends StatefulWidget {
 class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
   late String _route = widget.initialRoute;
   Flash? _flash;
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -79,6 +79,7 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.port.setActive(false);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -91,6 +92,7 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
           '/settings',
           '/diagnostics',
           '/system',
+          '/settings/target',
         }.contains(route) ||
         (widget.sessionSettings &&
             route.startsWith('/settings/') &&
@@ -106,14 +108,11 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
 
   void _flashMessage(Flash f) => setState(() => _flash = f);
 
-  Future<void> _openTarget(Brightness b) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => TargetPage(
-        api: TargetApi(widget.channel),
-        actions: widget.targetActions,
-      ),
-    ),
-  );
+  /// The target pages' messages sit above a long page: show them.
+  void _targetFlash(Flash f) {
+    _flashMessage(f);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +147,14 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
                 onNavigate: _go,
                 onLogout: widget.onLogout,
                 flash: _flash,
+                scrollController: _scroll,
                 child: switch (_route) {
+                  '/settings/target' => TargetView(
+                    api: TargetApi(widget.channel),
+                    onFlash: _targetFlash,
+                    onBack: () => _go('/settings'),
+                    systemBack: !kIsWeb,
+                  ),
                   '/pairing' => PairingView(
                     port: widget.port,
                     channel: widget.channel,
@@ -205,9 +211,7 @@ class _BridgeAppState extends State<BridgeApp> with WidgetsBindingObserver {
                     sections: widget.sessionSettings
                         ? {...flutterSections, ...sessionSections}
                         : flutterSections,
-                    onOpenSection: (n) => n == 'target'
-                        ? _openTarget(brightness)
-                        : _go('/settings/$n'),
+                    onOpenSection: (n) => _go('/settings/$n'),
                     onOpenClassic: widget.onOpenClassic,
                   ),
                 },

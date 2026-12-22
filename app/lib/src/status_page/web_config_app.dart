@@ -199,14 +199,6 @@ class _WebConfigAppState extends State<WebConfigApp> {
                     sessionSettings: true,
                     onLogout: _logout,
                     onSignIn: () => widget.navigate(loginUrl),
-                    targetActions: [
-                      Builder(
-                        builder: (context) => TextButton(
-                          onPressed: () => _classic('/'),
-                          child: Text(T.of(context)('web.bridge_page')),
-                        ),
-                      ),
-                    ],
                   ),
                 )
               : null,
