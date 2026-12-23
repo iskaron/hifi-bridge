@@ -255,9 +255,17 @@ def rauc_info(conf: Path, bundle: Path, keyring: Path | None = None, check: bool
         die("RAUC printed no JSON")
 
 
-def verity_root(data: memoryview, salt: bytes, bs: int = 4096) -> str:
-    """dm-verity (version 1, SHA-256, 4096-byte blocks) root hash, computed here to check the payload independently of RAUC."""
-    level = [hashlib.sha256(salt + bytes(data[i:i + bs])).digest() for i in range(0, len(data), bs)]
+def verity_root(fh, size: int, salt: bytes, bs: int = 4096) -> str:
+    """dm-verity (version 1, SHA-256, 4096-byte blocks) root hash of the first `size` bytes of `fh`, streamed (a bundle can be hundreds of MB);
+    computed here to check the payload independently of RAUC."""
+    level = []
+    left = size
+    while left:
+        block = fh.read(bs)
+        if len(block) != min(bs, left):
+            die("the bundle ended inside the payload (truncated)")
+        level.append(hashlib.sha256(salt + block).digest())
+        left -= len(block)
     while True:
         blob = b"".join(level)
         blob += b"\0" * (-len(blob) % bs)
@@ -272,12 +280,17 @@ def check_payload(bundle: Path, info: dict) -> str:
     b = info.get("bundle") or {}
     if b.get("format") != "verity":
         die("not a verity bundle")
-    data = bundle.read_bytes()
-    sig = int.from_bytes(data[-8:], "big")
-    size = len(data) - 8 - sig - int(b["verity-size"])
-    if sig <= 0 or size <= 0 or size % 4096:
-        die("the bundle layout is inconsistent (truncated or modified)")
-    root = verity_root(memoryview(data)[:size], bytes.fromhex(b["verity-salt"]))
+    total = bundle.stat().st_size
+    with open(bundle, "rb") as fh:
+        if total < 16:
+            die("the bundle is too short")
+        fh.seek(total - 8)
+        sig = int.from_bytes(fh.read(8), "big")
+        size = total - 8 - sig - int(b["verity-size"])
+        if sig <= 0 or size <= 0 or size % 4096:
+            die("the bundle layout is inconsistent (truncated or modified)")
+        fh.seek(0)
+        root = verity_root(fh, size, bytes.fromhex(b["verity-salt"]))
     if root != b["verity-hash"]:
         die("the payload does not match the signed dm-verity hash - the bundle was modified")
     return root
@@ -448,8 +461,16 @@ def cmd_resign(a) -> None:
         check_name_and_version(before["update"]["compatible"], before["update"]["version"], a.expect_version, "input bundle")
         check_payload(src, before)
         part = tmp / "resigned.raucb"
-        run(["rauc", f"--conf={dev_conf}", "resign", f"--cert={KEYS / LEAF_PEM}", f"--key={KEYS / LEAF_KEY}",
-             f"--signing-keyring={KEYS / CA_PEM}", str(src), str(part)], {"RAUC_KEY_PASSPHRASE": pw})
+        # RAUC checks the payload of the INPUT only with exclusive access, which it grants on tmpfs/overlay but, in a container, not on a bind-mounted
+        # disk file system (found by CI: "unable to find mounted device for bundle"). So RAUC reads a copy on the container's tmpfs; the copy is
+        # compared with the pinned SHA-256 again. The output is written next to the final name, never to the tmpfs.
+        with tempfile.TemporaryDirectory(dir="/tmp") as t2:
+            work_in = Path(t2) / "input.raucb"
+            shutil.copyfile(src, work_in)
+            if sha256_file(work_in) != want:
+                die("the copy of the input bundle differs from the pinned SHA-256 (disk or memory problem) - not signing it")
+            run(["rauc", f"--conf={dev_conf}", "resign", f"--cert={KEYS / LEAF_PEM}", f"--key={KEYS / LEAF_KEY}",
+                 f"--signing-keyring={KEYS / CA_PEM}", str(work_in), str(part)], {"RAUC_KEY_PASSPHRASE": pw})
         after = rauc_info(rel_conf, part, KEYS / CA_PEM)
         if bundle_identity(before) != bundle_identity(after):
             die("the re-signed bundle differs from the input in more than the signature - discarded")

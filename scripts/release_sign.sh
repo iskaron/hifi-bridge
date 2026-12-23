@@ -16,6 +16,8 @@
 # --keys DIR : the private key directory (mode 0700, owned by you, OUTSIDE any git work tree). --io DIR : directory with the files named by the
 # other options (plain file names inside it) and the place where results are written. Optional: --passphrase-file FILE (throw-away
 # rehearsals only: mode 0600, outside the repository); without it the passphrase is asked on the terminal.
+# HIFI_RELEASE_TMPFS (default 1536m) and HIFI_RELEASE_MEMORY (3g): the container's scratch space (a copy of the input bundle lives there) and memory limit;
+# raise them for a bundle larger than about 700 MB.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"
@@ -54,8 +56,8 @@ private_dir() {	# mode 0700, mine
 	outside_repo "$d" "key directory"
 }
 
-DOCKER=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 1g
-	-u "$(id -u):$(id -g)" -e HOME=/tmp --tmpfs "/tmp:rw,nosuid,size=512m" -e PYTHONDONTWRITEBYTECODE=1
+DOCKER=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory "${HIFI_RELEASE_MEMORY:-3g}"
+	-u "$(id -u):$(id -g)" -e HOME=/tmp --tmpfs "/tmp:rw,nosuid,size=${HIFI_RELEASE_TMPFS:-1536m}" -e PYTHONDONTWRITEBYTECODE=1
 	-v "$REPO/os/tools/release_sign.py:/app/release_sign.py:ro" -v "$REPO/bridge:/app/bridge:ro" -v "$REPO/flashtool:/app/flashtool:ro"
 	-e PYTHONPATH=/app/bridge:/app/flashtool)
 

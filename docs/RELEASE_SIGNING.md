@@ -119,6 +119,10 @@ scripts/release_sign.sh sign-manifest --keys ~/hifi-release-keys --io ~/io --man
 Rename the result to the published asset name `hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.1.raucb` (the `release-` prefix only keeps the input
 apart; the name must not be the input's). Carry back only: the re-signed bundle (+ `.sha256`), the `.manifest.json.sig` and `public/`.
 
+RAUC verifies the payload of the **input** bundle only with exclusive access to it, which it grants on tmpfs/overlay but not on a bind-mounted disk
+file system inside a container (found by CI: `unable to find mounted device for bundle`). `resign` therefore lets RAUC read a copy on the container's
+tmpfs (re-checked against the pinned SHA-256); for a bundle larger than about 700 MB raise `HIFI_RELEASE_TMPFS` (default 1536m) and `HIFI_RELEASE_MEMORY` (3g).
+
 `resign` refuses, among others: a SHA-256 or version other than the one you state; an input that RAUC does not verify against the
 development CA you name (wrong CA, no `codeSigning` purpose, damaged); an input whose payload does not match its signed dm-verity hash (RAUC's
 own `info` accepts that; the tool recomputes the hash tree); an input already signed by the release CA; a `-dev`, malformed or non-official
@@ -156,7 +160,7 @@ manifest-signing.pub.pem -signature <m>.sig <m>`, `openssl x509 -noout -fingerpr
 ## 11. Tested and not tested
 | Statement | Evidence |
 |---|---|
-| init/resign/sign-manifest/verify/import with throw-away CAs, real RAUC 1.13 and OpenSSL; refusals for manipulation (payload, signature, truncation, appended data), wrong CA, development CA, wrong SHA-256/version/passphrase, mixed-up files, expired/short-lived/foreign certificates, existing outputs, unsafe names, private key or several certificates in an import | `tests/os/test_release_sign.py` (36 tests) |
+| init/resign/sign-manifest/verify/import with throw-away CAs, real RAUC 1.13 and OpenSSL; refusals for manipulation (payload, signature, truncation, appended data), wrong CA, development CA, wrong SHA-256/version/passphrase, mixed-up files, expired/short-lived/foreign certificates, existing outputs, unsafe names, private key or several certificates in an import | `tests/os/test_release_sign.py` (37 tests) |
 | The same through the real wrapper in the isolated container (`--network none`, read-only, no capabilities), key directory rules (mode, inside the repository, command-line passphrase), the release-build guard | `scripts/test_release_rehearsal.sh` (52 checks; part of `scripts/run_os.sh` and the `os-and-flashtool` CI job) |
 | The dm-verity root hash computed here equals RAUC's, also for a three-level hash tree | `tests/os/test_release_sign.py` |
 | The flash tool accepts a manifest signed this way; its key fingerprint equals the one the tool prints | `tests/os/test_release_sign.py` |

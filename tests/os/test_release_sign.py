@@ -155,6 +155,23 @@ def test_full_flow_with_a_throw_away_ca(w, capsys):
     w.tool("check-ca", "--file", "release-ca.pem", "--expect-sha256", w.ca_fp(), capsys=capsys, match="release CA OK")
 
 
+def test_rauc_reads_a_copy_on_tmpfs_not_the_disk_file(w, capsys, monkeypatch):
+    """CI found: RAUC refuses to check the payload of a bundle on a bind-mounted disk file system in a container ("unable to find mounted device").
+    The tool must hand RAUC a copy under /tmp (tmpfs in the real container) and still produce the same result."""
+    w.init(capsys)
+    bundle, devca = w.dev_bundle()
+    seen = []
+    real = RS.run
+
+    def spy(argv, *a, **k):
+        if argv[:1] == ["rauc"] and "resign" in argv:
+            seen.append([x for x in argv if x.endswith(".raucb")])
+        return real(argv, *a, **k)
+    monkeypatch.setattr(RS, "run", spy)
+    w.tool(*resign_args(w, BUNDLE, devca), capsys=capsys)
+    assert len(seen) == 1 and seen[0][0].startswith("/tmp/") and not seen[0][0].startswith(str(w.io)) and seen[0][1].startswith(str(w.io))
+
+
 def test_routine_signing_needs_no_ca_key(w, capsys):
     """The recommended routine: the CA key goes to cold storage; the signing directory holds the leaf key and the two certificates only."""
     w.init(capsys)
