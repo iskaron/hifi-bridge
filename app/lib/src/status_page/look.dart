@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theming.dart';
+import '../ui/brand.dart';
 import 'strings.g.dart';
 
 const double rem = 16;
@@ -22,12 +23,16 @@ double cssBlur(double blur) => math.max(0, (blur / 2 - 0.5) / 0.57735);
 
 @immutable
 class WebLook {
-  WebLook(this.spec, this.brightness, {this.lang = 'de'})
+  WebLook(this.spec, this.brightness, {this.lang = 'de', this.native = false})
     : _strings = statusStrings[lang] ?? statusStrings['en']!;
 
   final ThemeSpec spec;
   final Brightness brightness;
   final String lang;
+
+  /// The Android app's own design: the same pages and models, drawn with the app's Material components, type and colours (no web
+  /// frame, no pixel replica of the CSS). The web build never sets it.
+  final bool native;
   final Map<String, String> _strings;
 
   Color _t(String name) => spec.token(brightness, name);
@@ -75,21 +80,30 @@ class WebLook {
         ];
 
   /// `body { font: 16px/1.55 var(--sans) }`.
-  TextStyle get body => TextStyle(
-    fontFamily: fontFamily,
-    fontSize: rem,
-    height: 1.55,
-    color: ink,
-    fontWeight: FontWeight.w400,
-    leadingDistribution: TextLeadingDistribution.even,
-  );
+  TextStyle get body => native
+      ? TextStyle(
+          fontSize: .95 * rem,
+          height: 1.35,
+          color: ink,
+          fontWeight: FontWeight.w400,
+        )
+      : TextStyle(
+          fontFamily: fontFamily,
+          fontSize: rem,
+          height: 1.55,
+          color: ink,
+          fontWeight: FontWeight.w400,
+          leadingDistribution: TextLeadingDistribution.even,
+        );
 
   /// `h2`: 1.15rem, weight 600 (Liberation Sans has 400 and 700; browsers use 700).
-  TextStyle get h2 => body.copyWith(
-    fontSize: 1.15 * rem,
-    fontWeight: FontWeight.w700,
-    letterSpacing: .005 * 1.15 * rem,
-  );
+  TextStyle get h2 => native
+      ? body.copyWith(fontSize: 1.05 * rem, fontWeight: FontWeight.w600)
+      : body.copyWith(
+          fontSize: 1.15 * rem,
+          fontWeight: FontWeight.w700,
+          letterSpacing: .005 * 1.15 * rem,
+        );
 
   /// `.eyebrow`, `.facts dt`, `.metrics dt`: small caps-like labels.
   TextStyle label({double spacing = .1}) => body.copyWith(
@@ -126,6 +140,20 @@ class WebLook {
 
   static WebLook of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WebLookScope>()!.look;
+
+  /// The look of the Android app: the user's theme (the tokens the Material theme was built from) in the app's own design.
+  static WebLook forApp(BuildContext context) {
+    final theme = Theme.of(context);
+    final lang = Localizations.localeOf(context).languageCode == 'en'
+        ? 'en'
+        : 'de';
+    return WebLook(
+      theme.extension<Brand>()?.spec ?? ThemeSpec.builtIn('spectrum'),
+      theme.brightness,
+      lang: lang,
+      native: true,
+    );
+  }
 }
 
 class WebLookScope extends InheritedWidget {
@@ -136,6 +164,7 @@ class WebLookScope extends InheritedWidget {
   bool updateShouldNotify(WebLookScope old) =>
       old.look.spec != look.spec ||
       old.look.brightness != look.brightness ||
+      old.look.native != look.native ||
       old.look.lang != look.lang;
 }
 
@@ -211,6 +240,27 @@ class CssText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context
+            .dependOnInheritedWidgetOfExactType<WebLookScope>()
+            ?.look
+            .native ??
+        false) {
+      return text != null
+          ? Text(
+              text!,
+              style: style,
+              textAlign: textAlign,
+              semanticsLabel: semanticsLabel,
+              softWrap: softWrap,
+            )
+          : Text.rich(
+              span!,
+              style: style,
+              textAlign: textAlign,
+              semanticsLabel: semanticsLabel,
+              softWrap: softWrap,
+            );
+    }
     final s = DefaultTextStyle.of(context).style.merge(style);
     final size = s.fontSize ?? rem;
     final line = size * (s.height ?? 1);

@@ -5,8 +5,12 @@ import '../controller.dart';
 import '../l10n.dart';
 import 'common.dart';
 import 'devices.dart';
+import 'bridge_session.dart';
+import 'native_pages.dart';
 import 'overview.dart';
+import 'settings_tab.dart';
 import 'system.dart';
+import 'tab_bar.dart';
 
 /// The pages of the selected bridge with all their states: loading, signed
 /// out, certificate changed, offline, stale.
@@ -15,11 +19,19 @@ class BridgeView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.page,
-    required this.onPage,
+    required this.sessionOf,
+    required this.open,
   });
   final BridgeController controller;
+
+  /// The selected tab: [AppTab].
   final int page;
-  final ValueChanged<int> onPage;
+
+  /// The shared pages of this bridge (settings, diagnostics, target); null while it has none.
+  final BridgeSession? Function() sessionOf;
+
+  /// Pushes a page over the tabs; it returns here when that page is left.
+  final Future<void> Function(Widget page) open;
 
   @override
   State<BridgeView> createState() => _BridgeViewState();
@@ -141,13 +153,31 @@ class _BridgeViewState extends State<BridgeView> {
             ],
           );
         }
-        return switch (widget.page) {
-          1 => Devices(controller: c, top: top),
-          2 => SystemPage(controller: c, top: top),
-          _ => Overview(
+        final session = widget.sessionOf();
+        return switch (AppTab.values[widget.page]) {
+          AppTab.devices => Devices(controller: c, top: top),
+          AppTab.settings => SettingsTab(
+            controller: c,
+            session: session,
+            top: top,
+            open: widget.open,
+          ),
+          AppTab.system => SystemPage(
             controller: c,
             top: top,
-            onPairing: () => widget.onPage(1),
+            session: session,
+          ),
+          AppTab.overview => Overview(
+            controller: c,
+            top: top,
+            onTarget: session == null
+                ? null
+                : () => widget.open(
+                    NativeRoutePage(
+                      session: session,
+                      route: '/settings/target',
+                    ),
+                  ),
           ),
         };
       },

@@ -308,6 +308,35 @@ class WebCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
+    if (look.native) {
+      // The app's cards: Material card, the theme's shape; the active one is outlined in the accent.
+      return Card(
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: border == null
+              ? BorderSide.none
+              : BorderSide(color: border!, width: 2),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(rem),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: .6 * rem),
+                  child: Semantics(
+                    header: true,
+                    child: Text(title!, style: look.h2),
+                  ),
+                ),
+              ...children,
+            ],
+          ),
+        ),
+      );
+    }
     final compact = MediaQuery.sizeOf(context).width <= 380;
     return Container(
       padding: EdgeInsets.all((compact ? .85 : 1.25) * rem),

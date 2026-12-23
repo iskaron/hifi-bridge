@@ -39,6 +39,8 @@ const _live = <String, Map<String, String>>{
         'Dieser Bereich ist noch nicht in der neuen Oberfläche; er öffnet sich in der klassischen Ansicht.',
     'settings.here': 'In dieser Oberfläche',
     'settings.classic': 'Klassische Ansicht',
+    'diag.test.needs_manage':
+        'Der Testton braucht die Verwaltungsfreigabe dieses Telefons. Oben erlauben, dann hier abspielen.',
     'diag.classic':
         'Protokoll, Diagnosedatei und Prüfung der Lyrion-Verbindung stehen in der klassischen Diagnose.',
     'pairing.available':
@@ -150,6 +152,8 @@ const _live = <String, Map<String, String>>{
         'This section is not in the new interface yet; it opens in the classic view.',
     'settings.here': 'In this interface',
     'settings.classic': 'Classic view',
+    'diag.test.needs_manage':
+        'The test sound needs this phone\'s management permission. Allow it above, then play it here.',
     'diag.classic':
         'Log, diagnostics file and the Lyrion connection check are in the classic diagnostics.',
     'pairing.available':

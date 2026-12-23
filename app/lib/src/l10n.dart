@@ -38,6 +38,7 @@ const Map<String, (String, String)> texts = {
   'app': ('Hi-Fi Bridge', 'Hi-Fi Bridge'),
   'nav.overview': ('Overview', 'Übersicht'),
   'nav.devices': ('Phones', 'Telefone'),
+  'nav.settings': ('Settings', 'Einstellungen'),
   'nav.system': ('System', 'System'),
   'cancel': ('Cancel', 'Abbrechen'),
   'save': ('Save', 'Speichern'),
@@ -51,7 +52,7 @@ const Map<String, (String, String)> texts = {
   ),
   'bridge.add': ('Add bridge', 'Bridge hinzufügen'),
   'bridge.select': ('Choose bridge', 'Bridge wählen'),
-  'bridge.settings': ('Bridge settings', 'Bridge-Einstellungen'),
+  'bridge.settings': ('Edit connection', 'Verbindung bearbeiten'),
   'storage.error': (
     'The secure storage cannot be read.',
     'Der sichere Speicher kann nicht gelesen werden.',
@@ -221,6 +222,7 @@ const Map<String, (String, String)> texts = {
   'phone.connected': ('Connected phone', 'Verbundenes Telefon'),
   'phone.none': ('No phone connected', 'Kein Telefon verbunden'),
   'target': ('Plays on', 'Spielt auf'),
+  'target.none': ('Not chosen yet', 'Noch nicht gewählt'),
   'audio.title': ('Playback permission', 'Wiedergabe-Freigabe'),
   'audio.allowed': (
     'Phones may play on the speakers.',
@@ -249,6 +251,22 @@ const Map<String, (String, String)> texts = {
     'Offen für „{name}“ · noch {s} s',
   ),
   'pairing.start': ('Pair a phone', 'Telefon koppeln'),
+  'pairing.nowOpen': (
+    'The bridge reports: pairing is open.',
+    'Die Bridge meldet: Die Kopplung ist geöffnet.',
+  ),
+  'pairing.nowClosed': (
+    'The bridge reports: pairing is closed.',
+    'Die Bridge meldet: Die Kopplung ist geschlossen.',
+  ),
+  'pairing.notOpened': (
+    'The bridge did not open pairing.',
+    'Die Bridge hat die Kopplung nicht geöffnet.',
+  ),
+  'pairing.notClosed': (
+    'The bridge did not close pairing.',
+    'Die Bridge hat die Kopplung nicht geschlossen.',
+  ),
   'pairing.stop': ('Close pairing', 'Kopplung schließen'),
   'pairing.request': (
     '{device} wants to pair. Is this number shown on the phone?',
@@ -282,6 +300,10 @@ const Map<String, (String, String)> texts = {
   'device.switchOff': ('Switch off', 'Ausschalten'),
   'device.label': ('Name shown', 'Angezeigter Name'),
 
+  'settings.unavailable': (
+    'This bridge offers no settings for the app. Sign in, or update the bridge software.',
+    'Diese Bridge bietet der App keine Einstellungen an. Melden Sie sich an oder aktualisieren Sie die Bridge-Software.',
+  ),
   'system.title': ('Device', 'Gerät'),
   'system.version': ('Software', 'Software'),
   'system.uptime': ('Running for', 'Läuft seit'),
@@ -295,15 +317,6 @@ const Map<String, (String, String)> texts = {
   'system.lyrion': ('Lyrion server', 'Lyrion-Server'),
   'system.backend': ('Playback system', 'Wiedergabesystem'),
   'system.target_settings': ('Playback target', 'Wiedergabeziel'),
-  'system.target_settings.open': (
-    'Change playback target',
-    'Wiedergabeziel ändern',
-  ),
-  'system.live': ('Bridge pages', 'Bridge-Seiten'),
-  'system.live.open': (
-    'Open status page (web design)',
-    'Statusseite öffnen (Web-Design)',
-  ),
   'backend.lyrion': ('Lyrion', 'Lyrion'),
   'backend.dlna': ('UPnP/DLNA', 'UPnP/DLNA'),
   'backend.unknown': ('Unknown', 'Unbekannt'),

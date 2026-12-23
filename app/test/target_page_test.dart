@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hifi_bridge/main.dart';
 import 'package:hifi_bridge/src/target/target_api.dart';
 import 'package:hifi_bridge/src/ui/app_theme.dart';
 import 'package:hifi_bridge/src/status_page/controls.dart';
@@ -527,25 +526,5 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the app reaches the screen from the System tab', (tester) async {
-    final ch = FakeChannel({
-      'playback/targets': (_) => FakeChannel.ok(overview()),
-    });
-    final rig = Rig(mock: TargetMockApi(ch));
-    await rig.addBridge('1', 'Kitchen');
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(HifiBridgeApp(services: rig.services));
-    await settle(tester);
-    addTearDown(() => tester.pumpWidget(const SizedBox()));
-    await tap(tester, find.text('System').last);
-    await tap(tester, find.byKey(const ValueKey('open-target')));
-    expect(find.byKey(const ValueKey('card-lyrion')), findsOneWidget);
-    expect(find.byType(AppBar), findsNothing); // the shell, not a foreign bar
-    expect(find.text('‹ Settings'), findsOneWidget); // test locale: English
-    expect(ch.calls, ['GET playback/targets']);
   });
 }

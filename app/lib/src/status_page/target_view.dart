@@ -13,60 +13,31 @@ import '../target/target_l10n.dart';
 import '../target/target_text.dart';
 import '../theming.dart';
 import 'controls.dart';
+import 'form_widgets.dart';
 import 'live_strings.dart';
 import 'look.dart';
 import 'settings_pages.dart' show WebRadio;
 import 'shell.dart';
 import 'status_page.dart';
 
-Widget _head(WebLook look, String title) => Padding(
-  padding: const EdgeInsets.only(bottom: rem),
-  child: Semantics(
-    header: true,
-    child: CssText(
-      title,
-      style: look.body.copyWith(
-        fontSize: 1.7 * rem,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  ),
-);
+Widget _head(WebLook look, String title) => pageTitle(look, title);
 
-Widget _back(WebLook look, String label, VoidCallback onTap) => Padding(
-  padding: const EdgeInsets.only(bottom: rem),
-  child: Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: TextLink(
-      key: const ValueKey('settings-back'),
-      label: '‹ $label',
-      onTap: onTap,
-    ),
-  ),
-);
+/// The back link of the web UI; the app has the system's back.
+Widget _back(WebLook look, String label, VoidCallback onTap) => look.native
+    ? const SizedBox.shrink()
+    : Padding(
+        padding: const EdgeInsets.only(bottom: rem),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextLink(
+            key: const ValueKey('settings-back'),
+            label: '‹ $label',
+            onTap: onTap,
+          ),
+        ),
+      );
 
-InputDecoration _decoration(WebLook look) => InputDecoration(
-  isDense: true,
-  filled: true,
-  fillColor: look.raised,
-  errorStyle: look.help.copyWith(color: look.danger),
-  enabledBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(8),
-    borderSide: BorderSide(color: look.line),
-  ),
-  focusedBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(8),
-    borderSide: BorderSide(color: look.accent, width: 2),
-  ),
-  errorBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(8),
-    borderSide: BorderSide(color: look.danger),
-  ),
-  focusedErrorBorder: OutlineInputBorder(
-    borderRadius: BorderRadius.circular(8),
-    borderSide: BorderSide(color: look.danger, width: 2),
-  ),
-);
+InputDecoration _decoration(WebLook look) => webDecoration(look);
 
 Widget _gap([double h = .75]) => SizedBox(height: h * rem);
 
@@ -155,7 +126,23 @@ class _TargetViewState extends State<TargetView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _back(look, t('title'), _closeSub),
-          _head(look, t(sub == System.lyrion ? 'lyrion.title' : 'dlna.title')),
+          if (look.native)
+            // the bar names the page; the level below it names itself
+            Padding(
+              padding: const EdgeInsets.only(bottom: .6 * rem),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  t(sub == System.lyrion ? 'lyrion.title' : 'dlna.title'),
+                  style: look.h2,
+                ),
+              ),
+            )
+          else
+            _head(
+              look,
+              t(sub == System.lyrion ? 'lyrion.title' : 'dlna.title'),
+            ),
           if (sub == System.lyrion)
             LyrionTargetView(
               api: widget.api,

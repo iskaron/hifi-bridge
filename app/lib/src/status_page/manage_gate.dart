@@ -151,6 +151,8 @@ class _ManageActiveCardState extends State<ManageActiveCard> {
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
     return WebCard(
+      // the app marks the held right with the accent outline
+      border: look.native ? look.accent : null,
       title: look.l('manage.active.title'),
       children: [
         CssText(look.l('manage.active.text'), style: look.help),

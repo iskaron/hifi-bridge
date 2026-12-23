@@ -33,6 +33,60 @@ Future<bool> askConfirm(BuildContext context, String text) async {
       false;
 }
 
+/// The decoration of every text field of these pages: the web UI's filled field, or the app's own outlined one.
+InputDecoration webDecoration(WebLook look, {String? hint}) {
+  if (look.native) {
+    return InputDecoration(
+      isDense: true,
+      counterText: '',
+      helperText: hint,
+      helperMaxLines: 3,
+      errorStyle: look.help.copyWith(color: look.danger),
+    );
+  }
+  return InputDecoration(
+    isDense: true,
+    counterText: '',
+    helperText: hint,
+    filled: true,
+    fillColor: look.raised,
+    errorStyle: look.help.copyWith(color: look.danger),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: look.line),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: look.accent, width: 2),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: look.danger),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: look.danger, width: 2),
+    ),
+  );
+}
+
+/// The page's own headline of the web UI; the app shows the title in its bar or tab instead.
+Widget pageTitle(WebLook look, String text) => look.native
+    ? const SizedBox.shrink()
+    : Padding(
+        padding: const EdgeInsets.only(bottom: rem),
+        child: Semantics(
+          header: true,
+          child: CssText(
+            text,
+            style: look.body.copyWith(
+              fontSize: 1.7 * rem,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+
 /// A label above a text field, named for screen readers; [secret] hides the
 /// text and keeps it out of suggestions.
 class WebField extends StatelessWidget {
@@ -83,21 +137,7 @@ class WebField extends StatelessWidget {
                   : TextInputType.text,
               style: look.body,
               onChanged: onChanged,
-              decoration: InputDecoration(
-                isDense: true,
-                counterText: '',
-                helperText: hint,
-                filled: true,
-                fillColor: look.raised,
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: look.line),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: look.accent, width: 2),
-                ),
-              ),
+              decoration: webDecoration(look, hint: hint),
             ),
           ),
           if (help != null) WebHelp(help!),
@@ -116,6 +156,8 @@ class PageHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
+    // The app has the system's back and its bar's title.
+    if (look.native) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -130,19 +172,7 @@ class PageHead extends StatelessWidget {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: rem),
-          child: Semantics(
-            header: true,
-            child: CssText(
-              title,
-              style: look.body.copyWith(
-                fontSize: 1.7 * rem,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
+        pageTitle(look, title),
       ],
     );
   }

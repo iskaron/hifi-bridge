@@ -7,6 +7,7 @@ import '../l10n.dart';
 import '../model.dart';
 import '../services.dart';
 import '../store.dart';
+import 'bridge_actions.dart';
 import 'common.dart';
 
 /// Pops the id of the added bridge.
@@ -292,31 +293,9 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
     }
   }
 
-  /// Revokes over the old address, then answers for this and any earlier step
-  /// that the bridge did not confirm.
-  Future<bool> _signOut() async {
-    var confirmed = false;
-    try {
-      confirmed = await widget.services.gateway.signOut(widget.bridge);
-    } on Object {
-      // Nothing is known about the revocation.
-    }
-    return widget.services.store.settleRevocation(
-      widget.bridge.id,
-      confirmed,
-      widget.bridge.name,
-    );
-  }
+  Future<bool> _signOut() => revokeStoredAccess(widget.services, widget.bridge);
 
-  /// The widgets catch up with the next publish: a failure here does not undo
-  /// what was saved.
-  Future<void> _publish() async {
-    try {
-      await widget.services.widgets.publish(widget.services.store);
-    } on Object {
-      // see above
-    }
-  }
+  Future<void> _publish() => publishWidgets(widget.services);
 
   Future<void> _remove() async {
     if (_busy) return;
@@ -335,9 +314,7 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
     });
     bool confirmed;
     try {
-      confirmed = await _signOut();
-      await widget.services.store.remove(widget.bridge.id);
-      await _publish();
+      confirmed = await removeBridge(widget.services, widget.bridge);
     } catch (_) {
       final note = s('edit.saveFailed');
       if (mounted) {

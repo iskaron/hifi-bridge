@@ -317,7 +317,7 @@ void main() {
       await rig.addBridge('1', 'Kitchen');
       await start(tester, rig);
       await tap(tester, find.byKey(const Key('menu')));
-      await tap(tester, find.text('Bridge settings'));
+      await tap(tester, find.text('Edit connection'));
       await tester.enterText(
         find.widgetWithText(TextField, '10.0.0.1:443'),
         'other.example.org',
@@ -343,7 +343,7 @@ void main() {
     await rig.addBridge('1', 'Kitchen');
     await start(tester, rig);
     await tap(tester, find.byKey(const Key('menu')));
-    await tap(tester, find.text('Bridge settings'));
+    await tap(tester, find.text('Edit connection'));
     await tester.enterText(
       find.widgetWithText(TextField, '10.0.0.1:443'),
       '10.0.0.9',
@@ -358,7 +358,7 @@ void main() {
     await rig.addBridge('1', 'Kitchen');
     await start(tester, rig);
     await tap(tester, find.byKey(const Key('menu')));
-    await tap(tester, find.text('Bridge settings'));
+    await tap(tester, find.text('Edit connection'));
     await tester.enterText(find.byKey(const Key('proxyUser')), 'li');
     await tester.enterText(find.byKey(const Key('proxyPassword')), 'pw');
     await tap(tester, find.byKey(const Key('saveBridge')));
@@ -378,7 +378,7 @@ void main() {
       await rig.store.setProxy('1', const ProxyLogin('li', 'secret'));
       await start(tester, rig);
       await tap(tester, find.byKey(const Key('menu')));
-      await tap(tester, find.text('Bridge settings'));
+      await tap(tester, find.text('Edit connection'));
       expect(find.text('secret'), findsNothing);
       if (address != null) {
         await tester.enterText(find.byType(TextField).at(1), address);

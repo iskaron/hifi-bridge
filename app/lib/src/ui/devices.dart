@@ -4,6 +4,7 @@ import '../controller.dart';
 import '../l10n.dart';
 import '../status.dart';
 import 'common.dart';
+import 'pairing_card.dart';
 
 class Devices extends StatelessWidget {
   const Devices({super.key, required this.controller, required this.top});
@@ -13,45 +14,18 @@ class Devices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    final status = controller.status!;
-    final pairing = status.pairing;
     final request = controller.request;
     final list = controller.devices;
     final enabled = controller.controlsEnabled;
     return CardColumns(
-      top: [...top, if (request != null) _request(context, request, enabled)],
+      top: [
+        ...top,
+        if (request != null)
+          PairingRequestCard(controller: controller, request: request),
+      ],
       onRefresh: controller.refresh,
       cards: [
-        Section(
-          title: s('pairing.title'),
-          icon: Icons.bluetooth_searching,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                pairing.open
-                    ? s('pairing.open', {
-                        'name': status.name ?? '',
-                        's': pairing.remainingS,
-                      })
-                    : s('pairing.closed'),
-              ),
-              if (pairing.open) ...[
-                const SizedBox(height: 8),
-                const LinearProgressIndicator(),
-              ],
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                key: const Key('pairingButton'),
-                onPressed: enabled && !controller.busy.contains('pairing')
-                    ? () => controller.setPairing(!pairing.open)
-                    : null,
-                icon: Icon(pairing.open ? Icons.close : Icons.add),
-                label: Text(s(pairing.open ? 'pairing.stop' : 'pairing.start')),
-              ),
-            ],
-          ),
-        ),
+        PairingCard(controller: controller),
         Section(
           title: s('devices.title'),
           icon: Icons.smartphone,
@@ -68,57 +42,6 @@ class Devices extends StatelessWidget {
                 ),
         ),
       ],
-    );
-  }
-
-  Widget _request(BuildContext context, PairingRequest r, bool enabled) {
-    final s = S.of(context);
-    final theme = Theme.of(context);
-    final can = enabled && !controller.busy.contains('confirm');
-    return Semantics(
-      liveRegion: true,
-      child: Card(
-        color: theme.colorScheme.tertiaryContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              Text(
-                s('pairing.request', {'device': r.name}),
-                textAlign: TextAlign.center,
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  r.code,
-                  style: theme.textTheme.displayMedium?.copyWith(
-                    letterSpacing: 4,
-                  ),
-                ),
-              ),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton(
-                    onPressed: can
-                        ? () => controller.confirmPairing(r.id, true)
-                        : null,
-                    child: Text(s('pairing.allow')),
-                  ),
-                  OutlinedButton(
-                    onPressed: can
-                        ? () => controller.confirmPairing(r.id, false)
-                        : null,
-                    child: Text(s('pairing.deny')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

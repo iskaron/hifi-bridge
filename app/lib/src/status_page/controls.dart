@@ -137,9 +137,57 @@ class WebButton extends StatelessWidget {
   final bool? pressed;
   final bool fullWidth;
 
+  /// The app's design: Material buttons (filled = primary, outlined = the rest, an icon switch for a toggle).
+  Widget _native(WebLook look) {
+    final density = small ? VisualDensity.compact : null;
+    final text = Text(
+      label,
+      semanticsLabel: semanticsLabel,
+      textAlign: TextAlign.center,
+    );
+    Widget button;
+    final on = pressed;
+    if (on != null) {
+      button = OutlinedButton.icon(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(visualDensity: density),
+        icon: Icon(
+          on ? Icons.toggle_on : Icons.toggle_off,
+          size: 30,
+          color: onTap == null ? null : (on ? look.accent : look.muted),
+        ),
+        label: text,
+      );
+    } else {
+      button = switch (kind) {
+        WebButtonKind.primary => FilledButton(
+          onPressed: onTap,
+          style: FilledButton.styleFrom(visualDensity: density),
+          child: text,
+        ),
+        WebButtonKind.danger => OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            visualDensity: density,
+            foregroundColor: look.danger,
+          ),
+          child: text,
+        ),
+        WebButtonKind.normal => OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(visualDensity: density),
+          child: text,
+        ),
+      };
+    }
+    button = Semantics(toggled: on, child: button);
+    return fullWidth ? SizedBox(width: double.infinity, child: button) : button;
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
+    if (look.native) return _native(look);
     return Pressable(
       onTap: onTap,
       toggled: pressed,

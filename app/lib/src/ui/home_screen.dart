@@ -9,8 +9,11 @@ import '../store.dart';
 import '../theming.dart';
 import 'brand.dart';
 import 'add_screen.dart';
+import 'bridge_actions.dart';
+import 'bridge_session.dart';
 import 'bridge_view.dart';
 import 'common.dart';
+import 'tab_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -30,6 +33,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Bridge>? _bridges;
   BridgeController? _controller;
+  BridgeSession? _session;
   int _page = 0;
   bool _failed = false;
   bool _foreground = true;
@@ -47,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _session?.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -57,7 +62,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _resumeOrPause();
   }
 
+  /// The shared pages of the selected bridge (settings, diagnostics, target); null while it has no channel for them.
+  BridgeSession? _sessionOf() {
+    final controller = _controller;
+    final channel = controller?.liveChannel;
+    if (controller == null || channel == null) return _session;
+    if (_session?.channel != channel) {
+      _session?.dispose();
+      _session = BridgeSession.of(controller)?..foreground = _foreground;
+    }
+    return _session;
+  }
+
   void _resumeOrPause() {
+    _session?.foreground = _foreground;
     if (_foreground && !_covered) {
       _controller?.start();
     } else {
@@ -77,6 +95,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final bridge =
           list.where((b) => b.id == wanted).firstOrNull ?? list.firstOrNull;
       if (!mounted) return;
+      _session?.dispose();
+      _session = null;
       _controller?.dispose();
       _controller = bridge == null
           ? null
@@ -102,8 +122,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _setPage(int page) {
     setState(() => _page = page);
     _controller
-      ?..wantsDevices = page == 1
-      ..wantsSystem = page == 2
+      ?..wantsDevices = page == AppTab.devices.index
+      ..wantsSystem = page == AppTab.system.index
       ..refresh();
   }
 
@@ -114,6 +134,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context,
     ).push<T>(MaterialPageRoute<T>(builder: (_) => screen));
     _covered = false;
+    // the tab below picks the refresh up again; the page left may have changed what it shows
+    if (mounted) _resumeOrPause();
     return result;
   }
 
@@ -136,6 +158,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       messenger.showSnackBar(SnackBar(content: Text(s('signout.unconfirmed'))));
     }
     await _load();
+  }
+
+  Future<void> _removeBridge() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final s = S.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final bridge = controller.bridge;
+    if (!await confirm(
+      context,
+      s('edit.removeAsk', {'name': bridge.name}),
+      s('edit.remove'),
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      final confirmed = await removeBridge(widget.services, bridge);
+      if (!confirmed) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(s('signout.unconfirmed'))),
+        );
+      }
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(s('edit.saveFailed'))));
+    }
+    // What is stored now is what is shown: the next bridge, or none.
+    if (mounted) await _load();
   }
 
   Future<void> _signOut() async {
@@ -199,9 +249,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final controller = _controller;
     final wide = MediaQuery.sizeOf(context).width >= 840;
     final destinations = [
-      (Icons.home_outlined, Icons.home, s('nav.overview')),
-      (Icons.smartphone_outlined, Icons.smartphone, s('nav.devices')),
-      (Icons.tune_outlined, Icons.tune, s('nav.system')),
+      for (final tab in AppTab.values)
+        (tab.icon, tab.selectedIcon, s(tab.label)),
     ];
     final title = controller == null
         ? Text(s('app'))
@@ -255,7 +304,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         key: ObjectKey(controller),
         controller: controller,
         page: _page,
-        onPage: _setPage,
+        sessionOf: _sessionOf,
+        open: _open,
       );
     }
     final brand = Theme.of(context).extension<Brand>()!;
@@ -285,12 +335,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           key: const Key('menu'),
           onSelected: (v) => switch (v) {
             'bridge' => _bridgeSettings(),
+            'add' => _add(),
+            'remove' => _removeBridge(),
             'signout' => _signOut(),
             _ => _appSettings(),
           },
           itemBuilder: (_) => [
-            if (controller != null) ...[
+            if (controller != null)
               PopupMenuItem(value: 'bridge', child: Text(s('bridge.settings'))),
+            if (_bridges != null)
+              PopupMenuItem(value: 'add', child: Text(s('bridge.add'))),
+            if (controller != null) ...[
+              PopupMenuItem(value: 'remove', child: Text(s('edit.remove'))),
               if (controller.signedIn)
                 PopupMenuItem(value: 'signout', child: Text(s('signout'))),
             ],
@@ -310,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
-      bottomNavigationBar: _bottom(navigation, wide, destinations),
+      bottomNavigationBar: _bottom(navigation, wide),
     );
   }
 
@@ -342,24 +398,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : body;
   }
 
-  Widget? _bottom(
-    bool navigation,
-    bool wide,
-    List<(IconData, IconData, String)> destinations,
-  ) {
+  Widget? _bottom(bool navigation, bool wide) {
     return navigation && !wide
-        ? NavigationBar(
-            selectedIndex: _page,
-            onDestinationSelected: _setPage,
-            destinations: [
-              for (final d in destinations)
-                NavigationDestination(
-                  icon: Icon(d.$1),
-                  selectedIcon: Icon(d.$2),
-                  label: d.$3,
-                ),
-            ],
-          )
+        ? AppTabBar(selected: _page, onSelect: _setPage)
         : null;
   }
 }

@@ -4,11 +4,20 @@ library;
 import 'package:flutter/material.dart';
 
 import '../theme_tokens.g.dart';
+import '../theming.dart';
 
 /// Theme colours that Material has no role for.
 class Brand extends ThemeExtension<Brand> {
-  const Brand({required this.gradient, required this.tile, required this.rule});
+  const Brand({
+    required this.gradient,
+    required this.tile,
+    required this.rule,
+    this.spec,
+  });
   final List<Color> gradient;
+
+  /// The colour tokens the theme was built from (the shared pages draw with them in the app's own design).
+  final ThemeSpec? spec;
   final Color tile;
 
   /// Whether the header carries the thin gradient line.

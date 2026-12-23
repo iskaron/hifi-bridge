@@ -16,6 +16,7 @@ import 'devices_model.dart';
 import 'download.dart';
 import 'files.dart';
 import 'live_strings.dart';
+import 'form_widgets.dart';
 import 'look.dart';
 import 'port.dart';
 import 'shell.dart';
@@ -24,19 +25,7 @@ import 'status_page.dart';
 
 typedef FlashSink = void Function(Flash flash);
 
-Widget _h1(WebLook look, String text) => Padding(
-  padding: const EdgeInsets.only(bottom: rem),
-  child: Semantics(
-    header: true,
-    child: CssText(
-      text,
-      style: look.body.copyWith(
-        fontSize: 1.7 * rem,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  ),
-);
+Widget _h1(WebLook look, String text) => pageTitle(look, text);
 
 /// `.grid.two`: two columns from 900 px, else one.
 Widget _two(BuildContext context, List<Widget> cards) {
@@ -1016,7 +1005,11 @@ class _DiagnosticsBody extends StatelessWidget {
                     ),
                     WebHelp(look.t('diag.test.help')),
                   ] else
-                    WebHelp(look.t('diag.test.unavailable')),
+                    WebHelp(
+                      look.native
+                          ? look.l('diag.test.needs_manage')
+                          : look.t('diag.test.unavailable'),
+                    ),
                 ],
               ),
               WebCard(
@@ -1081,7 +1074,8 @@ class _DiagnosticsBody extends StatelessWidget {
             ListenableBuilder(
               listenable: details ?? port,
               builder: (context, _) {
-                if (details != null && details!.problem == null) {
+                if (look.native ||
+                    (details != null && details!.problem == null)) {
                   return const SizedBox.shrink();
                 }
                 return Padding(
@@ -1177,7 +1171,7 @@ class SettingsView extends StatelessWidget {
                   : onOpenClassic('/settings/$n'),
             ),
           ),
-        WebHelp(look.l('settings.classic_hint')),
+        if (!look.native) WebHelp(look.l('settings.classic_hint')),
       ],
     );
   }
@@ -1197,6 +1191,20 @@ class _SectionLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
+    if (look.native) {
+      return Card(
+        margin: EdgeInsets.zero,
+        child: ListTile(
+          title: Text(title),
+          subtitle: classic ? Text(look.l('settings.classic')) : null,
+          trailing: Icon(
+            classic ? Icons.open_in_new : Icons.chevron_right,
+            color: look.muted,
+          ),
+          onTap: onTap,
+        ),
+      );
+    }
     return Pressable(
       link: true,
       onTap: onTap,

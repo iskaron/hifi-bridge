@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../target/target_api.dart';
 import 'controls.dart';
 import 'live_strings.dart';
+import 'form_widgets.dart';
 import 'look.dart';
 import 'settings_model.dart';
 import 'shell.dart';
@@ -360,37 +361,15 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
-    final head = Padding(
-      padding: const EdgeInsets.only(bottom: rem),
-      child: Semantics(
-        header: true,
-        child: CssText(
-          look.t('settings.${widget.section}'),
-          style: look.body.copyWith(
-            fontSize: 1.7 * rem,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-    final back = Padding(
-      padding: const EdgeInsets.only(bottom: rem),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextLink(
-          key: const ValueKey('settings-back'),
-          label: '‹ ${look.t('nav.settings')}',
-          onTap: widget.onBack,
-        ),
-      ),
-    );
     final Widget body;
     if (_model.problem != null && !_model.loaded) {
       body = LiveProblemBox(
         code: _model.problem!,
         onRetry: _load,
         onSignIn: widget.onSignIn,
-        classic: () => widget.onOpenClassic('/settings/${widget.section}'),
+        classic: look.native
+            ? null
+            : () => widget.onOpenClassic('/settings/${widget.section}'),
       );
     } else if (!_model.loaded) {
       body = WebHelp(look.l('loading'));
@@ -399,7 +378,13 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [back, head, body],
+      children: [
+        PageHead(
+          title: look.t('settings.${widget.section}'),
+          onBack: widget.onBack,
+        ),
+        body,
+      ],
     );
   }
 
@@ -531,11 +516,12 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
           spacing: .6 * rem,
           runSpacing: .6 * rem,
           children: [
-            WebButton(
-              key: const ValueKey('access-trust'),
-              label: look.t('access.trust_link'),
-              onTap: () => widget.onOpenClassic('/trust'),
-            ),
+            if (!look.native)
+              WebButton(
+                key: const ValueKey('access-trust'),
+                label: look.t('access.trust_link'),
+                onTap: () => widget.onOpenClassic('/trust'),
+              ),
             if (st['can_renew'] == true)
               WebButton(
                 key: const ValueKey('access-renew'),
@@ -647,21 +633,7 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
                 : null,
             style: look.body,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              isDense: true,
-              counterText: '',
-              helperText: hint,
-              filled: true,
-              fillColor: look.raised,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: look.line),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: look.accent, width: 2),
-              ),
-            ),
+            decoration: webDecoration(look, hint: hint),
           ),
         ),
         if (f.help != null) WebHelp(look.t(f.help!)),
@@ -768,6 +740,28 @@ class WebRadio extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = WebLook.of(context);
+    if (look.native) {
+      return Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: selected,
+        child: Card(
+          margin: EdgeInsets.zero,
+          color: selected ? look.accentSoft : null,
+          child: ListTile(
+            dense: true,
+            onTap: onTap,
+            leading: Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: selected ? look.accent : look.muted,
+            ),
+            title: Text(label),
+            subtitle: subtitle == null ? null : Text(subtitle!),
+          ),
+        ),
+      );
+    }
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
@@ -889,19 +883,7 @@ class _CustomCertCardState extends State<_CustomCertCard> {
             style: look.body,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: look.raised,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: look.line),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: look.accent, width: 2),
-              ),
-            ),
+            decoration: webDecoration(look),
           ),
         ),
         if (help != null) WebHelp(look.t(help)),

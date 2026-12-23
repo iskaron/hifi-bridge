@@ -573,7 +573,7 @@ class _UpdateViewState extends State<UpdateView> {
             onTap: _busy ? null : () => _upload(look),
           ),
         )
-      else ...[
+      else if (!look.native) ...[
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: WebButton(
@@ -889,7 +889,7 @@ class _BackupViewState extends State<BackupView> {
                   onTap: _busy ? null : () => _import(look),
                 ),
               ),
-            ] else ...[
+            ] else if (!look.native) ...[
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: WebButton(

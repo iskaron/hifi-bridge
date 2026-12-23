@@ -49,7 +49,7 @@ Future<void> _elapse(WidgetTester tester) async {
 
 Future<void> _openSettings(WidgetTester tester) async {
   await _tap(tester, find.byKey(const Key('menu')));
-  await _tap(tester, find.text('Bridge settings'));
+  await _tap(tester, find.text('Edit connection'));
 }
 
 final _warning = find.byKey(const Key('revocation:1'));

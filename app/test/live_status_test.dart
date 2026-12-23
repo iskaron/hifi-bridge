@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hifi_bridge/main.dart';
 import 'package:hifi_bridge/src/status_page/bridge_app.dart';
 import 'package:hifi_bridge/src/status_page/controls.dart';
 import 'package:hifi_bridge/src/status_page/download.dart';
@@ -1835,36 +1834,5 @@ void main() {
         }
       });
     }
-  });
-
-  testWidgets('the app opens the shared UI from the System tab (token channel)', (
-    tester,
-  ) async {
-    final bridge = FakeBridge();
-    bridge.status['now_playing'] = 'Aja';
-    final rig = Rig(mock: LiveMockApi(bridge));
-    await rig.addBridge('1', 'Kitchen');
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(HifiBridgeApp(services: rig.services));
-    await settle(tester);
-    addTearDown(() => tester.pumpWidget(const SizedBox()));
-    await tapText(tester, 'System');
-    await tapText(tester, 'Open status page (web design)');
-    await settle(tester);
-    expect(find.text('Aja'), findsOneWidget);
-    expect(
-      find.text('Log out'),
-      findsNothing,
-      reason: 'the app has no web session',
-    );
-    // The management sections are in the app too (no browser, no address to copy): without the management right they ask for it,
-    // and nothing of that area is requested before.
-    await tapText(tester, 'Settings');
-    await tapText(tester, 'MQTT / Home Assistant');
-    expect(find.byKey(const ValueKey('classic-url')), findsNothing);
-    expect(find.byKey(const ValueKey('manage-unlock')), findsOneWidget);
-    expect(bridge.calls.where((c) => c.contains('settings/mqtt')), isEmpty);
   });
 }

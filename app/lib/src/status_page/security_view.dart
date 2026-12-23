@@ -134,30 +134,7 @@ class _SecurityViewState extends State<SecurityView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: rem),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextLink(
-              key: const ValueKey('settings-back'),
-              label: '‹ ${look.t('nav.settings')}',
-              onTap: widget.onBack,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: rem),
-          child: Semantics(
-            header: true,
-            child: CssText(
-              look.t('settings.security'),
-              style: look.body.copyWith(
-                fontSize: 1.7 * rem,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
+        PageHead(title: look.t('settings.security'), onBack: widget.onBack),
         WebCard(
           title: look.t('settings.change_password'),
           children: [

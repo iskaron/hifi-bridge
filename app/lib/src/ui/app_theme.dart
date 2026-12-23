@@ -59,6 +59,7 @@ ThemeData appTheme(Brightness brightness, [ThemeSpec? spec]) {
         gradient: theme.gradient,
         tile: theme.tile,
         rule: !theme.serifHeadings,
+        spec: theme,
       ),
     ],
   );

@@ -11,8 +11,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hifi_bridge/main.dart';
 import 'package:hifi_bridge/src/api.dart';
+import 'package:hifi_bridge/src/store.dart';
+import 'package:hifi_bridge/src/ui/tab_bar.dart';
 
+import '../test_support/fake_bridge.dart';
 import '../test_support/fakes.dart';
+import '../test_support/tabs_fakes.dart';
 
 Future<void> fonts() async {
   final dir =
@@ -55,15 +59,17 @@ void main() {
       final layer = view.debugLayer! as OffsetLayer;
       final image = await layer.toImage(view.paintBounds);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      File('screenshots/app/$name.png')
+      File(
+          '${Platform.environment['SCREENSHOT_DIR'] ?? 'screenshots/app'}/$name.png',
+        )
         ..createSync(recursive: true)
         ..writeAsBytesSync(bytes!.buffer.asUint8List());
     });
   }
 
-  for (final (language, brightness) in [
-    ('en', Brightness.light),
-    ('de', Brightness.dark),
+  for (final (language, brightness, admin) in [
+    ('en', Brightness.light, false),
+    ('de', Brightness.dark, true),
   ]) {
     for (final (device, size) in [
       ('phone', const Size(412, 915)),
@@ -76,33 +82,63 @@ void main() {
         tester.platformDispatcher.platformBrightnessTestValue = brightness;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearAllTestValues);
-        final rig = Rig();
+        final bridge = FakeBridge();
+        bridge.status['states'] = {
+          'bluetooth_connection': 'connected',
+          'lyrion_reachability': 'reachable',
+        };
+        final api = TabsMockApi(bridge);
+        final rig = Rig(mock: api);
         await rig.addBridge('1', 'Kitchen');
         await rig.addBridge('2', 'Studio', signedIn: false);
+        if (admin) await rig.store.put(Secret.adminToken, '1', 'mock-admin');
         final theme = brightness == Brightness.dark ? 'dark' : 'light';
-        final suffix = '$device-$language-$theme';
+        final suffix = '$device-$language-$theme${admin ? '-admin' : ''}';
         await tester.pumpWidget(HifiBridgeApp(services: rig.services));
         addTearDown(() => tester.pumpWidget(const SizedBox()));
         await shot(tester, '1-overview-$suffix');
 
-        final tabs = find.byType(
-          device == 'phone' ? NavigationBar : NavigationRail,
-        );
-        Future<void> tab(IconData icon) async {
+        Future<void> tab(AppTab t) async {
           await tester.tap(
-            find.descendant(of: tabs, matching: find.byIcon(icon)),
+            device == 'phone'
+                ? find.byKey(ValueKey('tab-${t.name}'))
+                : find.descendant(
+                    of: find.byType(NavigationRail),
+                    matching: find.byIcon(t.icon),
+                  ),
           );
+          await settle(tester);
         }
 
-        await tab(Icons.smartphone_outlined);
+        await tab(AppTab.devices);
         await shot(tester, '2-devices-$suffix');
-        await tab(Icons.tune_outlined);
-        await shot(tester, '3-system-$suffix');
-        await tab(Icons.home_outlined);
+        await tab(AppTab.settings);
+        await shot(tester, '3-settings-$suffix');
+        await tab(AppTab.system);
+        await shot(tester, '4-system-$suffix');
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+        await shot(tester, '4-system-diagnostics-$suffix');
+        await tab(AppTab.settings);
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('section-bluetooth')),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const ValueKey('section-bluetooth')));
+        await settle(tester);
+        await shot(tester, '5-settings-page-$suffix');
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        await tab(AppTab.overview);
+        await tester.tap(find.byKey(const Key('openTarget')));
+        await settle(tester);
+        await shot(tester, '6-target-$suffix');
+        await tester.binding.handlePopRoute();
+        await settle(tester);
         rig.api.failure = const BridgeException(Failure.unreachable);
         rig.clock = rig.clock.add(const Duration(seconds: 30));
         await tester.pump(const Duration(seconds: 6));
-        await shot(tester, '4-offline-$suffix');
+        await shot(tester, '7-offline-$suffix');
       });
     }
   }

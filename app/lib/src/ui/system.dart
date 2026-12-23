@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../controller.dart';
 import '../l10n.dart';
 import '../status.dart';
-import '../status_page/target_view.dart';
-import 'live_page.dart';
+import '../status_page/bridge_pages.dart';
+import 'bridge_session.dart';
 import 'common.dart';
+import 'native_pages.dart';
 
 String uptime(num seconds) {
   final d = seconds ~/ 86400, h = seconds % 86400 ~/ 3600;
@@ -14,9 +15,17 @@ String uptime(num seconds) {
 }
 
 class SystemPage extends StatelessWidget {
-  const SystemPage({super.key, required this.controller, required this.top});
+  const SystemPage({
+    super.key,
+    required this.controller,
+    required this.top,
+    this.session,
+  });
   final BridgeController controller;
   final List<Widget> top;
+
+  /// The shared pages of this bridge; null while it has none (diagnostics are then not offered).
+  final BridgeSession? session;
 
   @override
   Widget build(BuildContext context) {
@@ -80,49 +89,53 @@ class SystemPage extends StatelessWidget {
             ],
           ),
         ),
-        if (controller.liveChannel case final channel?)
-          Section(
-            title: s('system.live'),
-            icon: Icons.dashboard_outlined,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                key: const ValueKey('open-live'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => LivePage(
-                      channel: channel,
-                      manage: controller,
-                      baseUrl: 'https://${bridge.host}:${bridge.port}',
-                    ),
-                  ),
-                ),
-                child: Text(s('system.live.open')),
-              ),
-            ),
-          ),
-        if (controller.targetApi case final api?)
-          Section(
-            title: s('system.target_settings'),
-            icon: Icons.speaker_group_outlined,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                key: const ValueKey('open-target'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TargetShellPage(
-                      api: api,
-                      deviceName: bridge.name,
-                      version: status.version,
-                    ),
-                  ),
-                ),
-                child: Text(s('system.target_settings.open')),
+        if (session != null)
+          // Diagnostics with the log, the Lyrion check, the test tone and the diagnostics file: the shared page in the app's design.
+          NativeScope(
+            child: _UsesSession(
+              session: session!,
+              child: BridgeRoutePage(
+                route: '/diagnostics',
+                port: session!.port,
+                channel: session!.channel,
+                manage: session!.manage,
+                onGo: (_) {},
+                onFlash: (f) => showFlash(context, f),
+                onOpenClassic: (_) {},
+                manageCard: false,
               ),
             ),
           ),
       ],
     );
   }
+}
+
+/// Keeps the polling of the shared pages' port on while the page is shown.
+class _UsesSession extends StatefulWidget {
+  const _UsesSession({required this.session, required this.child});
+  final BridgeSession session;
+  final Widget child;
+
+  @override
+  State<_UsesSession> createState() => _UsesSessionState();
+}
+
+class _UsesSessionState extends State<_UsesSession> {
+  late final VoidCallback _release;
+
+  @override
+  void initState() {
+    super.initState();
+    _release = widget.session.use();
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

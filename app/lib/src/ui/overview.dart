@@ -4,6 +4,7 @@ import '../controller.dart';
 import '../l10n.dart';
 import '../status.dart';
 import 'common.dart';
+import 'pairing_card.dart';
 
 (IconData, Color Function(ColorScheme)) headlineStyle(String headline) =>
     switch (headline) {
@@ -21,9 +22,17 @@ import 'common.dart';
 
 /// Now Playing, connected phone and target.
 class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.status, required this.stale});
+  const HeroCard({
+    super.key,
+    required this.status,
+    required this.stale,
+    this.onTarget,
+  });
   final BridgeStatus status;
   final bool stale;
+
+  /// Opens the choice of the playback target (Lyrion, DLNA); null: the row is only information.
+  final VoidCallback? onTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +44,14 @@ class HeroCard extends StatelessWidget {
     final on = ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
         ? Colors.white
         : Colors.black87;
-    Widget line(IconData i, String label, String value) => Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: MergeSemantics(
+    Widget line(
+      IconData i,
+      String label,
+      String value, {
+      VoidCallback? onTap,
+      Key? key,
+    }) {
+      final row = MergeSemantics(
         child: Row(
           children: [
             Icon(i, color: on, size: 20),
@@ -57,10 +71,26 @@ class HeroCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onTap != null) Icon(Icons.chevron_right, color: on),
           ],
         ),
-      ),
-    );
+      );
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: onTap == null
+            ? row
+            : InkWell(
+                key: key,
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Align(alignment: Alignment.centerLeft, child: row),
+                ),
+              ),
+      );
+    }
+
     return Card(
       color: fill,
       child: Padding(
@@ -101,11 +131,15 @@ class HeroCard extends StatelessWidget {
               s('phone.connected'),
               status.connectedDevice ?? s('phone.none'),
             ),
-            if (status.target != null)
+            if (status.target != null || onTarget != null)
               line(
                 Icons.speaker_group_outlined,
                 s('target'),
-                '${status.target!} · ${s('backend.${status.backend.name}')}',
+                status.target == null
+                    ? s('target.none')
+                    : '${status.target!} · ${s('backend.${status.backend.name}')}',
+                onTap: onTarget,
+                key: const Key('openTarget'),
               ),
           ],
         ),
@@ -119,11 +153,13 @@ class Overview extends StatelessWidget {
     super.key,
     required this.controller,
     required this.top,
-    required this.onPairing,
+    this.onTarget,
   });
   final BridgeController controller;
   final List<Widget> top;
-  final VoidCallback onPairing;
+
+  /// Opens the choice of the playback target; null while the bridge offers none.
+  final VoidCallback? onTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -132,11 +168,16 @@ class Overview extends StatelessWidget {
     final status = controller.status!;
     final allowed = status.audioAllowed;
     final busy = controller.busy.contains('audio');
+    final request = controller.request;
     return CardColumns(
-      top: top,
+      top: [
+        ...top,
+        if (request != null)
+          PairingRequestCard(controller: controller, request: request),
+      ],
       onRefresh: controller.refresh,
       cards: [
-        HeroCard(status: status, stale: controller.stale),
+        HeroCard(status: status, stale: controller.stale, onTarget: onTarget),
         Card(
           child: SwitchListTile(
             key: const Key('audioSwitch'),
@@ -197,29 +238,7 @@ class Overview extends StatelessWidget {
                   ],
                 ),
         ),
-        Section(
-          title: s('pairing.title'),
-          icon: Icons.bluetooth_searching,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                status.pairing.open
-                    ? s('pairing.open', {
-                        'name': status.name ?? '',
-                        's': status.pairing.remainingS,
-                      })
-                    : s('pairing.closed'),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.tonalIcon(
-                onPressed: onPairing,
-                icon: const Icon(Icons.add_link),
-                label: Text(s('nav.devices')),
-              ),
-            ],
-          ),
-        ),
+        PairingCard(controller: controller),
       ],
     );
   }
