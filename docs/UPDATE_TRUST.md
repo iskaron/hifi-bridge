@@ -14,7 +14,7 @@ image built, nothing booted). The official release CA **does not exist yet**.
 ## 2. Key hierarchy
 | Key | Where it lives | Signs | Notes |
 |---|---|---|---|
-| **Release CA** (root of official trust) | offline (hardware token or air-gapped machine) | the release signing certificate only | its **public certificate** is `os/br2-external/board/hifi-bridge/keys/release-ca.pem` (to be created) |
+| **Release CA** (root of official trust) | offline (hardware token or air-gapped machine) | the release signing certificate only | its **public certificate** is `os/br2-external/board/hifi-bridge/keys/release-ca.pem` (to be created, `RELEASE_SIGNING.md`) |
 | **Release signing key** | offline, same place | official update bundles (by re-signing) and flash manifests | certificate with `extendedKeyUsage=codeSigning`; short validity; rotated through the CA |
 | **Own/development CA** | the builder's machine (`.keys/`, git-ignored) | own signing certificates | each self-builder makes their own; never shared |
 | **CI/development signing key** | the build machine or CI secret store | bundles built by CI (development-signed) | accepted only by images whose trust includes that CA |
@@ -53,6 +53,13 @@ own bundles. This is the documented, intended behaviour.
 5. The **owner** publishes the re-signed bundle, the image, the manifest and its signature as a **GitHub Release** of `iskaron/hifi-bridge`
    (manually; no workflow creates releases, and no release key is ever stored as a GitHub secret).
 
+**Tools (prepared, rehearsed with throw-away keys only):** `scripts/release_sign.sh` (`init`, `resign`, `sign-manifest`, `verify`, `import-public`),
+step by step in `RELEASE_SIGNING.md`. Three facts to keep in mind: (1) RAUC checks the signing certificate's validity at **install time on the device
+clock**; the tool refuses to sign with a certificate that expires within 30 days and the default lifetime is 2 years. (2) The flash tool trusts
+the **public key** of the signing certificate (`flashtool/hififlash/keys/*.pem`), so a new signing certificate means a flash tool that also trusts
+the new key (the old one stays for old images). (3) The release build (`scripts/os_build.sh <board> --release`) accepts only the committed public CA
+with the fingerprint the owner states and a version without `-dev`; a pre-release version is labelled "pre-release, not a stable release".
+
 ## 4a. Official update source (DECISIONS #70)
 Official bundles are distributed through **GitHub Releases of `iskaron/hifi-bridge`**. Images that accept official bundles carry this
 source fixed in `update-trust.json`:
@@ -65,7 +72,7 @@ source fixed in `update-trust.json`:
 * It is **not configurable** in the image configuration, so an official image cannot be pointed at another source. Own-only images record
   `null`; self-builders distribute their own bundles by upload.
 * The update check (`ota/source.py`) only **reports** a newer release; download and installation each need an owner action
-  (PRODUCT_SPEC). It sends no credentials, ignores drafts and pre-releases, looks for the asset `hifi-bridge-<compatible>-<version>.raucb`,
+  (PRODUCT_SPEC). It sends no credentials, ignores drafts and pre-releases, looks for the asset `hifi-bridge-<compatible>-<version>.raucb` (and ignores any release whose version is a pre-release, e.g. `1.0.0-beta.1`, even without GitHub's pre-release flag),
   refuses non-HTTPS URLs and redirects, and links release notes only inside the official releases URL.
 * While the repository is private, devices cannot reach its releases without credentials, and devices never get a token
   (OPEN_QUESTIONS #45).

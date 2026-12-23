@@ -1,0 +1,9 @@
+# OFFICIAL RELEASE build (scripts/os_build.sh <board> --release), applied on top of configs/hifi_bridge_<board>_defconfig. Replaces dev-build.fragment.
+#  * variant "release": post-build.sh refuses it for a development version (-dev) and marks a pre-release version (1.0.0-beta.1) as "pre-release,
+#    not a stable release" in os-release and build-info.json;
+#  * update trust "official releases only": the committed PUBLIC release CA os/br2-external/board/hifi-bridge/keys/release-ca.pem (the option's
+#    default). No own/development CA exists in the image, and no private key is ever mounted into the build container;
+#  * no ccache (every object is compiled again, as in CI); the download directory is mounted by the script. BR2_JLEVEL is appended.
+BR2_PACKAGE_HIFI_BRIDGE_BUILD_VARIANT="release"
+BR2_PACKAGE_HIFI_BRIDGE_UPDATE_TRUST_OFFICIAL=y
+BR2_DL_DIR="/dl"

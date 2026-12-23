@@ -653,3 +653,14 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      else's access is ever displaced); entries are labelled `Hi-Fi Bridge App <random 4-character tag of the installation>`; an unknown
      outcome after the POST is reported as "possibly granted", not as "nothing sent"; the password change keeps the web form's confirmation
      (old password), the document says so.
+
+166. **Release signing infrastructure for 1.0.0-beta.1** (owner task, 2026-12-23; preparation only, no key, signature, tag or release exists).
+     `scripts/release_sign.sh` / `os/tools/release_sign.py` are the offline tools (init, resign, sign-manifest, verify, import-public), run in a
+     locked-down `btbridge-os` container without network; the guide is `docs/RELEASE_SIGNING.md`. The flash manifest key is the public key of the
+     signing certificate (as `UPDATE_TRUST.md` always said); the CA key is not needed for routine signing. The leaf lifetime (default 2 years)
+     and `use-bundle-signing-time` are an owner decision, not made. The update check never offers a pre-release version (also without GitHub's
+     flag). `os_build.sh <board> --release` (rpi3_64 only, from clean, official trust, fingerprint-checked committed CA) and the release mode of
+     the image check are prepared and untested on a real build. A pre-release image says "pre-release, not a stable release". The develop
+     version stays `0.3.x-dev` until a separate release commit; the companion app is not versioned or released with the beta. Re-flashing is the
+     only way from a development image to an official one (devices trust only their development CA).
+

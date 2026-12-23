@@ -4,6 +4,8 @@
 # owners and modes are the image's; the extracted trees stay in the container and disappear with it).
 #
 #   scripts/os_check_image.sh <board>       board: rpi3_64 | rpi4_64 | rpizero2w_64
+#   scripts/os_check_image.sh rpi3_64 --release     the image of `os_build.sh rpi3_64 --release` ($HIFI_RELEASE_VERSION required): expects the release
+#                                           variant, the committed official CA as the only keyring entry and no development CA; writes nothing into the repository
 #
 # Checks (os/tools/image_check.py): identity (development variant), MBR layout and slot sizes, manifest + provisioning slot, boot FAT
 # (firmware, U-Boot, config.txt), kernel in the slot, read-only root (fstab, bootargs, /var overlay), data partition + bind mounts, RAUC
@@ -28,15 +30,25 @@ REPO="$PWD"
 . scripts/lib/common.sh
 hb_require
 hb_ensure_images btbridge-os:dev
-BOARD="${1:?usage: os_check_image.sh <rpi3_64|rpi4_64|rpizero2w_64>}"
+BOARD="${1:?usage: os_check_image.sh <rpi3_64|rpi4_64|rpizero2w_64> [--release]}"
+RELEASE=0
+case "${2:-}" in "") ;; --release) RELEASE=1 ;; *) echo "os_check_image: unknown argument ${2}" >&2; exit 2 ;; esac
 LAB="${HIFI_LAB:-$REPO/.lab}"
 OUT="${HIFI_OS_OUT:-$LAB/br-out/$BOARD}"
+CAMOUNT=(-v "$LAB/dev-update-ca/ca.pem":/devca/ca.pem:ro) CAARGS="--dev-ca /devca/ca.pem"
+if [ "$RELEASE" = 1 ]; then
+	[ -n "${HIFI_RELEASE_VERSION:-}" ] || { echo "os_check_image: --release needs HIFI_RELEASE_VERSION (the version you intend to release)" >&2; exit 2; }
+	OUT="${HIFI_OS_OUT:-$LAB/br-out/$BOARD-release}"
+	CAMOUNT=(-v "$REPO/os/br2-external/board/hifi-bridge/keys/release-ca.pem":/relca/ca.pem:ro)
+	CAARGS="--release-ca /relca/ca.pem --expect-version $HIFI_RELEASE_VERSION"
+	[ ! -f "$LAB/dev-update-ca/ca.pem" ] || { CAMOUNT+=(-v "$LAB/dev-update-ca/ca.pem":/devca/ca.pem:ro); CAARGS="$CAARGS --dev-ca /devca/ca.pem"; }
+fi
 [ -d "$OUT/images" ] || { echo "os_check_image: no build in $OUT (run scripts/os_build.sh $BOARD)" >&2; exit 2; }
 mkdir -p "$OUT/hifi/check"
 name="hifi-os-check-$BOARD"
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker run --rm --name "$name" --network none --cpus=2 --memory=4g -e BOARD="$BOARD" -e LABEL="${HIFI_EVIDENCE_LABEL:-}" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-	-v "$REPO":/work:ro -v "$OUT":/out -v "$LAB/dev-update-ca/ca.pem":/devca/ca.pem:ro btbridge-os:dev bash -c '
+	-v "$REPO":/work:ro -v "$OUT":/out "${CAMOUNT[@]}" -e CAARGS="$CAARGS" btbridge-os:dev bash -c '
 set -uo pipefail
 O=/out; C=$O/hifi/check; W=/tmp/chk; T=/work/os/tools
 rm -rf $C/*; mkdir -p $W/rootfs $W/boot
@@ -69,7 +81,7 @@ cmp=""
 [ -x $O/host/bin/fw_printenv ] && { mkdir -p $W/uboot-tools && cp $O/host/bin/fw_printenv $W/uboot-tools/ && ln -s fw_printenv $W/uboot-tools/fw_setenv \
 	&& cmp="--compare-fw-printenv $W/uboot-tools/fw_printenv"; }
 python3 $T/image_check.py --board $BOARD --image $img --manifest $img.manifest.json --rootfs $W/rootfs --boot $W/boot \
-	--config $O/.config --rootfs-img $O/images/rootfs.ext4 --slot-a $W/p2 --dev-ca /devca/ca.pem \
+	--config $O/.config --rootfs-img $O/images/rootfs.ext4 --slot-a $W/p2 $CAARGS \
 	--file-list $O/build/packages-file-list.txt --uboot-config "$ucfg" --bootargs "$bootargs" \
 	--fw-printenv $W/libubootenv/fw_printenv $cmp --boot-script $W/boot.cmd --data-img $W/p4 --label "$LABEL" \
 	--json $C/image-check.json --md $C/image-check.md
@@ -98,6 +110,7 @@ chown -R $HOST_UID:$HOST_GID $C
 echo "image-check rc=$rc secret-scan rc=$s"
 [ $rc -eq 0 ] && [ $s -eq 0 ]'
 rc=$?
+if [ "$RELEASE" = 1 ]; then echo "os_check_image: $BOARD (release) exit code $rc; results in $OUT/hifi/check (nothing copied into the repository)"; exit $rc; fi
 mkdir -p reports/evidence
 [ -f "$OUT/hifi/check/image-check.md" ] && cp "$OUT/hifi/check/image-check.md" "reports/evidence/os_image_$BOARD.md"
 [ -f "$OUT/hifi/check/secret-scan.json" ] && cp "$OUT/hifi/check/secret-scan.json" "reports/evidence/os_secret_scan_$BOARD.json"

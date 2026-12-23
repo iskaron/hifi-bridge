@@ -6,3 +6,6 @@ offline by the owner (docs/HARDWARE_GATE_CHECKLIST.md G4 K-1, docs/UPDATE_TRUST.
 "custom publisher" are trusted, and an official download is shown as **not trusted**.
 
 Never put a private key here.
+
+The official key `hifi-bridge-release.pem` (the public key of the release signing certificate) is added only by
+`scripts/release_sign.sh import-public --manifest-key ... --expect-key-sha256 ...` (docs/RELEASE_SIGNING.md, section 6).

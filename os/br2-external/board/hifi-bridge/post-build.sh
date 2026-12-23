@@ -151,10 +151,23 @@ case "$variant" in
 esac
 version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$EXT_DIR/../../bridge/btbridge/__init__.py")"
 [ -n "$version" ] || die "cannot read the bridge version"
+# a version that carries a pre-release part (1.0.0-beta.1) is a pre-release and says so; a release image never carries a development version
+prerelease=""
+case "$version" in
+	*-*) prerelease="${version#*-}" ;;
+esac
+if [ "$variant" = release ]; then
+	echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$' \
+		|| die "build variant 'release' needs a version like 1.0.0 or 1.0.0-beta.1 (have '$version')"
+	if echo "$version" | grep -Eq '(^|[-.])dev($|[-.])'; then die "build variant 'release' refuses the development version '$version'"; fi
+fi
 br_version="$(sed -n 's/^VERSION=//p' "$TARGET_DIR/usr/lib/os-release" 2>/dev/null | tr -d '"')"
 if [ "$variant" = development ]; then
 	variant_name="Development build (not hardware-validated)"
 	pretty="Hi-Fi Bridge $version (development build, not hardware-validated)"
+elif [ -n "$prerelease" ]; then
+	variant_name="Release (pre-release $prerelease, not a stable release)"
+	pretty="Hi-Fi Bridge $version (pre-release, not a stable release)"
 else
 	variant_name="Release"
 	pretty="Hi-Fi Bridge $version"

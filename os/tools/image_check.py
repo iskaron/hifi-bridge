@@ -142,20 +142,32 @@ def is_enabled(units, unit):
     return any(unit in v for v in units.values())
 
 
-def check_identity(r, root, board):
+def check_identity(r, root, board, release=None):
+    """release: None for a development image, or the version the owner intends to release (checked against the image)."""
     osr = resolve(root, "/etc/os-release")
     if not r.add("identity.os-release", os.path.isfile(osr), "/etc/os-release present"):
         return
     o = kv_file(osr)
     r.facts["os_release"] = o
-    r.add("identity.development-variant", o.get("VARIANT_ID") == "development" and "not hardware-validated" in o.get("PRETTY_NAME", ""),
-          f"VARIANT_ID={o.get('VARIANT_ID')}, PRETTY_NAME={o.get('PRETTY_NAME')}")
     bi = os.path.join(root, "etc/hifi-bridge/build-info.json")
-    if r.add("identity.build-info", os.path.isfile(bi), "/etc/hifi-bridge/build-info.json"):
-        info = json.load(open(bi))
+    info = json.load(open(bi)) if os.path.isfile(bi) else None
+    if release is None:
+        r.add("identity.development-variant", o.get("VARIANT_ID") == "development" and "not hardware-validated" in o.get("PRETTY_NAME", ""),
+              f"VARIANT_ID={o.get('VARIANT_ID')}, PRETTY_NAME={o.get('PRETTY_NAME')}")
+    else:
+        pre = "-" in release
+        r.add("identity.release-variant", o.get("VARIANT_ID") == "release" and o.get("VERSION_ID") == release and "development" not in o.get("PRETTY_NAME", "").lower(),
+              f"VARIANT_ID={o.get('VARIANT_ID')}, VERSION_ID={o.get('VERSION_ID')} (expected {release}), PRETTY_NAME={o.get('PRETTY_NAME')}")
+        r.add("identity.release-not-overclaimed", (not pre) or ("pre-release" in o.get("PRETTY_NAME", "") and "not a stable release" in o.get("PRETTY_NAME", "")),
+              "a pre-release version must say 'pre-release, not a stable release'" if pre else "stable version")
+    if r.add("identity.build-info", info is not None, "/etc/hifi-bridge/build-info.json"):
         r.facts["build_info"] = info
-        r.add("identity.build-info-development", info.get("variant") == "development" and info.get("hardware_validated") is False,
-              json.dumps(info))
+        if release is None:
+            r.add("identity.build-info-development", info.get("variant") == "development" and info.get("hardware_validated") is False,
+                  json.dumps(info))
+        else:
+            r.add("identity.build-info-release", info.get("variant") == "release" and info.get("version") == release
+                  and info.get("hardware_validated") is False and info.get("update_trust") == "official", json.dumps(info))
 
 
 def check_fstab_ro(r, root, cmdline_args):
@@ -312,7 +324,11 @@ def filecmp_hash(p):
     return h.hexdigest()
 
 
-def check_rauc(r, root, cfgv, dev_ca):
+OFFICIAL_SOURCE = {"type": "github-releases", "repository": "iskaron/hifi-bridge", "releases": "https://github.com/iskaron/hifi-bridge/releases",
+                   "api": "https://api.github.com/repos/iskaron/hifi-bridge/releases"}
+
+
+def check_rauc(r, root, cfgv, dev_ca, release_ca=None):
     conf = os.path.join(root, "etc/rauc/system.conf")
     if not r.add("rauc.system-conf", os.path.isfile(conf), "/etc/rauc/system.conf"):
         return
@@ -327,7 +343,18 @@ def check_rauc(r, root, cfgv, dev_ca):
     text = open(kr).read() if os.path.isfile(kr) else ""
     r.add("rauc.keyring-public-only", "PRIVATE KEY" not in text and text.count("BEGIN CERTIFICATE") >= 1,
           f"{text.count('BEGIN CERTIFICATE')} certificate(s), no private key")
-    if dev_ca and text:
+    if release_ca and text:
+        a = sh("openssl", "x509", "-in", kr, "-noout", "-fingerprint", "-sha256").stdout.strip()
+        b = sh("openssl", "x509", "-in", release_ca, "-noout", "-fingerprint", "-sha256").stdout.strip()
+        r.add("rauc.keyring-is-release-ca", a == b and text.count("BEGIN CERTIFICATE") == 1, f"keyring = the committed official release CA only ({a})")
+        if dev_ca:
+            from cryptography import x509
+            from cryptography.hazmat.primitives import serialization
+            fp = lambda pem: x509.load_pem_x509_certificate(pem.encode()).public_bytes(serialization.Encoding.DER)      # noqa: E731
+            blocks = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", text, re.S)
+            r.add("rauc.keyring-has-no-dev-ca", fp(open(dev_ca).read()) not in [fp(b) for b in blocks],
+                  "the development CA is not in a release image")
+    elif dev_ca and text:
         a = sh("openssl", "x509", "-in", kr, "-noout", "-fingerprint", "-sha256").stdout.strip()
         b = sh("openssl", "x509", "-in", dev_ca, "-noout", "-fingerprint", "-sha256").stdout.strip()
         r.add("rauc.keyring-is-dev-ca", a == b and text.count("BEGIN CERTIFICATE") == 1, f"keyring = temporary development CA ({a})")
@@ -335,7 +362,11 @@ def check_rauc(r, root, cfgv, dev_ca):
     if r.add("rauc.update-trust-json", os.path.isfile(trust), "/etc/hifi-bridge/update-trust.json"):
         t = json.load(open(trust))
         r.facts["update_trust"] = t
-        r.add("rauc.trust-own", t["mode"] == "own" and t["official_source"] is None, f"mode={t['mode']}, official_source={t['official_source']}")
+        if release_ca:
+            r.add("rauc.trust-official", t["mode"] == "official" and t["official_source"] == OFFICIAL_SOURCE
+                  and [c["role"] for c in t.get("certificates", [])] == ["official"], f"mode={t['mode']}, official_source={t['official_source']}")
+        else:
+            r.add("rauc.trust-own", t["mode"] == "own" and t["official_source"] is None, f"mode={t['mode']}, official_source={t['official_source']}")
     lines = fw_env_lines(os.path.join(root, "etc/fw_env.config"))
     r.add("rauc.fw-env", [x[0] for x in lines] == ["/boot/uboot.env", "/boot/uboot-redund.env"] and len({x[2] for x in lines}) == 1,
           "fw_env.config: " + (" | ".join(" ".join(x) for x in lines) or "missing") + " (two copies, review N-6)")
@@ -1156,7 +1187,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     for a in ("board", "image", "manifest", "rootfs", "boot", "config", "json", "md"):
         ap.add_argument(f"--{a}", required=True)
-    for a in ("rootfs-img", "slot-a", "dev-ca", "file-list", "uboot-config", "bootargs", "fw-printenv", "boot-script", "data-img",
+    for a in ("rootfs-img", "slot-a", "dev-ca", "release-ca", "expect-version", "file-list", "uboot-config", "bootargs", "fw-printenv", "boot-script", "data-img",
               "uboot-bin", "compare-fw-printenv", "label"):
         ap.add_argument(f"--{a}")
     ap.add_argument("--storage", default=STORAGE, help="layout + allow-list of persistent paths (default: os/storage.json)")
@@ -1166,13 +1197,15 @@ def main(argv=None):
     cfgv = cfg_values(a.config)
     man = json.load(open(a.manifest))
     r.facts["manifest"] = man
-    check_identity(r, a.rootfs, a.board)
+    if bool(a.release_ca) != bool(a.expect_version):
+        ap.error("--release-ca and --expect-version belong together (release image check)")
+    check_identity(r, a.rootfs, a.board, a.expect_version)
     check_partitions(r, a.image, a.rootfs_img, a.slot_a)
     check_manifest(r, a.image, man, a.boot)
     check_boot_partition(r, a.boot, a.board, man)
     check_kernel(r, a.rootfs, a.boot)
     check_fstab_ro(r, a.rootfs, a.bootargs or "")
-    check_rauc(r, a.rootfs, cfgv, a.dev_ca)
+    check_rauc(r, a.rootfs, cfgv, a.dev_ca, a.release_ca)
     check_uboot_env(r, a.rootfs, a.boot, a.uboot_config, a.fw_printenv, a.boot_script,
                     a.uboot_bin or os.path.join(a.boot, "u-boot.bin"), a.compare_fw_printenv)
     check_env_tools(r, a.rootfs, a.file_list)
