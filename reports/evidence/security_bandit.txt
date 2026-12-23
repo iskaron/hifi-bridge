@@ -1,0 +1,443 @@
+[manager]	WARNING	Test in comment: LAN is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: appliance is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: owner is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: UI is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: players is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: must is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: reach is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: it is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: protected is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: by is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: Host is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: validation is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: auth is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: and is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: stream is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: token is not a test name or id, ignoring
+[tester]	WARNING	nosec encountered (B104), but no failed test on line 46
+[manager]	WARNING	Test in comment: scheme is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: restricted is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: to is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: http is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: https is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: in is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: __init__ is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: replies is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: to is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: LAN is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: broadcast is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: arrive is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: on is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: any is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: interface is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: firewall is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: only is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: sport is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: 3483 is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: dport is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: 3484 is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: root is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: hifi is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: bridge is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: bridge is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: must is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: reach is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: socket is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: root is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: hifi is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: bridge is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: only is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: requests is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: are is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: uid is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: checked is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: too is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: players is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: fetch is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: stream is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: over is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: the is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: LAN is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: token is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: protected is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: see is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: appliance is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: py is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: scheme is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: checked is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: https is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: only is not a test name or id, ignoring
+Run started:2026-11-21 02:46:37.482132
+
+Test results:
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/adapters/bluez/jeepney_bus.py:176:12
+175	                f.close()
+176	            except Exception:
+177	                pass
+178	        for closer in (self.router.close, self._conn.close):       # router first: stops its receiver thread cleanly
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/adapters/bluez/jeepney_bus.py:181:12
+180	                closer()
+181	            except Exception:
+182	                pass
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: bridge/btbridge/adapters/bluez/pcm.py:17:0
+16	import select
+17	import subprocess
+18	import threading
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/adapters/bluez/pcm.py:104:4
+103	                proc.wait(timeout=timeout)
+104	    except Exception:
+105	        pass
+106	    for f in (getattr(proc, "stdout", None), getattr(proc, "stdin", None)):
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/adapters/bluez/pcm.py:110:8
+109	                f.close()
+110	        except Exception:
+111	            pass
+112	
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/adapters/bluez/pcm.py:139:12
+138	                p.terminate()                              # unblocks the reader; the capture thread reaps it
+139	            except Exception:
+140	                pass
+141	        t = self._thread
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/net/avahi.py:124:16
+123	                        return False
+124	                except Exception:                              # error reply, broken connection, ...
+125	                    pass
+126	                self.log("mdns (avahi): our entry group is gone (avahi-daemon restarted?) - publishing again")
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/net/avahi.py:130:12
+129	                    self.conn.close()
+130	            except Exception:
+131	                pass
+132	            self.conn, self.group, self.state, self.host = None, None, "lost", self.base
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: bridge/btbridge/net/certs.py:22:0
+21	import ssl
+22	import subprocess
+23	import tempfile
+
+--------------------------------------------------
+>> Issue: [B607:start_process_with_partial_path] Starting a process with a partial executable path
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b607_start_process_with_partial_path.html
+   Location: bridge/btbridge/net/certs.py:39:12
+38	    try:
+39	        r = subprocess.run(["openssl", *args], capture_output=True, text=True, timeout=30, **kw)
+40	    except FileNotFoundError as e:
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: bridge/btbridge/net/certs.py:39:12
+38	    try:
+39	        r = subprocess.run(["openssl", *args], capture_output=True, text=True, timeout=30, **kw)
+40	    except FileNotFoundError as e:
+
+--------------------------------------------------
+>> Issue: [B607:start_process_with_partial_path] Starting a process with a partial executable path
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b607_start_process_with_partial_path.html
+   Location: bridge/btbridge/net/certs.py:303:15
+302	    def ca_der(self) -> bytes:
+303	        return subprocess.run(["openssl", "x509", "-in", self.p["ca_crt"], "-outform", "DER"], capture_output=True, check=True).stdout
+304	
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: bridge/btbridge/net/certs.py:303:15
+302	    def ca_der(self) -> bytes:
+303	        return subprocess.run(["openssl", "x509", "-in", self.p["ca_crt"], "-outform", "DER"], capture_output=True, check=True).stdout
+304	
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: bridge/btbridge/net/netsys.py:16:0
+15	import struct
+16	import subprocess
+17	import threading
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: bridge/btbridge/net/netsys.py:274:16
+273	        try:
+274	            r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+275	            return r.returncode, (r.stdout + r.stderr)
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: bridge/btbridge/ota/backup.py:41:0
+40	import shutil
+41	import subprocess
+42	import time
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: bridge/btbridge/ota/backup.py:103:15
+102	    try:
+103	        proc = subprocess.Popen([exe, *OPENSSL_ENC, "-d" if decrypt else "-e", "-pass", f"fd:{r}"], stdin=subprocess.PIPE,
+104	                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(r,), env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+105	    except OSError as e:
+
+--------------------------------------------------
+>> Issue: [B107:hardcoded_password_default] Possible hardcoded password: ''
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b107_hardcoded_password_default.html
+   Location: bridge/btbridge/ota/backup.py:137:0
+136	
+137	def export(store, include_secrets: bool = False, passphrase: str = "", version: str = __version__, clock=time.time) -> bytes:
+138	    from ..config.store import SCHEMA_VERSION
+139	    settings = {k: v for k, v in store.all().items() if k not in EXCLUDED}
+140	    doc = {"format": FORMAT, "format_version": FORMAT_VERSION, "created": int(clock()), "app_version": version,
+141	           "settings_schema": SCHEMA_VERSION, "device_name": settings.get("device_name", ""), "settings": settings, "secrets": None}
+142	    if include_secrets:
+143	        if len(passphrase) < MIN_PASSPHRASE:
+144	            raise BackupError("weak_passphrase")
+145	        plain = json.dumps({k: store.secret(k) for k in EXPORTED_SECRETS if store.secret(k)}, sort_keys=True).encode("utf-8")
+146	        salt = os.urandom(16)
+147	        enc, mac = _keys(passphrase, salt, **SCRYPT)
+148	        doc["secrets"] = {"kdf": "scrypt", **SCRYPT, "salt": _b64(salt), "cipher": CIPHER, "openssl": OPENSSL_MODE}
+149	        ct = _openssl(False, enc, plain)
+150	        doc["secrets"]["ciphertext"] = _b64(ct)
+151	        doc["secrets"]["tag"] = _b64(_tag(mac, doc, ct))
+152	    return (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode("utf-8")
+153	
+
+--------------------------------------------------
+>> Issue: [B107:hardcoded_password_default] Possible hardcoded password: ''
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b107_hardcoded_password_default.html
+   Location: bridge/btbridge/ota/backup.py:204:0
+203	
+204	def plan(doc: dict, passphrase: str = "") -> dict:
+205	    """Everything that a restore would do, fully validated; raises BackupError before anything is changed."""
+206	    from ..config import SETTINGS, SettingError, validate
+207	    settings, skipped, invalid = {}, [], []
+208	    for k, v in doc["settings"].items():
+209	        if k in EXCLUDED:
+210	            continue
+211	        if k not in SETTINGS:
+212	            skipped.append(k)                            # from a newer release: reported, not applied
+213	            continue
+214	        try:
+215	            settings.update(validate({k: v}))
+216	        except SettingError:
+217	            invalid.append(k)
+218	    if invalid:
+219	        raise BackupError("invalid_settings", ", ".join(sorted(invalid)))
+220	    return {"settings": settings, "skipped": sorted(skipped), "secrets": decrypt(doc, passphrase),
+221	            "had_secrets": bool(doc.get("secrets")), "app_version": str(doc.get("app_version", "")), "created": doc.get("created")}
+222	
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: bridge/btbridge/stream/encoders.py:5:0
+4	import struct
+5	import subprocess
+6	import threading
+
+--------------------------------------------------
+>> Issue: [B607:start_process_with_partial_path] Starting a process with a partial executable path
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b607_start_process_with_partial_path.html
+   Location: bridge/btbridge/stream/encoders.py:42:20
+41	    def __init__(self, rate: int = 44100, level: int = 0):
+42	        self.proc = subprocess.Popen(
+43	            ["flac", "-s", "-c", "--force-raw-format", "--endian=little", "--sign=signed", "--channels=2",
+44	             "--bps=16", f"--sample-rate={rate}", f"-{level}", "-"],
+45	            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+46	        self._out = []
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: bridge/btbridge/stream/encoders.py:42:20
+41	    def __init__(self, rate: int = 44100, level: int = 0):
+42	        self.proc = subprocess.Popen(
+43	            ["flac", "-s", "-c", "--force-raw-format", "--endian=little", "--sign=signed", "--channels=2",
+44	             "--bps=16", f"--sample-rate={rate}", f"-{level}", "-"],
+45	            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+46	        self._out = []
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/stream/encoders.py:59:8
+58	                    self._out.append(d)
+59	        except Exception:
+60	            pass
+61	
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/stream/encoders.py:80:8
+79	            self.proc.wait(timeout=2)
+80	        except Exception:
+81	            pass
+82	        for f in (self.proc.stdin, self.proc.stdout):
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b110_try_except_pass.html
+   Location: bridge/btbridge/stream/encoders.py:86:12
+85	                    f.close()
+86	            except Exception:
+87	                pass
+88	        self._t.join(timeout=1)
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: flashtool/hififlash/disks.py:23:0
+22	import re
+23	import subprocess
+24	from dataclasses import dataclass, field
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: flashtool/hififlash/disks.py:188:34
+187	    """Runs the platform command (GUI on the owner's machine only). Never called by tests (CLAUDE.md: no host hardware discovery)."""
+188	    run = runner or (lambda argv: subprocess.run(argv, capture_output=True, check=True, timeout=20).stdout)
+189	    if platform == "linux":
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: flashtool/hififlash/helper/client.py:21:0
+20	import socket
+21	import subprocess
+22	import sys
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: flashtool/hififlash/platforms/__init__.py:13:0
+12	
+13	import subprocess
+14	
+
+--------------------------------------------------
+>> Issue: [B603:subprocess_without_shell_equals_true] subprocess call - check for execution of untrusted input.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.8.6/plugins/b603_subprocess_without_shell_equals_true.html
+   Location: flashtool/hififlash/platforms/__init__.py:18:11
+17	    """The real command runner (owner's machine only; tests inject recorded outputs and forbid subprocesses)."""
+18	    return subprocess.run(argv, capture_output=True, check=True, timeout=60).stdout
+19	
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 15767
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 8
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 30
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 2
+		High: 28
+Files skipped (0):

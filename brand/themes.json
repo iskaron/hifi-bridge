@@ -1,0 +1,212 @@
+{
+ "format": "hifi-bridge-theme",
+ "version": 1,
+ "default": "spectrum",
+ "tokens": [
+  "bg",
+  "surface",
+  "raised",
+  "ink",
+  "muted",
+  "line",
+  "accent",
+  "accent-ink",
+  "accent-soft",
+  "ok",
+  "warn",
+  "danger",
+  "focus"
+ ],
+ "contrast": [
+  [
+   "ink",
+   "bg",
+   4.5
+  ],
+  [
+   "ink",
+   "surface",
+   4.5
+  ],
+  [
+   "ink",
+   "raised",
+   4.5
+  ],
+  [
+   "ink",
+   "accent-soft",
+   4.5
+  ],
+  [
+   "muted",
+   "bg",
+   4.5
+  ],
+  [
+   "muted",
+   "surface",
+   4.5
+  ],
+  [
+   "muted",
+   "raised",
+   4.5
+  ],
+  [
+   "accent",
+   "bg",
+   4.5
+  ],
+  [
+   "accent",
+   "surface",
+   4.5
+  ],
+  [
+   "accent",
+   "raised",
+   4.5
+  ],
+  [
+   "accent-ink",
+   "accent",
+   4.5
+  ],
+  [
+   "ok",
+   "bg",
+   4.5
+  ],
+  [
+   "ok",
+   "surface",
+   4.5
+  ],
+  [
+   "ok",
+   "raised",
+   4.5
+  ],
+  [
+   "warn",
+   "bg",
+   4.5
+  ],
+  [
+   "warn",
+   "surface",
+   4.5
+  ],
+  [
+   "warn",
+   "raised",
+   4.5
+  ],
+  [
+   "danger",
+   "bg",
+   4.5
+  ],
+  [
+   "danger",
+   "surface",
+   4.5
+  ],
+  [
+   "danger",
+   "raised",
+   4.5
+  ],
+  [
+   "focus",
+   "bg",
+   3
+  ],
+  [
+   "focus",
+   "surface",
+   3
+  ]
+ ],
+ "themes": {
+  "spectrum": {
+   "name": "Spectrum",
+   "headings": "sans",
+   "gradient": [
+    "#22c7ef",
+    "#6869ef",
+    "#a855f7"
+   ],
+   "light": {
+    "bg": "#f4f6fb",
+    "surface": "#ffffff",
+    "raised": "#ffffff",
+    "ink": "#111827",
+    "muted": "#4b5567",
+    "line": "#dbe0ea",
+    "accent": "#4a4bc4",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#e6e7fb",
+    "ok": "#17603a",
+    "warn": "#805000",
+    "danger": "#a11d2d",
+    "focus": "#0a6c86"
+   },
+   "dark": {
+    "bg": "#111827",
+    "surface": "#1a2232",
+    "raised": "#202938",
+    "ink": "#f3f4f6",
+    "muted": "#a9b2c3",
+    "line": "#323d51",
+    "accent": "#22c7ef",
+    "accent-ink": "#06222b",
+    "accent-soft": "#15384b",
+    "ok": "#6ee7a8",
+    "warn": "#fbbf5b",
+    "danger": "#ffa1a1",
+    "focus": "#c4a5ff"
+   }
+  },
+  "classic": {
+   "name": "Classic",
+   "headings": "serif",
+   "gradient": [
+    "#d2ac63",
+    "#d2ac63",
+    "#d2ac63"
+   ],
+   "light": {
+    "bg": "#f5f2ea",
+    "surface": "#fffdf8",
+    "raised": "#ffffff",
+    "ink": "#1d1b18",
+    "muted": "#5f5a51",
+    "line": "#e2dccf",
+    "accent": "#7d5f25",
+    "accent-ink": "#ffffff",
+    "accent-soft": "#f1e6cd",
+    "ok": "#2f6b45",
+    "warn": "#8a5a00",
+    "danger": "#9b2c2c",
+    "focus": "#1f5fbf"
+   },
+   "dark": {
+    "bg": "#111113",
+    "surface": "#19191d",
+    "raised": "#202026",
+    "ink": "#ecebe6",
+    "muted": "#a39f95",
+    "line": "#2c2c33",
+    "accent": "#d2ac63",
+    "accent-ink": "#17130a",
+    "accent-soft": "#2b2416",
+    "ok": "#7cc49a",
+    "warn": "#e3b25a",
+    "danger": "#ef8a8a",
+    "focus": "#8fb6ff"
+   }
+  }
+ }
+}

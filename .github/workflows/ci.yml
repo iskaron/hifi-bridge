@@ -1,0 +1,251 @@
+# CI for every test suite (DECISIONS #39, #70, #72). Each job calls the SAME Docker scripts that run locally (scripts/run_*.sh); nothing
+# is installed on the runner besides Docker. Repository: github.com/iskaron/hifi-bridge. GitHub Actions is the project's CI.
+# Public-repository safety: only `pull_request` (never `pull_request_target`), so code from forks runs with a read-only token and WITHOUT
+# any secret; no job uses a secret at all (test keys are generated per run, docs/UPDATE_TRUST.md section 4); third-party actions are
+# pinned to full commit SHAs (Dependabot proposes updates); jobs run on GitHub-hosted, disposable runners only - never attach a
+# self-hosted runner to this public repository.
+name: ci
+on:
+  push:
+    branches: [develop, main]
+    # documentation-only pushes do not need the ~1 h of runner minutes (private repository budget, OPEN_QUESTIONS #44)
+    paths-ignore: ['**/*.md', 'docs/**', 'reports/**', 'measurements/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'reports/**', 'measurements/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_static.sh
+      - run: scripts/run_entry_tests.sh
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q)
+      - run: scripts/run_unit.sh -q
+
+  integration:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_integration.sh -q
+      - run: scripts/test_outage.sh lms
+      - run: scripts/test_outage.sh player1
+      - if: always()
+        run: scripts/lab_down.sh
+
+  pipewire:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_pipewire.sh -q
+
+  hwkit:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_hwkit.sh -q
+
+  mdns:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q && docker build -q -f Dockerfile.avahi -t btbridge-avahi:dev .)
+      - run: scripts/test_mdns.sh
+
+  network:
+    # network management with the REAL tools (nft, dnsmasq, hostapd, wpa_supplicant, systemd-networkd, avahi) in disposable
+    # containers; the radio itself is SIMULATED (docs/NETWORK.md)
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_net.sh
+
+  ota:
+    # update management against the REAL RAUC 1.13 D-Bus service (throw-away keys per run, file-backed boot environment; no slot write)
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_ota.sh
+
+  flashtool:
+    # PySide6 GUI + privileged helper + platform adapters with SIMULATED cards and recorded tool outputs only (no device, no network);
+    # line + branch coverage of flashtool/hififlash
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_flashtool.sh coverage
+
+  os-and-flashtool:
+    # phase-2b preparation: Buildroot defconfig resolution + licence policy (no image build), RAUC trust matrix, card layout,
+    # flash tool core with SIMULATED cards. Never needs release keys: all keys are generated per test run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/os_fetch_buildroot.sh
+      - run: scripts/run_os.sh
+
+  app:
+    # companion app: format, analyze and Flutter tests, including against the bridge of this tree (simulated phone). The Flutter
+    # image is pinned by digest in the script. No signing key: tests sign nothing, and this repository holds none.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q)
+      - run: app/tool/test.sh
+
+  app-android:
+    # Kotlin unit tests of the home screen widgets and the phone's Bluetooth link (Robolectric; Bluetooth is scripted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: app/tool/test_widgets.sh
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0          # the secret scan covers the complete history
+      - run: scripts/run_security.sh
+      - run: scripts/run_secrets.sh
+
+  python314:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_py314.sh
+
+  syslog:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q)
+      - run: scripts/test_syslog.sh -q
+
+  coverage:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: (cd docker && docker compose build -q)
+      - run: scripts/run_coverage.sh --integration
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: coverage
+          path: reports/evidence/coverage.txt
+          if-no-files-found: error
+
+  homeassistant:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_homeassistant.sh -q
+
+  browser:
+    needs: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_browser.sh -q
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: screenshots
+          path: reports/screenshots/
+          if-no-files-found: warn
+
+  demo:
+    # The interactive demo (docs/DEMO.md): unit tests, then the full stack on its own compose project (setup in a real browser, audio
+    # chain proven by cross-correlation, takeover, multiroom, console UI + a11y, P7 trust proof, MQTT discovery). SIMULATED phones/rooms.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/run_demo_tests.sh -q
+      - run: scripts/test_demo.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: demo
+          path: |
+            reports/screenshots/demo-*.png
+            measurements/demo_*.json
+          if-no-files-found: warn

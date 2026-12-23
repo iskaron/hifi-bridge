@@ -43,6 +43,29 @@ Raw numbers: `measurements/*.json`; full logs: `reports/evidence/full_run.log`.
 12. During a pure **LMS outage** the player keeps playing the bridge's live stream by itself (99.99 % audible for 20 s) and LMS re-attached
     without restart; in a **player outage** audio resumed 0.47-0.57 s after the player returned, first frame only ~1.5 s old (nothing stale).
     (Squeezelite behaviour; hardware players may differ.)
+13. **Lyrion keeps a requested fade-in until a stream really starts** (P4, 2026-11-21, INTEGRATION; source read in the 9.1.2 container:
+    `StreamingController->{fadeIn}` is set by `play`/`resume` and cleared only in `_Start`/`_Resume`). A play request with a fade-in
+    whose URL cannot be streamed leaves it pending; `stop` and `playlist clear` do not clear it, and the next stream starts with
+    `strm s ... transition type: 2` (1 s linear fade-in at the player). Lyrion makes such requests itself: a player connecting to a
+    (re)started Lyrion with `playingAtPowerOff` and a persisted queue is resumed with `playlist jump <i> 1` (fade-in 1 s). Warm-lab
+    experiment: an unreachable request with fade-in before the bit-exact test 3/3 failed (faded), without fade-in 3/3 passed; an old
+    session URL of a running bridge with fade-in: 410 from the stream server (`stale_rejected`), bridge's next stream faded 3/3.
+    Start latency is unchanged (first output 1.56-1.62 s faded, n=6; 1.51-1.62 s unfaded, n=5); only the first second's samples are scaled.
+14. **`playlist deleteitem` does not rewrite Lyrion's persisted queue** (`prefs/clientplaylist_<mac>.m3u`; `deleteitem` is not in
+    Lyrion's queue-saving command list): after a release the live queue is empty but the file still lists the bridge URL, which comes back
+    after a Lyrion restart (OPEN_QUESTIONS #99).
+
+## PipeWire / BlueZ facts from the first hardware day (G1, 2026-11-24; docs/PIPEWIRE_CAPTURE.md "G1")
+1. **REAL-HARDWARE (Pi OS trixie, PipeWire/WirePlumber 1.4.2):** a phone streaming to the Pi appears as `bluez_input.<MAC_>.2`, a
+   **playback stream** linked to the Pi's headphone sink; `pactl list short sources` shows no Bluetooth source.
+2. **Source-read (PipeWire 1.2.8/1.4.2, WirePlumber 0.5.8):** `bluez5.media-source-role = input` turns that node into an `Audio/Source`;
+   WirePlumber sets `node.autoconnect = true` on A2DP source nodes and applies `monitor.bluez.rules` afterwards.
+3. **INTEGRATION (real PipeWire 1.4.2, simulated stream):** `pw-cat --record --target <missing node>` with `node.dont-fallback` exits
+   after ~10 ms with status 1 and `defined target not found`; recording a playback stream by its name works, but its links to the sink
+   stay (local playback continues).
+4. **REAL-HARDWARE setup facts:** `libspa-0.2-bluetooth` is needed for BlueZ's "Audio Sink" UUID and is skipped by
+   `--no-install-recommends`; a headless Pi OS Lite has systemd-logind but no active seat, so WirePlumber's seat monitoring keeps
+   Bluetooth audio off; a phone that forgot the Pi cannot re-pair while the Pi keeps the old bond (Authentication Failure 0x05).
 
 ## Pause strategies (INTEGRATION, 3 cycles each, virtual DAC)
 | strategy | Pause -> last audible output | Resume -> first output | LMS commands |
@@ -73,3 +96,25 @@ diagnostic test tone was cut off at half length (player lead not accounted for);
 * Startup (Play -> sound) ~1.6 s and Resume ~1.6 s are bounded by LMS buffering; Pause is fast with `drop_restart`.
 * Remaining ownership race: between observing the target and sending `play` during a takeover (intentional override anyway). Releases are URL-addressed.
 * Only Squeezelite 1.9.9 and LMS 9.1.2 were exercised.
+
+## Phase-1 review work package: BlueZ/PipeWire preparation (2026-11-15; labels as in docs/BLUEZ_ADAPTER_DESIGN.md)
+* Added the hardware-free layers of the real adapter (translator, bus interface, jeepney backend, PCM capture supervision, pairing agent policy, bluetoothd restart
+  recovery) and tests: UNIT (scripted events), INTEGRATION against a **fake** BlueZ on a private D-Bus daemon, and an end-to-end run fake BlueZ -> adapter -> bridge -> real LMS
+  -> real Squeezelite (bit-exact, ownership/late-event/second-phone cases). These show the *code* behaves per the BlueZ documentation as I read it; they say nothing
+  about real bluetoothd, phones, PipeWire nodes or the Pi.
+* Negative/corrective results: `pw-cat` 0.3.65 has no `--raw` (my first command line was wrong); no automated PipeWire capture test could be built in the time box;
+  jeepney local filters need sender-less rules.
+* Owner decisions of the review are pinned by unit tests (`tests/unit/test_review_decisions.py`): default `drop_restart`, ICY off, no power-off path in the LMS client or controller.
+
+## Phase 2a (2026-11-15): what the tests found
+* **PipeWire** (INTEGRATION, real 0.3.65 + 1.4.2): a missing capture target silently records the default source (privacy defect, fixed); `pw-cat -`
+  is a Sun-AU stream on 1.4; 48 kHz-only graph breaks bit-exactness; WirePlumber 0.4 quits without logind. Details: docs/PIPEWIRE_CAPTURE.md.
+* **Hardware kit** self-tests: MAC addresses inside BlueZ object paths were not anonymised (regex word boundary after `dev_`), replay clock origin
+  wrong, a partial first block counted as a repeat. The indexed test track survives real SBC (328k/229k), AAC (256k/128k) and a 48 kHz path.
+* **WebUI** in a real browser: all form POSTs were rejected because `Referrer-Policy: no-referrer` makes Chromium send `Origin: null`;
+  wizard test-sound button blocked by the wizard guard (found by the LMS e2e test); CSP violation on text error pages; COOP warning on HTTP.
+  During the fix the CSRF check was briefly made unreachable by an indentation slip - caught by the unit tests before any commit.
+* **Static power-off guard** (review decision #17) was a substring check that fired on *reading* the power state; replaced by a call-pattern
+  guard that has its own test.
+* **Phase-1 harness:** `run_all.sh` recorded the exit code of `grep`, not of the outage scenario (the scenario's own "exit code: 0" lines in the
+  phase-1 log remain valid evidence); fixed with PIPESTATUS.

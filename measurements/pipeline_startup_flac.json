@@ -1,28 +1,28 @@
 {
   "probes": {
     "t_play_event": 0.0,
-    "t_first_bt_pcm": 0.011676311492919922,
-    "t_lms_command_sent": 0.002314329147338867,
-    "t_lms_command_returned": 0.009681463241577148,
+    "t_first_bt_pcm": 0.028434038162231445,
+    "t_lms_command_sent": 0.00234222412109375,
+    "t_lms_command_returned": 0.026839256286621094,
     "t_stream_client_connected": [
       [
-        0.011,
+        0.027,
         "range=0"
       ],
       [
-        0.237,
+        0.211,
         "range=0"
       ]
     ],
-    "t_first_lms_output": 1.9551639556884766
+    "t_first_lms_output": 1.8705403804779053
   },
   "integrity": {
-    "blocks": 81,
-    "matched": 80,
+    "blocks": 83,
+    "matched": 82,
     "mismatched": 1,
     "jumps": [
       [
-        81,
+        83,
         0
       ]
     ]
@@ -30,11 +30,11 @@
   "feeder": {
     "silence_frames": 0,
     "dropped_frames": 0,
-    "pushed_frames": 442764
+    "pushed_frames": 443646
   },
   "label": "INTEGRATION real LMS + SIMULATED BT",
   "env": {
-    "date_utc": "2026-11-15T14:30:24Z",
+    "date_utc": "2026-11-21T03:08:29Z",
     "lms": "9.1.2",
     "squeezelite": "Squeezelite v1.9.9-1414, Copyright 2012-2015 Adrian Smith, 2015-2021 Ralph Irving.",
     "kernel": "7.0.0-43-generic",

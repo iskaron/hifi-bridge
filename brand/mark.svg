@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bridge">
+  <!-- Canonical mark: five equalizer bars over a curved bridge arch with two piers. Original artwork, deliberately NOT the
+       Bluetooth trademark logo. Edit here, then run scripts/render_brand.py. Colours come from brand/themes.json. -->
+  <defs>
+    <linearGradient id="mark-grad" gradientUnits="userSpaceOnUse" x1="4" y1="0" x2="60" y2="0">
+      <stop class="g1" offset="0" stop-color="#22c7ef"/><stop class="g2" offset=".5" stop-color="#6869ef"/><stop class="g3" offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect class="tile" x="0" y="0" width="64" height="64" rx="14" fill="#111827"/>
+  <g transform="translate(32 32) scale(0.82) translate(-32 -32.25)">
+    <rect x="9" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+    <rect x="19" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+    <rect x="29" y="3" width="6" height="32" rx="2" fill="url(#mark-grad)"/>
+    <rect x="39" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+    <rect x="49" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+    <path d="M4 54 Q32 28 60 54 M16 45.5 V59 M48 45.5 V59" fill="none" stroke="url(#mark-grad)" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

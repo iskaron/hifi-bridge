@@ -1,0 +1,93 @@
+{
+ "boards": [
+  {
+   "board": "rpi3_64",
+   "rootfs_used": 191.73828125,
+   "rootfs_ext4": 384.0,
+   "rootfs_tree": 155.29609775543213,
+   "boot_used": 4.597713470458984,
+   "boot_part": 64.0,
+   "kernel": 46.620816230773926,
+   "firmware": 1.0686655044555664,
+   "python": 15.126248359680176,
+   "bridge": 2.0617599487304688,
+   "card": 1092.0,
+   "slot": 384.0,
+   "data_part": 256.0,
+   "data_avail": 225.78125,
+   "bundle": 72.5678186416626
+  },
+  {
+   "board": "rpi4_64",
+   "rootfs_used": 191.9765625,
+   "rootfs_ext4": 384.0,
+   "rootfs_tree": 155.59433269500732,
+   "boot_used": 3.970015525817871,
+   "boot_part": 64.0,
+   "kernel": 46.75474262237549,
+   "firmware": 1.1883926391601562,
+   "python": 15.118435859680176,
+   "bridge": 2.0617599487304688,
+   "card": 1092.0,
+   "slot": 384.0,
+   "data_part": 256.0,
+   "data_avail": 225.78125,
+   "bundle": 72.7670373916626
+  },
+  {
+   "board": "rpizero2w_64",
+   "rootfs_used": 191.5234375,
+   "rootfs_ext4": 384.0,
+   "rootfs_tree": 155.09274291992188,
+   "boot_used": 4.542309761047363,
+   "boot_part": 64.0,
+   "kernel": 46.620816230773926,
+   "firmware": 0.9307527542114258,
+   "python": 15.126248359680176,
+   "bridge": 2.0617599487304688,
+   "card": 1092.0,
+   "slot": 384.0,
+   "data_part": 256.0,
+   "data_avail": 225.78125,
+   "bundle": 72.4232931137085
+  }
+ ],
+ "plan": {
+  "used": 191.9765625,
+  "ratio": 0.3790412560994918,
+  "full_slot_bundle": 145.55184234220485,
+  "data_avail_min": 225.78125,
+  "need": 216,
+  "card": 1092,
+  "usable": 1716.61376953125,
+  "data_after_growth_2gb": 880.61376953125,
+  "checks": {
+   "slot_headroom": true,
+   "bundle_budget": true,
+   "data_holds_update": true,
+   "card_fits_2gb": true,
+   "layout_as_built": true
+  }
+ },
+ "layout": {
+  "alignment_mib": 4,
+  "boot_mib": 64,
+  "slot_mib": 384,
+  "data_initial_mib": 256,
+  "data_mkfs": "-b 4096 -i 65536",
+  "card_target": {
+   "nominal_bytes": 2000000000,
+   "usable_bytes": 1800000000,
+   "why": "a nominal 2 GB card has 2*10^9 bytes on the label; real cards report less (typically 1.9-1.98*10^9). 10 % below the label is the conservative usable size the whole image must fit in."
+  },
+  "card_recommended_gb": 16
+ },
+ "data_budget": {
+  "largest_bundle_mib": 192,
+  "largest_bundle_why": "a completely full 384 MiB slot compressed 2:1 (measured: the 74 MiB development bundle holds a rootfs with 185 MiB in use, 2.5:1). RAUC streaming is off, so the whole bundle is stored on /data while it is verified and installed.",
+  "space_margin_mib": 16,
+  "space_margin_why": "btbridge.ota.transfer.SPACE_MARGIN: the update manager refuses an upload/download unless this much stays free after it",
+  "state_mib": 8,
+  "state_why": "settings, secrets, network, certificates, journals, two pre-update snapshots, update state, RAUC status, Bluetooth bonds of ~100 phones, clock file (measured: well below 1 MiB on a set-up lab device)"
+ }
+}

@@ -23,10 +23,11 @@ from . import signal as sig
 class SimulatedA2dpSource:
     def __init__(self, chunk_ms: int = 20, jitter_ms: float = 0.0, avrcp: bool = True,
                  suspend_delay_s: float = 0.0, seed: int = 0, start_frame: int = 0, device: str = "sim-phone-1",
-                 drift_ppm: float = 0.0):
+                 drift_ppm: float = 0.0, paired: bool = True):
         self.chunk_ms, self.jitter_ms, self.avrcp_supported = chunk_ms, jitter_ms, avrcp
         self.suspend_delay_s, self.seed, self.device = suspend_delay_s, seed, device
         self.drift_ppm = drift_ppm            # >0: phone clock runs fast (sends faster than real time)
+        self.paired = paired                  # an unpaired phone can only connect while the pairing window is open (BlueZ agent policy)
         self.cpu_s = 0.0                      # CPU seconds consumed by the simulator thread itself (to subtract from process CPU)
         self.frame = start_frame               # generator position (continues across pause/resume like a track)
         self.cb = None
@@ -56,12 +57,51 @@ class SimulatedA2dpSource:
     def set_pairable(self, enabled: bool):
         self.pairable = enabled
 
+    # --- device management (SIMULATED; same interface as the BlueZ adapter) ------
+    def paired_devices(self):
+        devs = getattr(self, "_paired", None)
+        if devs is None:
+            devs = self._paired = {self.device: {"address": self.device, "name": "Simulated phone", "trusted": True}}
+        off = getattr(self, "disabled", set())
+        return [dict(d, connected=(a == self.device and self.connected), enabled=a.upper() not in off, blocked=a.upper() in off)
+                for a, d in sorted(devs.items())]
+
+    def set_device_policy(self, disabled, unblock=()):
+        self.disabled = set(disabled)
+        if self.device.upper() in self.disabled and self.connected:
+            self.disconnect()
+
+    def enforce_devices(self):
+        return set()
+
+    def remove_device(self, address: str) -> bool:
+        self.paired_devices()
+        if address not in self._paired:
+            return False
+        if address == self.device and self.connected:
+            self.disconnect()
+        del self._paired[address]
+        return True
+
+    def set_alias(self, name: str):
+        self.alias = name
+
     def disconnect_device(self, device_id: str):
         if device_id == self.device:
             self.disconnect()
 
     # --- phone-side controls ---------------------------------------------------
     def connect(self) -> bool:
+        if self.device.upper() in getattr(self, "disabled", set()):     # BlueZ Device1.Blocked
+            self.refused += 1
+            return False
+        if not self.paired and not self.pairable:   # models the bridge's BlueZ agent: no pairing outside the window
+            self.refused += 1
+            return False
+        if not self.paired:
+            self.paired = True
+            self._paired = getattr(self, "_paired", None) or {}
+            self._paired[self.device] = {"address": self.device, "name": "Guest phone", "trusted": True}
         ok = self.cb.on_connect(self.device)
         if ok:
             self.connected = True

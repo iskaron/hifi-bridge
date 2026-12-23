@@ -1,0 +1,21 @@
+{
+ "dashboard-desktop-dark": [],
+ "dashboard-desktop-light": [],
+ "dashboard-mobile-dark": [],
+ "dashboard-ready": [],
+ "diagnostics": [],
+ "lyrion": [],
+ "network-during-setup": [],
+ "pairing": [],
+ "settings": [],
+ "settings-access": [],
+ "settings-logging": [],
+ "settings-lyrion": [],
+ "settings-mqtt": [],
+ "setup": [],
+ "system": [],
+ "target": [],
+ "trust": [],
+ "wizard-network-ethernet": [],
+ "wizard-network-offline": []
+}

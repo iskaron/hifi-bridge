@@ -1,0 +1,54 @@
+# Bluetooth link event collector (docs/BT_LINK_DIAGNOSTICS.md): DIAGNOSTICS ONLY. Listens passively to the kernel's BlueZ management
+# events (why and by whom a phone's link ended) and, after such an event, keeps a few bounded lines of the Bluetooth, kernel and audio
+# journal. Writes /run/hifi-btevents/state.json (RAM, read by the bridge through the group hifi-btlog). Nothing depends on it: if it is
+# missing or fails, audio, pairing and the bridge are unaffected. Verified with systemd-analyze only.
+[Unit]
+Description=Hi-Fi Bridge Bluetooth link event collector (diagnostics)
+Documentation=file:///usr/share/doc/hifi-bridge/BT_LINK_DIAGNOSTICS.md
+After=bluetooth.service systemd-journald.socket
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m btbridge.diag.collector --run-dir /run/hifi-btevents
+Environment=PYTHONPATH=/usr/lib/hifi-bridge PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=10
+Nice=10
+User=hifi-btevents
+Group=hifi-btlog
+# the journal (read through fixed journalctl commands, filtered and bounded by the collector); nothing else
+SupplementaryGroups=systemd-journal
+RuntimeDirectory=hifi-btevents
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+# CAP_NET_ADMIN only to open the management socket (the kernel sends these events to trusted sockets only); the code never sends on it
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_BLUETOOTH AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0027
+MemoryMax=48M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

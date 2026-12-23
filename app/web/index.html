@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <!-- Web build of the shared Flutter configuration, served by the bridge under /app/ (docs/FLUTTER_MIGRATION.md).
+       No inline script or style: the bridge's CSP for /app/ allows only files from this origin. -->
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Hi-Fi Bridge einrichten und verwalten">
+  <meta name="referrer" content="same-origin">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="splash.css">
+  <title>Hi-Fi Bridge</title>
+</head>
+<body>
+  <!-- Covers the page until Flutter's first frame (flutter_bootstrap.js). The mark is brand/mark.svg. -->
+  <div id="splash">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="mark-grad" gradientUnits="userSpaceOnUse" x1="4" y1="0" x2="60" y2="0">
+          <stop class="g1" offset="0" stop-color="#22c7ef"/><stop class="g2" offset=".5" stop-color="#6869ef"/><stop class="g3" offset="1" stop-color="#a855f7"/>
+        </linearGradient>
+      </defs>
+      <rect class="tile" x="0" y="0" width="64" height="64" rx="14" fill="#111827"/>
+      <g transform="translate(32 32) scale(0.82) translate(-32 -32.25)">
+        <rect x="9" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+        <rect x="19" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+        <rect x="29" y="3" width="6" height="32" rx="2" fill="url(#mark-grad)"/>
+        <rect x="39" y="13" width="6" height="22" rx="2" fill="url(#mark-grad)"/>
+        <rect x="49" y="23" width="6" height="12" rx="2" fill="url(#mark-grad)"/>
+        <path d="M4 54 Q32 28 60 54 M16 45.5 V59 M48 45.5 V59" fill="none" stroke="url(#mark-grad)" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <span>Hi-Fi Bridge</span>
+    <noscript>Diese Seite braucht JavaScript. Die <a href="/">klassische Oberfläche</a> funktioniert ohne.</noscript>
+    <!-- Shown by splash.css alone if nothing has replaced this screen after a while: needs no script, so it also appears when
+         flutter_bootstrap.js, main.dart.js or the renderer is blocked, missing or hangs. Both links work by hand only. -->
+    <div id="stuck" role="status">
+      <p>Die Oberfläche ist noch nicht geladen.<br><span lang="en">The page has not loaded yet.</span></p>
+      <p><a href="">Erneut versuchen / Retry</a> <a href="/">Klassische Oberfläche / Classic pages</a></p>
+    </div>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

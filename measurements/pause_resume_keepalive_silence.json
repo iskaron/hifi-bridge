@@ -1,21 +1,21 @@
 {
   "runs": 3,
   "pause_to_last_audible_output_s": [
-    1.6169395446777344,
-    1.6260719299316406,
-    1.6649360656738281
+    1.5318052768707275,
+    1.5175771713256836,
+    1.5363526344299316
   ],
   "resume_to_first_output_s": [
-    1.5768325328826904,
-    1.5760037899017334,
-    1.574739933013916
+    1.451641321182251,
+    1.4373302459716797,
+    1.456418752670288
   ],
-  "median_pause_s": 1.6260719299316406,
-  "median_resume_s": 1.5760037899017334,
+  "median_pause_s": 1.5318052768707275,
+  "median_resume_s": 1.451641321182251,
   "method": "virtual DAC (paced pipe from Squeezelite -o -) arrival time vs simulated phone event time; same host clock",
   "label": "INTEGRATION real LMS + SIMULATED BT; NOT acoustic",
   "env": {
-    "date_utc": "2026-11-15T14:33:23Z",
+    "date_utc": "2026-11-21T03:11:29Z",
     "lms": "9.1.2",
     "squeezelite": "Squeezelite v1.9.9-1414, Copyright 2012-2015 Adrian Smith, 2015-2021 Ralph Irving.",
     "kernel": "7.0.0-43-generic",

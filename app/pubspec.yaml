@@ -1,0 +1,41 @@
+name: hifi_bridge
+description: "Owner companion app for hifi-bridge."
+publish_to: 'none'
+
+version: 0.4.1+12
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  flutter_secure_storage: ^11.2.0
+  nsd: ^5.0.1
+  crypto: ^3.0.8
+  pointycastle: ^4.0.0
+  # same-origin fetch of the web build (lib/src/target/web_channel.dart); already in the lock as a dependency of Flutter
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+
+  uses-material-design: true
+
+  # Bundled for the web build (the bridge serves it without internet access, so no font may come from a CDN).
+  # Liberation Sans, SIL Open Font License 1.1: fonts/LiberationSans-LICENSE.txt
+  fonts:
+    - family: BridgeSans
+      fonts:
+        - asset: fonts/LiberationSans-Regular.ttf
+        - asset: fonts/LiberationSans-Bold.ttf
+          weight: 700
+

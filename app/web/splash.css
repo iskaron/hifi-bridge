@@ -1,0 +1,18 @@
+/* The start screen of /app/ before Flutter's first frame. Same picture as lib/src/ui/splash.dart: keep the measures and the two
+   colours (brand/themes.json, Spectrum) in step; tests/unit/test_web_start_page.py checks them. data-theme: the bridge's setting. */
+@font-face { font-family: BridgeSans; font-weight: 700; font-display: swap; src: url("assets/fonts/LiberationSans-Bold.ttf"); }
+:root { --bg: #f4f6fb; --ink: #111827; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111827; --ink: #f3f4f6; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #111827; --ink: #f3f4f6; color-scheme: dark; }
+html, body { margin: 0; background: var(--bg); }
+#splash { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--ink); font: 700 24px/1.25 BridgeSans, "Liberation Sans", Arial, sans-serif; text-align: center; }
+#splash svg { width: 72px; height: 72px; margin-bottom: 16px; }
+#splash noscript { display: block; max-width: 30em; margin-top: 16px; padding: 0 16px; font: 16px/1.5 sans-serif; }
+#splash a { color: inherit; }
+/* Out of the flow (the mark does not move) and invisible for 30 s: longer than a slow first load, so it does not flash. */
+#stuck { position: absolute; top: calc(50% + 72px); left: 0; right: 0; padding: 0 16px; font: 16px/1.5 sans-serif;
+  visibility: hidden; animation: stuck 0s linear 30s forwards; }
+#stuck a { display: inline-block; padding: 10px 8px; }
+@keyframes stuck { to { visibility: visible; } }
+@media (scripting: none) { #stuck { display: none; } }
