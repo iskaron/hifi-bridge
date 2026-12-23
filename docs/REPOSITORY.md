@@ -3,7 +3,7 @@
 ## 1. Remotes
 | Remote | URL | Role |
 |---|---|---|
-| `origin` | `git@github.com:iskaron/hifi-bridge.git` (https://github.com/iskaron/hifi-bridge) | **final platform**: code, GitHub Actions CI, GitHub Releases. **Private** until the owner explicitly releases it |
+| `origin` | `git@github.com:iskaron/hifi-bridge.git` (https://github.com/iskaron/hifi-bridge) | **final platform**: code, GitHub Actions CI, GitHub Releases. **Public** since an unrecorded date before 2026-12-23 (seen on that date: anonymous requests to the repository and its API succeed, `private: false`); earlier text in this file that calls it private is historical. No releases and no tags exist |
 | `gitlab` | `https://git.cativa.net/hifi-bridge/hifi-bridge.git` | former central server (2026-11-17, #69); kept, not pushed to without approval |
 
 Branches: `develop` (development; agents may push it automatically after tests and a secret check) and `main` (pushed only with the
@@ -15,7 +15,7 @@ owner's approval; no merge from `develop` without approval). No tags, no release
 2. Checks before the push:
    * SSH authentication to GitHub works (`ssh -T git@github.com` → authenticated as `iskaron`).
    * The repository existed and was **empty** (`git ls-remote origin` returned no refs), so there was nothing to reconcile.
-   * **Private:** anonymous requests to `https://github.com/iskaron/hifi-bridge`, `https://api.github.com/repos/iskaron/hifi-bridge`
+   * **Private at that time (2026-11-17, historical; the repository was later made public):** anonymous requests to `https://github.com/iskaron/hifi-bridge`, `https://api.github.com/repos/iskaron/hifi-bridge`
      and anonymous `git ls-remote` over HTTPS all fail (404 / refused) while SSH access works.
    * **Secrets:** Gitleaks v8.24.3 (Docker, no network, read-only mount) over the complete history of all branches: no leaks
      (`scripts/run_secrets.sh`). A pattern search found only test values (a dummy `AAAA` key in a test, lab-only passwords of the Docker
@@ -54,7 +54,7 @@ consumer; the reloaded `module-pipe-source` suspended, and its resume gap fell i
   `official_source`, docs/UPDATE_TRUST.md §4a).
 * Releases are created **only by the owner**, by hand, after the offline re-signing. No workflow creates tags or releases, and none has
   access to a signing key.
-* While the repository is private, devices cannot fetch releases (no tokens on devices): OPEN_QUESTIONS #45, gate G4 K-3.
+* While the repository was private (historical; it is public as of 2026-12-23), devices could not fetch releases (no tokens on devices): OPEN_QUESTIONS #45, gate G4 K-3. With no release published, the update check still finds nothing to install.
 
 ## 5. API access for agents
 A fine-grained token for `iskaron/hifi-bridge` lives in `secrets/github-token` (git-ignored, mode 0600). `scripts/gh_api.sh` uses it for
@@ -70,6 +70,8 @@ A fresh clone has no `.lab/` and no Buildroot checkout, like a GitHub runner. Re
 * `scripts/lab_up.sh` now creates `.lab/` as the calling user before Docker can create it as root.
 
 ## 7. Publication check (2026-11-17, before the owner makes the repository public)
+
+*Historical record. The repository has since become public (checked 2026-12-23); no entry in this table was re-run for that change.*
 | Item | Result |
 |---|---|
 | Licence | `LICENSE` = official AGPL-3.0 text (SHA-256 `0d96a4ff…abcb0`); `bridge/LICENSE` identical (static check); README: copyright and licence notice |

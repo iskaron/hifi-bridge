@@ -1,6 +1,6 @@
 # Public beta: checklist and offline signing handoff
 
-Status 2026-12-15: **not ready.** Nothing is published; the repository is private; no official key or CA exists. This list is for the
+Status 2026-12-15: **not ready.** No release, tag, image or official key exists. The source repository itself is public (anonymous access checked 2026-12-23); older text in this file that calls it private is historical. This list is for the
 owner; every step marked *owner* needs their decision or their offline machine.
 
 ## A. Tested and untested
@@ -48,7 +48,7 @@ Claude does none of this and has created no official key.
   (not recommended) or the code would need an opt-in beta channel (not built).
 * Devices running today's development images trust **only the development CA**. They cannot install an officially signed bundle by OTA;
   moving to official images means flashing the card (or a deliberately built transition image). *Owner decision.*
-* While the repository is private, devices cannot download from its releases at all (they never get a token).
+* While the repository was private (historical; it is public as of 2026-12-23), devices could not download from its releases at all (they never get a token).
 
 ## F. Last checks before publishing
 - [ ] CI green on the exact commit, all jobs.

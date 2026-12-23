@@ -1,154 +1,204 @@
+<div align="center">
+
+<img src="brand/mark.svg" alt="Hi-Fi Bridge logo, five equalizer bars over a bridge arch" width="96" height="96">
+
 # Hi-Fi Bridge
 
-Bluetooth audio for Lyrion: a Bluetooth A2DP sink that publishes a phone's audio as a live stream to **one** Lyrion (LMS) player or an existing
-sync group. To a guest it is an ordinary Bluetooth speaker: pair, connect, press Play. The owner configures it in a mobile-first WebUI, available
-in German and English, reached under `hifi-bridge.local` over HTTPS with the device's own local CA.
+**Guests play their phone's music over Bluetooth on your Lyrion or UPnP/DLNA speakers. No app, no account, no Wi-Fi password.**
 
-"Hi-Fi Bridge" is the provisional product name (DECISIONS #34). "Bluetooth" is used only descriptively, and the official Bluetooth logo is not used.
+English · [Deutsch](README.de.md)
 
-> **Development status - please read.** Hi-Fi Bridge is unfinished software and there are no releases. Do not use it for anything
-> important yet.
-> * **Appliance image on a Pi 3 B+, first day (2026-12-14):** flashed, set up, updated twice over the air (A/B), and a Pixel's music was
->   audible on a Lyrion sync group of two Squeezelite-ESP32 players with **MP3 320 kbit/s**, for minutes, not hours. **WAV did not play**
->   on those players (cause unknown). Not tested on hardware: rollback, power cut, Wi-Fi/hotspot, factory reset, strict pairing, the
->   per-phone switch, other player types, any long run (`docs/HARDWARE_GATE_CHECKLIST.md`).
-> * **Earlier pilot (operator-reported)** on stock Raspberry Pi OS: `docs/PILOT.md`, `reports/G1*.md`. The strict multi-room gate **G1-S is
->   not passed** and no iPhone result is recorded.
-> * The Pi Zero 2 W and Pi 4 images have **never** run on a board.
-> * The gates in `docs/HARDWARE_GATE_CHECKLIST.md` are outstanding.
-> * First flash of an internal development image and later updates (German): `docs/FIRST_FLASH_AND_OTA.de.md`.
+**CI**&nbsp;
+**main** [![CI on main](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;
+**develop** [![CI on develop](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml?query=branch%3Adevelop)
 
-**Try it now - interactive demo** (Docker + Compose + make, nothing else on the host; `docs/DEMO.md`, German: `docs/DEMO.de.md`).
-**Requirements: Docker Engine >= 24.0 and Docker Compose (v2 plugin) >= 2.20** - see `docs/DOCKER_REQUIREMENTS.md` for how these minimums were
-determined. `make doctor` checks them (and disk, ports); `make demo` checks them itself before it starts anything and builds or pulls
-every missing image with visible progress (the first run takes several minutes; `HB_QUIET=1 make demo` prints step lines only).
+[![License AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
+[![Platform Raspberry Pi 3 B+ and Android](https://img.shields.io/badge/platform-Raspberry%20Pi%203%20B%2B%20%C2%B7%20Android-lightgrey)](#hardware)
+[![Status pre-beta](https://img.shields.io/badge/status-pre--beta-orange)](#status)
+
+</div>
+
+> [!WARNING]
+> **Pre-beta.** There are no releases, no downloads and no official images. The source code is public, but the software is unfinished and
+> has so far run on a single Raspberry Pi 3 B+. Do not rely on it. [What is tested](#compatibility) · [Status](#status)
+
+## What it does
+
+A guest turns on Bluetooth on their phone, picks your bridge, connects and presses Play. To the guest the bridge is an ordinary Bluetooth
+speaker. Behind it, the bridge turns the audio into a live stream and plays it on **one** target, either a player or a sync group on your
+[Lyrion Music Server](https://lyrion.org/) or a UPnP/DLNA renderer. A web interface and an Android app let you decide who may play, which
+phones are paired and which target is used.
+
+## Gallery
+
+The images show the real interface, rendered from **simulated bridges with made-up data**, not captured on a real phone or device
+([details](docs/gallery/README.md)). The web screenshots are in German.
+
+**Android app 0.4.1** (English, light)
+
+<p>
+<a href="docs/gallery/android-overview.en.png"><img src="docs/gallery/android-overview.en.png" alt="Android app, Overview tab, Miles Davis playing from the phone Pixel 8 on Living room via Lyrion" width="200"></a>
+<a href="docs/gallery/android-phones.en.png"><img src="docs/gallery/android-phones.en.png" alt="Android app, Phones tab, two paired phones with an enable switch each" width="200"></a>
+<a href="docs/gallery/android-target.en.png"><img src="docs/gallery/android-target.en.png" alt="Android app, Playback target page, Lyrion is active and no UPnP/DLNA target is saved yet" width="200"></a>
+</p>
+
+**Web interface** (German, phone width)
+
+<p>
+<a href="docs/gallery/web-settings.de.png"><img src="docs/gallery/web-settings.de.png" alt="Web interface in German, settings list with playback target, Bluetooth, network and software update" width="200"></a>
+<a href="docs/gallery/web-target.de.png"><img src="docs/gallery/web-target.de.png" alt="Web interface in German, playback target page with Lyrion active and one UPnP/DLNA renderer" width="200"></a>
+</p>
+
+## Contents
+
+[Features](#features) · [Compatibility](#compatibility) · [Quickstart](#quickstart) · [Android app](#android-app-and-widgets) ·
+[Security](#security-and-privacy) · [Updates](#updates-and-rollback) · [Architecture](#architecture) · [Contributing](#contributing) · [Status](#status) · [License](#license)
+
+## Features
+
+* **Plain Bluetooth for guests.** Pairing works only while you have opened the pairing window.
+* **One active target.** A Lyrion player, an existing sync group or a UPnP/DLNA renderer. Multi-room stays Lyrion's or the renderer's job.
+* **You decide who plays.** One switch for playback overall and one per paired phone.
+* **Stream.** Live MP3 at 320 kbit/s with track titles shown in Lyrion. Self-built installations can also use WAV or FLAC.
+* **Web interface** in German and English at `hifi-bridge.local`, over HTTPS with a per-device local CA.
+* **Network.** Ethernet or Wi-Fi, setup assistant, optional hotspot.
+* **MQTT and Home Assistant** by discovery, read-only by default ([details](docs/MQTT_HOME_ASSISTANT.md)).
+
+## Compatibility
+
+"Tested" says how. Treat anything not listed as tested as unverified.
+
+| Component | Tested | Open or not tested |
+|---|---|---|
+| Raspberry Pi 3 B+ image | Real device, one unit. Flashed, set up, updated several times, MP3 heard for minutes | Rollback, power cut, Wi-Fi and hotspot, factory reset, long runs |
+| Pi Zero 2 W and Pi 4 | Images built | Never booted |
+| Phone as audio source | One Android Pixel, minutes of music | Other Android phones, iPhone has no result |
+| Lyrion server and players | Server 9.1.2 and Squeezelite in Docker, a real server with two Squeezelite-ESP32 players in a sync group | WAV did not play on the ESP32 players, cause unknown. Other players untested |
+| Multi-room, strict sync | | Not passed in the earlier test on Raspberry Pi OS, sync groups could fall silent for seconds |
+| UPnP/DLNA renderer | Simulated renderer in Docker | No real renderer tried |
+| Home Assistant and MQTT | Home Assistant in Docker | A real installation |
+| Android app 0.4.1 | Flutter tests with a simulated bridge, widgets of app 0.3.x on a real Pixel (reported by the project owner) | 0.4.1 on a real phone, iOS never compiled |
+| Web interface | Chromium and WebKit headless | Firefox, Safari, real mobile browsers |
+| Flash tool | Linux build, simulated disks | Real cards |
+
+More in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md) and [docs/HARDWARE_GATE_CHECKLIST.md](docs/HARDWARE_GATE_CHECKLIST.md) (tests on real hardware).
+
+## Hardware
+
+The reference board is the **Raspberry Pi 3 B+** with a power supply, a microSD card (16 GB recommended) and Ethernet for the first start.
+You also need a Lyrion Media Server with at least one player or a UPnP/DLNA renderer on the same network, a phone with Bluetooth as the
+audio source (only Android so far) and an Android phone for the app.
+
+## Quickstart
+
+There is no download, neither a prebuilt image nor an APK.
+
+### Try it on your computer
+
+You need Docker 24.0 or newer, Compose v2 2.20 or newer and `make` ([background](docs/DOCKER_REQUIREMENTS.md)). The demo runs the real
+bridge software with a real Lyrion server and three Squeezelite rooms. Phones, the Bluetooth radio and the speakers are simulated.
+
 ```bash
-make doctor        # is this computer ready? (Docker/Compose versions, make, disk space, ports, images) - changes nothing
-make demo          # builds and starts everything, prints the URLs and the one-time setup code
-make demo-status   # URLs, setup code, MQTT credentials, resources
-make demo-stop     # stop (data is kept); make demo-reset deletes only the demo's own data
-```
-The demo runs the **real** bridge software (unchanged, with its BlueZ adapter), a real Lyrion Media Server with three Squeezelite rooms
-(Wohnzimmer, Schlafzimmer, Arbeitszimmer), Mosquitto and optionally Home Assistant. Phones, the Bluetooth radio and the rooms' speakers are
-**simulated**; a browser audio monitor lets you hear what the rooms output behind Lyrion and Squeezelite.
-
-**Where the project stands:** phase 1 (audio feasibility) is accepted; phase 2a (WebUI, configuration, MQTT/Home Assistant, hardware kit) and
-phase 2b (software completion and hardware readiness) are done in software (`docs/PHASE2B_PLAN.md`, `reports/PROGRESS_PHASE2B.md`):
-* network management: Ethernet/Wi-Fi, IPv4/IPv6, automatic setup hotspot, firewall, mDNS, time sync, recovery (`docs/NETWORK.md`);
-* OTA updates on RAUC: signed bundles, A/B slots, health check, rollback, configuration backup (`docs/OTA.md`);
-* the graphical flash tool (PySide6, Linux/macOS/Windows, DE/EN), tested with simulated cards only (`docs/FLASH_TOOL.md`);
-* internal Buildroot development images for Pi 3 B+, Pi Zero 2 W and Pi 4 - **built in Docker, never booted** (`docs/IMAGE_BUILD.md`,
-  firmware licences: `docs/IMAGE_LICENSING.md`; card layout 64/384/384 MiB + data, 2 GB minimum card, 16 GB recommended, and what is
-  stored on the card at all: `docs/PERSISTENCE.md`);
-* device-side provisioning, CA trust proof and recovery.
-
-Real in the tests: Lyrion 9.1.2, Squeezelite, Mosquitto 2.0.20, Home Assistant 2026.11.1, PipeWire 0.3.65/1.4.2, Avahi 0.8, rsyslog 8 (TLS),
-FFmpeg codecs, Chromium and WebKit, Python 3.11/3.13/3.14. Simulated: phones and BlueZ. Hardware procedure: `docs/HARDWARE_TEST_PROCEDURE.md`
-and `hwkit/`. Reports: `reports/HANDOFF_FOR_CHATGPT.md` covers phase 2b up to 2026-11-21 (before the first Pi day); later hardware days
-are in `reports/G1*.md`, the pilot in `docs/PILOT.md`, MP3/titles in `reports/MP3_AND_METADATA_REPORT.md`.
-
-"Hi-Fi Bridge" is the provisional product name (DECISIONS #34). "Bluetooth" is used only descriptively; the official Bluetooth logo is not used.
-
-## Layout
-```
-bridge/btbridge/   product code, Python stdlib only (+ optional jeepney; openssl CLI for certificates):
-                   core/ stream/ lms/          audio bridge (ownership rules, live stream, LMS control)
-                   adapters/bluez/             BlueZ/PipeWire adapter (prepared, NOT hardware-verified)
-                   config/ system/ service.py webui/ mqtt/ net/ supervision.py appliance.py
-hwkit/             hardware validation kit (preflight, guided session, traces, captures, analysis) + pi-setup/
-os/                Buildroot br2-external tree (3 boards, read-only root, A/B + RAUC, firewall, image checks) - built in Docker, never booted
-flashtool/         flash tool: PySide6 GUI, privileged helper, platform disk adapters, packaging (Linux built; Windows/macOS prepared)
-packaging/         systemd units (verified with systemd-analyze) + respawn wrapper
-testkit/           lab-only tools: simulated phone, fake BlueZ, PipeWire harness, appliance_lab
-demo/              interactive demo (make demo): virtual bluetoothd, virtual phones, audio monitor, rooms, gateway - SIMULATED devices
-tests/             unit/ integration/ pipewire/ hwkit/ browser/ homeassistant/ demo/ fixtures/
-docker/            lab images + compose (isolated `internal` network); lab LMS state in .lab/ (host filesystem)
-docs/              spec, decisions, security, local access/TLS, supervision, PipeWire, BlueZ, hardware plan and procedure
-.github/workflows/ GitHub Actions CI: every suite below in Docker, plus a full-history Gitleaks secret scan
+git clone -b develop https://github.com/iskaron/hifi-bridge.git
+cd hifi-bridge
+make doctor   # checks Docker, Compose, disk space and ports, changes nothing
+make demo     # builds and starts everything, the first run takes several minutes
 ```
 
-## Tests (all in Docker; Docker >= 24.0 + Compose >= 2.20 are the only host requirements)
-Every script checks its prerequisites first and builds the project images it needs (`scripts/lib/common.sh`); third-party images are pinned by
-tag and digest (`docker/image-pins.txt`, `docs/IMAGE_PINS.md`).
+`make demo` prints the addresses and the one-time setup code at the end. When you are done, run `make demo-stop` separately. Your data is
+kept. More in [docs/DEMO.md](docs/DEMO.md).
+
+### On a Raspberry Pi 3 B+ (for developers, at your own risk)
+
+1. **Build the image yourself**, in Docker and taking several hours ([docs/IMAGE_BUILD.md](docs/IMAGE_BUILD.md)).
+2. **Write the card** with Raspberry Pi Imager or the [flash tool](docs/FLASH_TOOL.md) and put your own setup code into
+   `hifi-provision.json` ([docs/PROVISIONING.md](docs/PROVISIONING.md)).
+3. **First start** over Ethernet. Do not enter the setup code yet.
+4. **Check the certificate before you enter code and password.** Compare the CA fingerprint with `hifi-status.txt` on the card, or verify
+   it with the flash tool while no owner password is set yet. Then install the CA ([docs/TRUST_BOOTSTRAP.md](docs/TRUST_BOOTSTRAP.md),
+   [docs/LOCAL_ACCESS_TLS.md](docs/LOCAL_ACCESS_TLS.md)).
+5. **Set up** at `https://hifi-bridge.local/` with the setup code, an owner password and the assistant.
+6. **Pair a phone** in the web interface or the app, connect and play.
+
+The German walkthrough [docs/FIRST_FLASH_AND_OTA.de.md](docs/FIRST_FLASH_AND_OTA.de.md) checks the certificate only after setup. The order
+above follows the trust documents and has not been run again on real hardware.
+
+## Android app and widgets
+
+The app is for the **owner**, guests do not need it. It talks to each bridge directly over HTTPS, without a cloud and without Home Assistant.
+
+* Four tabs (Overview, Phones, Settings, System), several bridges, German and English, light and dark.
+* **Widgets** for the playback permission, the status, the current title and a Bluetooth button for this phone. They refresh on tap and at
+  most every 30 minutes. The Bluetooth button needs Android 17 or newer.
+* Only locally built debug APKs exist, see [app/README.md](app/README.md).
+
+## Security and privacy
+
+These points describe the design according to the documentation and our own tests. **Nobody outside the project has reviewed it.**
+
+* There is no cloud service and no account. The bridge connects to services you set up (Lyrion, MQTT) and uses the internet for time
+  synchronisation and for the update check you start yourself.
+* There is one owner account and no preset password. First setup needs a one-time code from the console or the SD card. Password reset and
+  factory reset work only locally.
+* HTTPS with a per-device CA limited to local names and private addresses. Until you enforce HTTPS, HTTP stays reachable.
+* App tokens are revocable but do not expire.
+* The APKs are signed with a debug key, and the app's certificate check still needs a second review.
+
+Model and evidence in [docs/SECURITY.md](docs/SECURITY.md). To report a vulnerability, please do not open a public issue. The route named in
+[SECURITY.md](SECURITY.md) is GitHub's private vulnerability reporting ("Security" tab, "Report a vulnerability").
+
+## Updates and rollback
+
+Updates are signed RAUC bundles for the inactive one of two system slots. A failed start is meant to fall back to the previous version
+([docs/OTA.md](docs/OTA.md)).
+
+* Updates from A to B and back are proven on a real Pi 3 B+. The automatic rollback and the behaviour after a power cut are not, they were only
+  tested in Docker.
+* The update check reads GitHub Releases. Since there are none, bundles are uploaded by hand today.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Phone["Guest phone<br/>(Bluetooth A2DP)"] -->|audio| BT["Bridge, BlueZ and PipeWire"]
+  BT --> Ring["Live MP3 stream"]
+  Ring -->|"play URL"| Lyrion["Lyrion server<br/>player or sync group"]
+  Ring -.->|"play URL (optional)"| DLNA["UPnP/DLNA renderer"]
+  Lyrion --> Speakers["Speakers"]
+  DLNA --> Speakers
+  Owner["Owner, web interface, app or MQTT"] --> Service["Bridge service"]
+  Service --- BT
+```
+
+The product code uses only the Python standard library. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+Everything runs in Docker.
+
 ```bash
-scripts/run_entry_tests.sh        # entry scripts (fake docker), compose isolation rules, image pins - no daemon needed
-scripts/test_docker_versions.sh   # Docker Engine 24-29 x Compose matrix in disposable Docker-in-Docker sandboxes
-scripts/test_entry_clean.sh       # fresh clone, no images: make demo + hwkit_bundle end to end in a sandbox
-scripts/lab_up.sh                 # lab: LMS, 4 Squeezelite players, Mosquitto
-scripts/run_static.sh             # shellcheck, Python compile, systemd-analyze verify, actionlint
-scripts/run_unit.sh               # unit tests
-scripts/run_integration.sh        # real LMS/Squeezelite/Mosquitto + fake-BlueZ D-Bus + WebUI end-to-end
-scripts/test_outage.sh lms        # outage scenario (also: player1)
-scripts/run_pipewire.sh           # capture command lines against real PipeWire 0.3.65 and 1.4.2
-scripts/run_pipewire_repro.sh     # reproduce the two PipeWire harness flakes (start-up race, unload crash) in disposable containers
-scripts/run_hwkit.sh              # kit self-tests incl. real SBC/AAC codecs
-scripts/test_mdns.sh              # mDNS: built-in responder and the Avahi backend against a real Avahi
-scripts/test_syslog.sh            # optional remote syslog -> REAL rsyslog over verified TLS
-scripts/run_py314.sh              # unit suite on Python 3.14
-scripts/run_security.sh           # bandit gate (no unjustified MEDIUM/HIGH finding)
-scripts/run_coverage.sh [--integration]   # line+branch coverage -> reports/evidence/coverage.txt (see docs/TEST_COVERAGE.md)
-scripts/run_os.sh                 # Buildroot defconfig + licence checks, real-RAUC trust matrix, card layout, boot robustness, image tools
-scripts/run_net.sh                # network: real nft/dnsmasq/hostapd/wpa_supplicant/networkd/avahi in containers, live firewall + DHCP
-scripts/run_ota.sh                # OTA against the real RAUC 1.13 service (signatures, two-copy U-Boot environment)
-scripts/run_flashtool.sh [coverage|package]   # flash tool GUI (offscreen Qt) + helper, simulated disks only; Linux package build
-scripts/os_build.sh <board> [clean] build legal sbom   # internal development image in Docker (hours; docs/IMAGE_BUILD.md)
-scripts/os_check_image.sh <board> # image checks + secret scan of a built image (also os_check_ota.sh)
-scripts/run_homeassistant.sh      # REAL Home Assistant 2026.11.1 + Mosquitto: discovery, availability, commands, telemetry, over-temperature
-scripts/run_browser.sh            # Chromium/WebKit: keyboard-only wizard, a11y tree, axe-core, light/dark, phone/desktop, trusted HTTPS
-scripts/run_demo_tests.sh         # demo unit tests (virtual bluetoothd against the real BlueZ adapter, phones, monitor, console)
-scripts/test_demo.sh              # full demo stack on its own project: setup, audio chain, takeover, multiroom, UI, P7, MQTT
-scripts/run_secrets.sh            # Gitleaks over the complete Git history
-scripts/run_all.sh                # everything; LOG=... selects the log file
-scripts/lab_down.sh
-scripts/build_images.sh [--cached]   # rebuild all project images reproducibly (--pull --no-cache by default)
-scripts/cleanup_own_images.sh [--apply]   # owner-run: lists (dry run) / removes only superseded images of THIS project
+scripts/run_static.sh        # static checks
+scripts/run_unit.sh          # unit tests
+scripts/run_integration.sh   # real Lyrion, Squeezelite, Mosquitto, simulated BlueZ
+app/tool/test.sh             # Android app
 ```
 
-## First setup and recovery (console or SD card only - never via WebUI/MQTT)
-* Provisioning file `hifi-provision.json` on the boot partition: flash tool or by hand (docs/PROVISIONING.md). No hotspot without an
-  owner-known individual password.
-* `python3 -m btbridge.recovery --data <dir> reset-owner-password | factory-reset --yes`.
-  A factory reset also removes **all** Bluetooth pairings on the appliance image, at the next start of the bridge service (DECISIONS
-  #148), which follows automatically after a successful console reset (#150); an installation on a shared OS (e.g. the Pi OS pilot) keeps the host's pairings and says so.
-* `python3 -m btbridge.bootfiles --data <dir> --boot <boot partition>` (or `appliance --boot-dir`) processes `hifi-recovery` and the
-  provisioning file before start, and writes a non-secret `hifi-status.txt` (name, CA fingerprint).
+All suites and image builds are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), coverage in [docs/TEST_COVERAGE.md](docs/TEST_COVERAGE.md).
+Changes are listed in the [changelog](CHANGELOG.md).
 
-## Try the appliance in the test lab (developers)
-`make demo` is the comfortable way (above). The older lab setup still works:
-```bash
-scripts/lab_up.sh && cd docker && docker compose --profile browser up -d appliance
-docker compose exec appliance cat /data/setup-code.txt                    # one-time setup code
-docker compose run --rm -T runner curl -s http://appliance:8099/connect    # simulated phone: connect | play | pause | disconnect
-```
-On a target device (untested on hardware): `python3 -m btbridge.appliance --data <dir> --source bluez --http-port 80 --https-port 443`.
+## Contributing
 
-## Design in one paragraph
-Phone PCM goes through `LiveFeeder` into a bounded `PcmRing`, then out over HTTP as `/s/<token>/<session>.mp3` (the appliance: MP3
-320 kbit/s only, `--mp3-only`; self-built installations may choose `wav` or `flac`), and LMS plays it via `playlist play`. The `Controller` only ever plays its own URL and removes its own URL; it never stops anything else and never powers players
-off. `ApplianceService` adds persistent settings (applied in place), owner authentication, monitoring, read-only-by-default MQTT/Home Assistant,
-local access (mDNS, HTTPS, Host validation), health checks and crash recovery. The WebUI and MQTT only talk to the service. See
-`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/SECURITY.md` and `docs/LOCAL_ACCESS_TLS.md`.
+Working practice and the decisions log are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
-Changes per development version: `docs/RELEASE_NOTES.md`. Home Assistant: `docs/MQTT_HOME_ASSISTANT.md`. Playback level:
-`docs/AUDIO_LEVEL.md`. Before a public beta: `docs/PUBLIC_BETA.md`.
+## Status
 
-## Git
-Central repository: **https://github.com/iskaron/hifi-bridge** (remote `origin`, DECISIONS #70; private until the owner releases it). CI runs on GitHub Actions, official
-releases and OTA bundles will be published as GitHub Releases. Development branch `develop`, Conventional Commits, repository-local
-identity per DECISIONS #22. `main` is pushed only with the owner's approval; there are no tags or releases yet. The former GitLab server
-remains as remote `gitlab`. Details: `docs/REPOSITORY.md`.
-```bash
-git clone -b develop git@github.com:iskaron/hifi-bridge.git
-scripts/run_secrets.sh            # Gitleaks over the complete history (Docker)
-```
+Pre-beta, development versions only (bridge 0.3.x-dev, Android app 0.4.1). The audio path works end to end in tests and has been heard on
+one real Pi. Tests on real hardware are still open, strict multi-room behaviour is not passed, and no signing key for official releases
+exists. What is missing before a public beta is in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md).
 
-## Licence and copyright
-Copyright (C) 2026 Oliver Meyer and contributors.
+"Hi-Fi Bridge" is a provisional name. The official Bluetooth logo is not used.
 
-Hi-Fi Bridge is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public License, version 3
-only** (AGPL-3.0-only), as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE).
+## License
 
-As required by AGPL-3.0 section 13, the bridge's WebUI links to this repository's source code in every page footer. Third-party components
-and their licences: `docs/THIRD_PARTY.md`. The demo's music, radio programme and notification sounds are generated in code
-(`demo/hifidemo/music.py`); that audio output is dedicated to the public domain (CC0-1.0). Security issues: see [SECURITY.md](SECURITY.md).
+Copyright (C) 2026 Oliver Meyer and contributors. Hi-Fi Bridge is under the **GNU Affero General Public License, version 3 only**
+(AGPL-3.0-only) and comes without any warranty, see [LICENSE](LICENSE). Third-party components are listed in
+[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). The demo's music and sounds are generated in code and dedicated to the public domain (CC0-1.0).
