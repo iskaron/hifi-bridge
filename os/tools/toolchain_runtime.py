@@ -3,6 +3,11 @@
 
     toolchain_runtime.py --tc-listing FILE --tcdir NAME --packages packages-file-list.txt --target TARGET_DIR [--require NAME]...
 
+KNOWN LIMIT (Opus final review I3, documented, not extended): only files directly in those directories are inventoried, NOT files in their
+subdirectories (e.g. usr/lib/gconv). Deciding who owns such a file needs more than the name match used here; claiming it would risk a wrong
+ownership. For the rpi3_64 beta.1 image the toolchain sysroot has 2 such subdirectories and the target holds 0 files below them that no real
+package owns (checked against packages-file-list.txt).
+
 A file counts as toolchain runtime if it lies directly in <target>/usr/lib, usr/bin or usr/sbin, is named like a file of the matching
 toolchain sysroot directory (lib, lib64, usr/lib -> usr/lib; usr/bin -> usr/bin; usr/sbin, sbin -> usr/sbin in the toolchain tarball
 listing) and is not owned by a *real* package. This includes glibc's own tools that Buildroot installs from the external toolchain

@@ -400,8 +400,12 @@ def test_a_clean_and_a_concatenated_compressed_archive_are_accepted(tmp_path, sr
     assert info["size"] > 0
 
 
-@pytest.mark.parametrize("kind", ["xz", "gz", "bz2"])
-@pytest.mark.parametrize("tail", [b"TRAILING-GARBAGE", b"\0" * 4, b"\0" * 512, b"\xfd7zXZ\x00junk"])
+BAD_TAILS = {"xz": [b"TRAILING-GARBAGE", b"\0" * 3, b"\0" * 5, b"\0" * 4 + b"junk", b"\xfd7zXZ\x00junk"],       # xz padding must be a multiple of 4 nulls
+             "gz": [b"TRAILING-GARBAGE", b"\0" * 4, b"\0" * 512, b"\xfd7zXZ\x00junk"],
+             "bz2": [b"TRAILING-GARBAGE", b"\0" * 4, b"\0" * 512, b"\xfd7zXZ\x00junk"]}
+
+
+@pytest.mark.parametrize("kind,tail", [(k, t) for k, ts in BAD_TAILS.items() for t in ts])
 def test_trailing_bytes_after_the_last_stream_are_refused(tmp_path, srv, kind, tail):
     # python's lzma and bz2 readers used to ignore these (xz: garbage, bz2: garbage and zeros, gzip: zero padding)
     with pytest.raises(OSError, match="archive damaged or truncated"):
@@ -447,3 +451,89 @@ def test_an_oversized_series_file_makes_the_run_fail(tmp_path, srv):
     srv.files[f"{BASE}/sources/gcc-final-14.3.0/series"] = b"0001-a.patch\n" + b"#" * (BS.MAX_TEXT + 1)
     with pytest.raises(OSError):
         BS.run(SUMMARY, dest, None, BASE)
+
+
+# ---- xz STREAM PADDING (xz file format 2.2: null bytes, multiple of four, between and after streams) is valid and must not exclude a source ----
+
+@pytest.mark.parametrize("pad", [4, 8, 512])
+def test_valid_xz_stream_padding_is_accepted(tmp_path, srv, pad):
+    comp = lzma.compress(_tar_bytes())
+    info, _ = _fetch(tmp_path, srv, "pad-end.tar.xz", comp + b"\0" * pad)                               # after the last stream
+    assert "archive-read-to-end" in info["completeness"]
+    info, _ = _fetch(tmp_path, srv, "pad-mid.tar.xz", comp + b"\0" * pad + lzma.compress(b""))        # between two streams
+    assert info["size"] > 0
+
+
+def test_xz_padding_is_refused_where_the_format_does_not_allow_it(tmp_path, srv):
+    comp = lzma.compress(_tar_bytes())
+    with pytest.raises(OSError, match="archive damaged or truncated"):                                # before the first stream
+        _fetch(tmp_path, srv, "lead.tar.xz", b"\0" * 4 + comp)
+    with pytest.raises(OSError, match="archive damaged or truncated"):                                # padding between streams not a multiple of 4
+        _fetch(tmp_path, srv, "mid.tar.xz", comp + b"\0" * 3 + lzma.compress(b""))
+    with pytest.raises(OSError, match="archive damaged or truncated"):                                # padding, then garbage
+        _fetch(tmp_path, srv, "gar.tar.xz", comp + b"\0" * 4 + b"x")
+
+
+# ---- I1 / I2 / I5 (Opus final review, Info findings) ------------------------------------------------------------------------------------
+
+def _open_fds():
+    return len(os.listdir("/proc/self/fd"))
+
+
+def test_run_closes_every_directory_descriptor(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    before = _open_fds()
+    BS.run(SUMMARY, dest, None, BASE)
+    assert _open_fds() == before
+    srv.files[f"{BASE}/licenses/glibc-2.41-70-gabc/COPYING"] = b""                  # an error path closes them too
+    with pytest.raises(OSError):
+        BS.run(SUMMARY, str(tmp_path / "dest2"), None, BASE)
+    assert _open_fds() == before
+
+
+def test_a_file_that_appears_during_the_download_is_never_replaced(tmp_path, srv):
+    url = f"{BASE}/sources/x/late.bin"
+    d = tmp_path / "d"
+    d.mkdir()
+    target = d / "late.bin"
+    payload = b"downloaded"
+    srv.files[url] = payload
+
+    class Racing(Server):
+        def __call__(self, u):
+            r = super().__call__(u)
+            target.write_bytes(b"created by someone else after the existence check")    # the TOCTOU window
+            return r
+    racing = Racing(srv.files)
+    BS._open, saved = racing, BS._open
+    try:
+        fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            with pytest.raises(OSError, match="appeared while downloading"):
+                BS.fetch(url, fd, "late.bin", ("sha256", hashlib.sha256(payload).hexdigest()))
+        finally:
+            os.close(fd)
+    finally:
+        BS._open = saved
+    assert target.read_bytes() == b"created by someone else after the existence check"
+    assert sorted(p.name for p in d.iterdir()) == ["late.bin"]                           # temp file removed
+
+
+def test_a_fetch_without_a_race_still_publishes_atomically_and_leaves_no_temp_file(tmp_path, srv):
+    info, d = _fetch(tmp_path, srv, "ok.bin.txt", b"x" * 10)                              # Content-Length is the completeness evidence
+    assert (d / "ok.bin.txt").read_bytes() == b"x" * 10 and sorted(p.name for p in d.iterdir()) == ["ok.bin.txt"]
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "http://toolchains.bootlin.com/x", "ftp://toolchains.bootlin.com/x", "gopher://h/x", "//h/x", "/etc/passwd"])
+def test_only_https_urls_are_ever_opened(url, monkeypatch):
+    called = []
+    monkeypatch.setattr(BS.urllib.request, "urlopen", lambda *a, **k: called.append(a))
+    with pytest.raises(OSError, match="only https"):
+        BS._open(url)
+    assert called == []                                                                   # refused BEFORE urlopen, not after a redirect check
+
+
+def test_https_urls_reach_urlopen(monkeypatch):
+    seen = []
+    monkeypatch.setattr(BS.urllib.request, "urlopen", lambda url, timeout=None: seen.append((url, timeout)) or "resp")
+    assert BS._open("https://toolchains.bootlin.com/x") == "resp" and seen == [("https://toolchains.bootlin.com/x", 120)]

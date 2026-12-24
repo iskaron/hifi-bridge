@@ -142,6 +142,10 @@ Hardware check of the lists: gate P1-4 (the firmware names in `dmesg` per board 
   `synaptics` firmware is exactly the list, by sha256; for rpi3 no path named synaptics exists in the target) are checked. Not bound to the build
   output (listed in `build-binding.json`): the other boards' files, `Config.in`, `external.*`, `genimage.cfg.in`, `post-build.sh`, `post-image.sh`,
   `rauc/system.conf.in`, the U-Boot environment texts, `package/hifi-bridge/*`, `dev-build.fragment`, key README and the Synaptics licence text.
+* Known limits of the toolchain inventory (`toolchain/files-in-image.txt`): only files directly in `usr/lib`, `usr/bin`, `usr/sbin` are listed, not files
+  in their subdirectories (none exist in the beta.1 image: 0 unowned files below the toolchain's 2 sysroot subdirectories). The bootlin downloader opens
+  https URLs only and accepts a redirect only to the same scheme, host, port and path; it follows a redirect before it can check it, so one request
+  to the redirect target is made, but nothing from it is kept. bandit B310 on its `urlopen` stays reported (a fixed https wrapper, not suppressed).
 * `buildroot-<commit>.tar.gz`: the Buildroot source at the pinned commit (closes legal-info's warning "the Buildroot source code has not
   been saved"; Buildroot is GPL-2.0+ and its skeleton and scripts are in the image);
 * `linux-overlays-<commit>.tar.gz`: raspberrypi/linux at **`957fc9f9724b3b973a7842d5abbd382b7e3f5e2d`**, the commit the prebuilt overlays

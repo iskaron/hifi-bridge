@@ -128,7 +128,9 @@ def load_pins(buildroot, package, version, archive):
 # ---- download -----------------------------------------------------------------------------------------------------------------
 
 def _open(url):
-    """urlopen wrapper (tests replace it)."""
+    """urlopen wrapper (tests replace it). Only https URLs are ever opened (no file:, ftp:, http:, custom schemes); bandit B310 stays reported."""
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise IOError(f"{url}: only https URLs are opened")
     return urllib.request.urlopen(url, timeout=120)
 
 
@@ -157,18 +159,6 @@ def _decompressor(kind):
     return zlib.decompressobj(wbits=31)         # gzip only
 
 
-def _feed(dec, data):
-    """Give `data` to the decompressor, never holding more than 1 MiB of output (a hostile stream may expand 1000-fold)."""
-    if hasattr(dec, "unconsumed_tail"):         # zlib
-        while data and not dec.eof:
-            dec.decompress(data, 1 << 20)
-            data = dec.unconsumed_tail
-        return
-    dec.decompress(data, 1 << 20)               # lzma / bz2
-    while not dec.eof and not dec.needs_input:
-        dec.decompress(b"", 1 << 20)
-
-
 def _kind(head):
     """Compression of an archive by its magic bytes (the same way tarfile's r:* decides), None for a plain tar."""
     if head.startswith(b"\xfd7zXZ\x00"):
@@ -180,46 +170,96 @@ def _kind(head):
     return None
 
 
-def check_stream_end(fd, name):
-    """Compressed archives (xz/bz2/gzip by magic bytes): the file must consist of complete streams and NOTHING else. Python's lzma and bz2 readers
-    silently ignore bytes after the last stream (and gzip tolerates zero padding), so a damaged or tampered tail would pass the tar read.
-    Concatenated valid streams are accepted; trailing garbage, padding and a truncated last stream raise IOError."""
+def decompressed(fd, kind):
+    """Yield the decompressed bytes of the file (<= 1 MiB at a time) and raise on anything but complete streams: truncation, trailing garbage,
+    zero padding (gzip/bzip2). Concatenated streams are accepted. For xz, STREAM PADDING between and after streams is accepted exactly as the xz
+    file format defines it (only null bytes, a multiple of 4 in total, after at least one complete stream); python's lzma reader cannot read such
+    files at all, xz(1) can. Anything else after a stream ends is refused. Python's lzma/bz2 readers would silently ignore a garbage tail."""
     os.lseek(fd, 0, os.SEEK_SET)
-    kind = _kind(os.read(fd, 8))
-    if kind is None:
-        return
-    os.lseek(fd, 0, os.SEEK_SET)
-    dec, streams, open_stream = _decompressor(kind), 0, False
-    try:
-        while True:
+    dec, streams, pad, data = None, 0, 0, b""
+    while True:
+        if not data:
             data = os.read(fd, 1 << 20)
             if not data:
                 break
-            while data:
-                _feed(dec, data)
-                if dec.eof:                      # a stream is complete: whatever follows must be a further complete stream
-                    streams += 1
-                    data, dec, open_stream = dec.unused_data, _decompressor(kind), False
-                else:
-                    data, open_stream = b"", True
-    except (lzma.LZMAError, OSError, EOFError, zlib.error, ValueError) as e:
-        raise IOError(f"{name}: not a clean sequence of complete {kind} streams (trailing garbage or damage): {e}")
-    if open_stream or streams == 0:
-        raise IOError(f"{name}: truncated or empty {kind} stream")
+        if dec is None:
+            if kind == "xz" and streams:
+                rest = data.lstrip(b"\0")
+                pad, data = pad + len(data) - len(rest), rest
+                if not data:
+                    continue
+                if pad % 4:
+                    raise ValueError(f"xz stream padding of {pad} bytes is not a multiple of 4")
+                pad = 0
+            dec = _decompressor(kind)
+        zlib_like = hasattr(dec, "unconsumed_tail")
+        out = dec.decompress(data, 1 << 20)
+        data = dec.unconsumed_tail if zlib_like else b""
+        while True:
+            if out:
+                yield out
+            if dec.eof or zlib_like or dec.needs_input:
+                break
+            out = dec.decompress(b"", 1 << 20)
+        if dec.eof:
+            streams += 1
+            data, dec = dec.unused_data, None
+    if dec is not None:
+        raise EOFError(f"{kind} stream is truncated")
+    if streams == 0:
+        raise ValueError(f"no complete {kind} stream")
+    if pad % 4:
+        raise ValueError(f"xz stream padding of {pad} bytes is not a multiple of 4")
+
+
+class _Reader:
+    """Minimal file object over decompressed(): enough for tarfile's streaming mode."""
+
+    def __init__(self, gen):
+        self.gen, self.buf = gen, b""
+
+    def read(self, n=-1):
+        while n < 0 or len(self.buf) < n:
+            try:
+                self.buf += next(self.gen)
+            except StopIteration:
+                break
+        if n < 0:
+            n = len(self.buf)
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def drain(self):
+        for _ in self.gen:
+            pass
+        self.buf = b""
 
 
 def verify_archive(fd, name=""):
-    """Read a tar archive (optionally gzip/xz/bz2) to the end; TarError/OSError/EOFError if it is damaged or truncated."""
-    check_stream_end(fd, name)
+    """Read a tar archive (optionally gzip/xz/bz2) to the end; TarError/OSError/EOFError if it is damaged, truncated or has anything but complete
+    compressed streams in the file."""
     os.lseek(fd, 0, os.SEEK_SET)
-    with os.fdopen(os.dup(fd), "rb") as f, tarfile.open(fileobj=f, mode="r:*") as t:
-        for m in t:
-            if m.isreg():
-                member = t.extractfile(m)
-                while member.read(1 << 20):    # reads (and so CRC-checks) the whole member
-                    pass
-        while t.fileobj.read(1 << 20):     # the compressed stream to its end: gzip/xz check CRC and length in the trailer, tar stops earlier
-            pass
+    kind = _kind(os.read(fd, 8))
+    os.lseek(fd, 0, os.SEEK_SET)
+    if kind is None:
+        with os.fdopen(os.dup(fd), "rb") as f, tarfile.open(fileobj=f, mode="r:") as t:
+            for member in t:
+                if member.isreg():
+                    m = t.extractfile(member)
+                    while m.read(1 << 20):
+                        pass
+        return
+    reader = _Reader(decompressed(fd, kind))
+    try:
+        with tarfile.open(fileobj=reader, mode="r|") as t:
+            for member in t:
+                if member.isreg():
+                    m = t.extractfile(member)
+                    while m.read(1 << 20):
+                        pass
+        reader.drain()                       # the rest of the compressed file: trailers, further streams, garbage
+    except (lzma.LZMAError, zlib.error, ValueError) as e:
+        raise IOError(f"{name}: not a clean sequence of complete {kind} streams (trailing garbage or damage): {e}")
 
 
 def is_archive(name):
@@ -274,8 +314,10 @@ def fetch(url, dirfd, name, pin=None):
             how.append("pin-" + pin[0])
         if not how:
             raise IOError(f"{url}: completeness cannot be established (no Content-Length, no archive, no pin)")
-        os.rename(tmp, name, src_dir_fd=dirfd, dst_dir_fd=dirfd)
-        tmp = None
+        try:                                       # link() fails if `name` exists: atomic no-clobber, unlike rename() after the lstat above
+            os.link(tmp, name, src_dir_fd=dirfd, dst_dir_fd=dirfd, follow_symlinks=False)
+        except FileExistsError:
+            raise IOError(f"{name}: appeared while downloading - nothing is replaced")
         return {"size": n, "sha256": h256.hexdigest(), "completeness": how}
     finally:
         os.close(fd)
@@ -312,6 +354,12 @@ def run(summary_text, dest, buildroot=None, base=BASE):
     items = plan(summary_text)
     os.makedirs(dest, mode=0o755, exist_ok=True)
     root_fd = os.open(dest, os.O_RDONLY | os.O_DIRECTORY)
+    fds = []                                    # every directory descriptor opened below is closed in the finally block
+
+    def sub(parent, name):
+        fd = open_dir(parent, name)
+        fds.append(fd)
+        return fd
     prov = {"base": base, "buildroot": "pinned checkout given" if buildroot else "not given: no pins checked", "files": []}
     try:
         for key, archive, lics in items:
@@ -333,7 +381,7 @@ def run(summary_text, dest, buildroot=None, base=BASE):
                     raise IOError(f"{url}series lists patches the directory lacks: {lost}")
                 wanted += patches
             skipped = [n for n in names if n not in wanted]
-            sfd = open_dir(open_dir(root_fd, "sources"), key)
+            sfd = sub(sub(root_fd, "sources"), key)
             for n in wanted:
                 pin, info = pin_for(pins, n, None)
                 got = fetch(url + n, sfd, n, pin if (pin and pins["strict"]) else None)
@@ -357,7 +405,7 @@ def run(summary_text, dest, buildroot=None, base=BASE):
             lost = [lic for lic in lics if lic not in names]
             if lost:
                 raise IOError(f"{url} lacks licence files {lost}")
-            lfd = open_dir(open_dir(root_fd, "licenses"), key)
+            lfd = sub(sub(root_fd, "licenses"), key)
             for n in lics:
                 pin, info = pin_for(pins, n, None)
                 got = fetch(url + n, lfd, n, pin if (pin and pins["strict"]) else None)
@@ -367,6 +415,8 @@ def run(summary_text, dest, buildroot=None, base=BASE):
                 prov["files"].append({"path": f"licenses/{key}/{n}", "url": url + n, **got, **info})
                 print(f"bootlin_sources: licenses/{key}/{n} {got['size']} bytes, pin: {info['pin']}")
     finally:
+        for fd in fds:
+            os.close(fd)
         os.close(root_fd)
     with open(os.path.join(dest, "bootlin-provenance.json"), "x") as f:
         json.dump(prov, f, indent=1)

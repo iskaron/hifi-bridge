@@ -163,7 +163,10 @@ upstream() {	# <label> <tarball> <git url> <commit> <report>
 skip_upstream() {	# <tarball> <git url> <commit> <report>
 	printf "{\"tarball\": \"%s\", \"upstream_url\": \"%s\", \"commit\": \"%s\", \"identical\": null, \"status\": \"NOT VERIFIED: skipped (HIFI_NO_UPSTREAM_VERIFY)\"}\n" "$(basename "$1")" "$2" "$3" > "$4"
 }
-gl_dir=$(ls -d toolchain/sources/glibc-* | head -n 1)
+# exactly ONE glibc source directory (summary.csv names one version); none or several is an error, never "the first one"
+gl_dirs=(toolchain/sources/glibc-*)
+{ [ "${#gl_dirs[@]}" -eq 1 ] && [ -d "${gl_dirs[0]}" ]; } || { echo "os_source_bundle: expected exactly one toolchain/sources/glibc-* directory, found: ${gl_dirs[*]}"; exit 1; }
+gl_dir="${gl_dirs[0]}"
 gl_commit=$(basename "$gl_dir" | sed -n "s/.*-g\([0-9a-f]\{40\}\)$/\1/p")
 [ -n "$gl_commit" ] || { echo "os_source_bundle: no commit id in the glibc source directory name"; exit 1; }
 if [ "$NO_UPSTREAM_VERIFY" = 1 ]; then skip_upstream "$gl_dir/$(basename "$gl_dir").tar.gz" https://sourceware.org/git/glibc.git "$gl_commit" upstream-verification-glibc.json

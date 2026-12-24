@@ -144,3 +144,40 @@ def test_docs_and_script_agree_that_legal_info_is_a_copy_not_hard_links():
             if "legal-info" in line.lower() and "hard" in line.lower():
                 assert "not hard" in line.lower(), f"{rel}:{n} still claims hard links: {line.strip()[:100]}"
     assert "HIFI_SOURCE_BUNDLE_TAR" in script and "pack_source_bundle.py" in script
+
+
+# ---- I3 (documented limit) and I4 (exactly one glibc source directory) -------------------------------------------------------------------
+
+def test_toolchain_runtime_inventories_only_files_directly_in_the_directories(tmp_path):
+    """I3: the limit is documented and pinned: a file in a SUBDIRECTORY is not claimed as toolchain runtime (no invented ownership)."""
+    import toolchain_runtime as TR
+    t = tmp_path / "target"
+    (t / "usr/lib/gconv").mkdir(parents=True)
+    (t / "usr/lib/libc.so.6").write_bytes(b"x")
+    (t / "usr/lib/gconv/UTF-16.so").write_bytes(b"x")
+    names = {"usr/lib": {"libc.so.6", "UTF-16.so"}}
+    assert TR.runtime_files(names, set(), str(t)) == ["/usr/lib/libc.so.6"]
+    assert "KNOWN LIMIT" in TR.__doc__ and "subdirectories" in TR.__doc__
+    assert "subdirectories" in open(os.path.join(REPO, "docs", "IMAGE_LICENSING.md")).read()
+
+
+def _guard_snippet():
+    lines = open(os.path.join(REPO, "scripts", "os_source_bundle.sh")).read().splitlines()
+    a = next(i for i, ln in enumerate(lines) if ln.startswith("gl_dirs=("))
+    b = next(i for i, ln in enumerate(lines) if ln.startswith('gl_dir="${gl_dirs[0]}"'))
+    return "\n".join(lines[a:b + 1])
+
+
+@pytest.mark.parametrize("dirs,ok", [([], False), (["glibc-2.41-70-gaaa"], True), (["glibc-2.41-70-gaaa", "glibc-2.40-gbbb"], False)])
+def test_exactly_one_glibc_source_directory_is_required(tmp_path, dirs, ok):
+    import subprocess
+    (tmp_path / "toolchain/sources").mkdir(parents=True)
+    (tmp_path / "toolchain/sources/gcc-final-14.3.0").mkdir()
+    for d in dirs:
+        (tmp_path / "toolchain/sources" / d).mkdir()
+    r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + _guard_snippet() + '\necho "picked=$gl_dir"'], cwd=tmp_path, capture_output=True, text=True)
+    if ok:
+        assert r.returncode == 0 and r.stdout.strip() == f"picked=toolchain/sources/{dirs[0]}"
+    else:
+        assert r.returncode == 1 and "expected exactly one" in r.stdout and "picked" not in r.stdout
+    assert "head -n 1" not in open(os.path.join(REPO, "scripts", "os_source_bundle.sh")).read().split("gl_dirs=(")[1].split("gl_commit=")[0]
