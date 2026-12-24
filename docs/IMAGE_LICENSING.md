@@ -140,12 +140,26 @@ Hardware check of the lists: gate P1-4 (the firmware names in `dmesg` per board 
   were built from (rpi-firmware `extra/git_hash`); our kernel `21b41014` is in `legal-info/sources/linux-custom`;
 * `toolchain/`: the Bootlin toolchain's `README.txt`, `summary.csv` (component versions and licences) and `buildroot.config`, the list of
   toolchain runtime files in the image (`files-in-image.txt`: glibc LGPL-2.1+, libgcc_s/libstdc++/libatomic GPL-3.0+ with the GCC Runtime
-  Library Exception 3.1), those licence texts (from Debian's common licences and the libgcc-s1 copyright in btbridge-os) and pointers to
-  Bootlin's `downloads/releases/sources/` and `.../licenses/` (to be mirrored for a release; not downloaded) - closes legal-info's
-  "toolchain has no licence files defined";
+  Library Exception 3.1), those licence texts (from Debian's common licences and the libgcc-s1 copyright in btbridge-os) and the
+  corresponding source and licence files of the two runtime components (glibc, gcc-final; versions from `summary.csv`) downloaded from
+  Bootlin's `downloads/releases/sources/<package>-<version>/` and `.../licenses/<package>-<version>/` into `toolchain/sources/` and
+  `toolchain/licenses/` (`os/tools/bootlin_sources.py`; sizes and tar integrity checked; needs network) - closes legal-info's
+  "toolchain has no licence files defined". The runtime list ignores the build's own record of the external toolchain (a clean build
+  lists `toolchain-external-bootlin,./usr/lib/...` in `packages-file-list.txt`, an incremental one does not) and refuses an empty or
+  incomplete list (`os/tools/toolchain_runtime.py`, tests `tests/os/test_source_bundle_tools.py`). Binutils, gdb and the kernel headers
+  of the toolchain are not part of the image and are not mirrored;
 * `hifi-bridge-<commit>.tar.gz`: this repository at the commit (`git archive`: tracked files only, never `secrets/` or `.lab/`);
 * `MANIFEST.json` + `SHA256SUMS`: commits, versions, URLs, the sha256 of every file outside `legal-info/` (legal-info through the hash of its
   own `legal-info.sha256`), `"published": false`. A dirty working tree is refused (the bundle must correspond to a commit).
+
+A bundle for an image that was ALREADY built from an earlier commit (the packaging script was fixed afterwards): run the script from the
+fixed commit with `HIFI_SOURCE_COMMIT=<full id of the build commit>` (and `HIFI_SOURCE_BUNDLE_DEST=<new name>`, which never replaces an
+existing directory). It refuses unless the source commit is an ancestor, the generator differs from it only in the packaging script, its
+tools, tests and `docs/*.md`, the output is a `*-release` output, and the `bridge/` tree of the source commit equals the tree that
+Buildroot synced into `build/hifi-bridge-<version>/` (version, compatible string and variant in `build-info.json` checked too;
+`os/tools/source_bundle_identity.py`). The archive, the paths and `MANIFEST.json["repository"]` then name the SOURCE commit;
+`MANIFEST.json["generator"]` names the packaging commit. Nothing about the firmware, its signatures or its sources changes.
+This is not a legal clearance.
 
 Result of the P2 run: docs/IMAGE_BUILD.md section 10. For a release (G4 L-1/L-3): one bundle per board and release, built from the release
 commit and mirrored next to the image (or a written offer, OPEN_QUESTIONS #43/#96); the Bootlin sources mirrored.
