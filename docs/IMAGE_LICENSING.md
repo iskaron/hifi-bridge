@@ -132,8 +132,16 @@ Hardware check of the lists: gate P1-4 (the firmware names in `dmesg` per board 
 ## 6. Source provision for a later public release (prepared, nothing published; OPEN_QUESTIONS #75)
 `scripts/os_source_bundle.sh <board> [--no-overlay-source]` (after `os_build.sh <board> build legal`) assembles under the git-ignored
 `.lab/source-bundle/<board>-<commit12>/`:
-* `legal-info/` of the build (hard links, no extra space): source tarballs and patches of every package, licence texts, `manifest.csv`,
+* `legal-info/` of the build (a full copy made with `cp -a`, not hard links: the build output stays untouched, the bundle needs the space): source tarballs and patches of every package, licence texts, `manifest.csv`,
   `host-*`, `buildroot.config`, Buildroot's `legal-info.sha256`;
+* public tar (optional, `HIFI_SOURCE_BUNDLE_TAR=<path>.tar`): `os/tools/pack_source_bundle.py` packs the finished directory into one tar with one top
+  directory, directories 0755, files 0644 (0755 if the owner may execute), owner 0:0 without names, no setuid/sticky, and verifies the tar against the
+  directory; the inner upstream archives are copied byte for byte, never re-packed. A `.sha256` sidecar is written; nothing is overwritten.
+  Build binding (`source_bundle_identity.py`): besides the defconfig, overlay, firmware files, CA, boot script, patches and the bridge tarball, the
+  `common`/`<board>` fragments (every BR2 line is in `.config`) and the radio firmware list `radio-<compatible>.txt` (the target's `brcm`/`cypress`/
+  `synaptics` firmware is exactly the list, by sha256; for rpi3 no path named synaptics exists in the target) are checked. Not bound to the build
+  output (listed in `build-binding.json`): the other boards' files, `Config.in`, `external.*`, `genimage.cfg.in`, `post-build.sh`, `post-image.sh`,
+  `rauc/system.conf.in`, the U-Boot environment texts, `package/hifi-bridge/*`, `dev-build.fragment`, key README and the Synaptics licence text.
 * `buildroot-<commit>.tar.gz`: the Buildroot source at the pinned commit (closes legal-info's warning "the Buildroot source code has not
   been saved"; Buildroot is GPL-2.0+ and its skeleton and scripts are in the image);
 * `linux-overlays-<commit>.tar.gz`: raspberrypi/linux at **`957fc9f9724b3b973a7842d5abbd382b7e3f5e2d`**, the commit the prebuilt overlays

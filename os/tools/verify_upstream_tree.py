@@ -4,7 +4,8 @@
     verify_upstream_tree.py --tarball FILE --url GIT_URL --commit 40-HEX --workdir EMPTY_DIR --report FILE
 
 `git fetch --depth 1 <url> <commit>` into a fresh repository below --workdir, `git archive <commit>`, and a comparison with the tarball
-(first path component stripped, which is the only difference a source mirror may legitimately introduce): same set of regular files,
+(first path component stripped, which is the only difference a source mirror may legitimately introduce; a tarball with several top
+directories, members outside it, duplicate/colliding paths or traversal is reported as NOT identical): same set of regular files,
 same bytes (sha256), same executable bit, same symlink targets. The result is written to --report as JSON and printed. Exit 0 only if
 the trees are identical, 1 if they differ, 3 if the upstream commit could not be fetched or read (then NOTHING is verified), 2 on bad arguments.
 
@@ -21,15 +22,49 @@ import sys
 import tarfile
 
 
+class TarLayoutError(ValueError):
+    """The tarball's structure is not a clean single-top-directory tree (a mirror's tarball never has these)."""
+
+
+def _components(name):
+    """Path components of a member name; '.' and empty components (a//b, ./a) are dropped, '..' and absolute names are refused."""
+    if name.startswith("/") or "\0" in name:
+        raise TarLayoutError(f"unsafe member name {name!r}")
+    parts = [c for c in name.split("/") if c not in ("", ".")]
+    if ".." in parts:
+        raise TarLayoutError(f"path traversal in member name {name!r}")
+    return parts
+
+
 def entries(tf, strip):
-    """{path: (kind, exec bit, sha256 or link target)} of the regular files and symlinks of an open tarfile."""
-    out = {}
+    """{path: (kind, exec bit, sha256 or link target)} of the regular files and symlinks of an open tarfile.
+
+    The first `strip` components must be ONE directory prefix shared by every member (a legitimate header of that root directory itself is
+    accepted and ignored); anything else raises TarLayoutError instead of being dropped or merged silently: a member outside the prefix or a
+    non-directory shorter than it (it would be lost by the strip), a second top directory, '..'/absolute names, the same path twice
+    (also spelt differently, e.g. a/b and a//b or ./a/b), a path that is both a file/symlink and a directory or the parent of another entry."""
+    out, dirs, seen, prefix = {}, set(), set(), None
+    short = []
     for m in tf:
-        parts = m.name.split("/")
-        if m.isdir() or m.name == "pax_global_header" or m.type in (tarfile.XGLTYPE, tarfile.XHDTYPE):
+        if m.name == "pax_global_header" or m.type in (tarfile.XGLTYPE, tarfile.XHDTYPE):
             continue
+        parts = _components(m.name)
+        if len(parts) <= strip:
+            if not m.isdir():
+                raise TarLayoutError(f"non-directory member {m.name!r} is not below the {strip} stripped component(s): it would be lost")
+            short.append((m.name, tuple(parts)))
+            continue
+        head = tuple(parts[:strip])
+        if prefix is None:
+            prefix = head
+        elif head != prefix:
+            raise TarLayoutError(f"member {m.name!r} is outside the single top directory {'/'.join(prefix)!r}")
         rel = "/".join(parts[strip:])
-        if not rel:
+        if rel in seen:
+            raise TarLayoutError(f"duplicate path {rel!r} (member {m.name!r})")
+        seen.add(rel)
+        if m.isdir():
+            dirs.add(rel)
             continue
         if m.issym():
             out[rel] = ("symlink", 0, m.linkname)
@@ -41,6 +76,17 @@ def entries(tf, strip):
             out[rel] = ("file", 1 if m.mode & 0o111 else 0, h.hexdigest())
         else:
             out[rel] = (f"other-{m.type!r}", 0, "")
+    for name, parts in short:       # a root-directory header must be (a prefix of) the top directory, not a second directory
+        if prefix is not None and parts != prefix[:len(parts)]:
+            raise TarLayoutError(f"directory header {name!r} is outside the single top directory {'/'.join(prefix)!r}")
+    for rel in out:
+        bits = rel.split("/")
+        for i in range(1, len(bits)):
+            if "/".join(bits[:i]) in out:
+                raise TarLayoutError(f"{rel!r} lies below {'/'.join(bits[:i])!r}, which is a file or symlink")
+    for d in dirs:
+        if d in out:
+            raise TarLayoutError(f"{d!r} is both a directory and a file/symlink")
     return out
 
 
@@ -78,9 +124,17 @@ def main(argv=None):
             theirs = entries(tg, 0)
         if proc.wait() != 0:
             raise RuntimeError("git archive failed")
-        with tarfile.open(a.tarball) as tt:
-            ours = entries(tt, a.strip)
-    except (subprocess.CalledProcessError, RuntimeError, tarfile.TarError, OSError) as e:
+        try:
+            with tarfile.open(a.tarball) as tt:
+                ours = entries(tt, a.strip)
+        except TarLayoutError as e:        # the mirror's tarball is malformed: NOT identical (1), distinct from "could not verify" (3)
+            rep = {"tarball": os.path.basename(a.tarball), "upstream_url": a.url, "commit": a.commit, "identical": False,
+                   "differences": [f"tarball layout: {e}"], "differences_total": 1}
+            with open(a.report, "w") as f:
+                json.dump(rep, f, indent=1)
+            print(json.dumps(rep, indent=1))
+            return 1
+    except (subprocess.CalledProcessError, RuntimeError, tarfile.TarError, TarLayoutError, OSError) as e:
         print(f"verify_upstream_tree: could not verify: {e}", file=sys.stderr)
         return 3
     diffs = compare(ours, theirs)

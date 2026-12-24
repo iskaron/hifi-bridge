@@ -6,7 +6,7 @@
 #   scripts/os_source_bundle.sh <board> [--no-overlay-source]
 #
 # Contents of $HIFI_LAB/source-bundle/<board>-<commit12>/:
-#   legal-info/                     Buildroot `make legal-info` of the build (hard links: no extra disk space): sources, patches, licence
+#   legal-info/                     Buildroot `make legal-info` of the build (a full copy, `cp -a`, not hard links: needs the disk space, leaves the build output untouched): sources, patches, licence
 #                                   texts, manifest.csv, host-*, buildroot.config, legal-info.sha256
 #   buildroot-<commit>.tar.gz       the Buildroot source itself at the pinned commit (legal-info does not save it; GPL-2.0+)
 #   hifi-bridge-<commit>.tar.gz     this repository at the bundled commit (`git archive`: tracked files only - never secrets/, .lab/)
@@ -24,11 +24,13 @@
 # os/tools/generator_gate.py allows (this script, its tools, their tests, docs/<name>.md; renames/deletes/symlinks are refused); a dirty tree is
 # refused in that case. The commit must match the real build output ($OUT must be *-release): bridge/ equals the tree Buildroot synced, and
 # the defconfig+fragment, rootfs overlay (bytes, modes, symlinks), firmware files, release CA, boot script, U-Boot fragment, patches and the
-# legal-info bridge tarball equal what the output retains (os/tools/source_bundle_identity.py; the report lists the os/br2-external files that
+# legal-info bridge tarball, the board's common/<board> fragments (every BR2 line is in .config) and the radio firmware list radio-<compatible>.txt
+# (target firmware == the list, no Synaptics file on rpi3) equal what the output retains (os/tools/source_bundle_identity.py; the report lists the os/br2-external files that
 # have no counterpart in the output and are therefore NOT bound). The archive, manifest and paths name the SOURCE commit;
 # MANIFEST.json["generator"] records the generator commit.
 # Destination: $HIFI_LAB/source-bundle/<name> is always NEW (mode 0700, os/tools/bundle_dest.py): an existing path is refused, never replaced.
 #   HIFI_SOURCE_BUNDLE_DEST=<name> chooses the name (default <board>-<commit12>).
+#   HIFI_SOURCE_BUNDLE_TAR=<path ending in .tar> additionally packs the finished bundle into one public tar (+ .sha256), see below.
 # Also in the bundle: sbom.cdx.json (Buildroot CycloneDX SBOM of the build, copied byte-identical from $OUT/hifi, structure and coverage of
 # legal-info/manifest.csv checked by os/tools/sbom_check.py), build-binding.json, and for the toolchain: the archive chosen from the build
 # configuration and verified against Buildroot's pin (os/tools/toolchain_select.py), runtime sources with per-file provenance
@@ -240,5 +242,10 @@ with open("SHA256SUMS", "w") as f:
 print(f"bundle: {len(files)} files + legal-info ({li} files); overlays {ov[:8]} vs kernel {kc[:8]}")
 PY
 ' || { echo "os_source_bundle: FAILED - $DEST is incomplete (no MANIFEST.json) and must not be used; it is left for inspection, nothing else was removed" >&2; exit 1; }
+# optional public tar (L5): safe modes 0755/0644, owner 0:0, one top directory, inner upstream archives byte-identical, verified against $DEST;
+# the file and its .sha256 must not exist yet (os/tools/pack_source_bundle.py)
+if [ -n "${HIFI_SOURCE_BUNDLE_TAR:-}" ]; then
+	python3 -I os/tools/pack_source_bundle.py --src "$DEST" --out "$HIFI_SOURCE_BUNDLE_TAR" || { echo "os_source_bundle: packing $DEST into $HIFI_SOURCE_BUNDLE_TAR failed" >&2; exit 1; }
+fi
 du -sh --apparent-size "$DEST" | sed 's/^/os_source_bundle: apparent size /'
 echo "os_source_bundle: $DEST/MANIFEST.json (NOT published)"

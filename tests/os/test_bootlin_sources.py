@@ -357,3 +357,93 @@ def test_missing_archive_missing_patch_and_missing_licence_are_errors(tmp_path, 
 def test_cli_refuses_a_plain_http_base(tmp_path):
     (tmp_path / "s.csv").write_text(SUMMARY)
     assert BS.main(["--summary", str(tmp_path / "s.csv"), "--dest", str(tmp_path / "d"), "--base", "http://x/"]) == 2
+
+
+# ---- Opus final review L1 (trailing garbage), L2 (redirect path), L3 (4 MiB cut) ------------------------------------------------------
+
+import bz2  # noqa: E402
+import gzip  # noqa: E402
+import lzma  # noqa: E402
+
+
+def _tar_bytes():
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as t:
+        ti = tarfile.TarInfo("a/README")
+        ti.size = 3
+        t.addfile(ti, io.BytesIO(b"abc"))
+    return raw.getvalue()
+
+
+COMPRESSORS = {"xz": lzma.compress, "gz": gzip.compress, "bz2": bz2.compress}
+
+
+def _fetch(tmp_path, srv, name, payload):
+    url = f"{BASE}/sources/x/{name}"
+    srv.files[url] = payload
+    d = tmp_path / "d"
+    d.mkdir(exist_ok=True)
+    fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        return BS.fetch(url, fd, name), d
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.parametrize("kind", ["xz", "gz", "bz2"])
+def test_a_clean_and_a_concatenated_compressed_archive_are_accepted(tmp_path, srv, kind):
+    comp = COMPRESSORS[kind]
+    info, _ = _fetch(tmp_path, srv, f"ok.tar.{kind}", comp(_tar_bytes()))
+    assert "archive-read-to-end" in info["completeness"]
+    # two valid streams back to back are a valid file for xz/gzip/bzip2 tools: still accepted
+    info, _ = _fetch(tmp_path, srv, f"two.tar.{kind}", comp(_tar_bytes()) + comp(b""))
+    assert info["size"] > 0
+
+
+@pytest.mark.parametrize("kind", ["xz", "gz", "bz2"])
+@pytest.mark.parametrize("tail", [b"TRAILING-GARBAGE", b"\0" * 4, b"\0" * 512, b"\xfd7zXZ\x00junk"])
+def test_trailing_bytes_after_the_last_stream_are_refused(tmp_path, srv, kind, tail):
+    # python's lzma and bz2 readers used to ignore these (xz: garbage, bz2: garbage and zeros, gzip: zero padding)
+    with pytest.raises(OSError, match="archive damaged or truncated"):
+        _fetch(tmp_path, srv, f"bad.tar.{kind}", COMPRESSORS[kind](_tar_bytes()) + tail)
+    assert not any(p.name.startswith("bad") for p in (tmp_path / "d").iterdir())      # nothing left behind
+
+
+@pytest.mark.parametrize("kind", ["xz", "gz", "bz2"])
+def test_a_truncated_stream_is_still_refused(tmp_path, srv, kind):
+    comp = COMPRESSORS[kind](_tar_bytes() * 50)
+    with pytest.raises(OSError, match="archive damaged or truncated"):
+        _fetch(tmp_path, srv, f"cut.tar.{kind}", comp[:-6])
+
+
+def test_garbage_after_an_xz_archive_is_refused_even_if_the_name_claims_gzip(tmp_path, srv):
+    with pytest.raises(OSError, match="archive damaged or truncated"):
+        _fetch(tmp_path, srv, "liar.tar.gz", lzma.compress(_tar_bytes()) + b"GARBAGE")
+
+
+def test_a_redirect_to_another_path_or_port_of_the_same_host_is_refused(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    u = f"{BASE}/sources/gcc-final-14.3.0/series"
+    for target in (f"{BASE}/sources/gcc-final-14.3.0/other", "https://toolchains.bootlin.com/elsewhere/series",
+                   "https://toolchains.bootlin.com:8443" + u.split("toolchains.bootlin.com", 1)[1]):
+        srv.final[u] = target
+        with pytest.raises(OSError, match="redirected"):
+            BS.run(SUMMARY, str(tmp_path / ("d" + str(abs(hash(target))))), None, BASE)
+    srv.final[u] = u                                  # an unchanged URL (no redirect) is fine
+    BS.run(SUMMARY, dest, None, BASE)
+
+
+def test_an_index_or_series_over_4_mib_is_refused_not_truncated(srv):
+    u = f"{BASE}/sources/big/"
+    srv.files[u] = b"a" * BS.MAX_TEXT
+    assert len(BS.read_text(u)) == BS.MAX_TEXT         # exactly the limit still passes
+    srv.files[u] = b"a" * BS.MAX_TEXT + b"<a href='late-link'>"
+    with pytest.raises(OSError, match="refused"):
+        BS.read_text(u)
+
+
+def test_an_oversized_series_file_makes_the_run_fail(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    srv.files[f"{BASE}/sources/gcc-final-14.3.0/series"] = b"0001-a.patch\n" + b"#" * (BS.MAX_TEXT + 1)
+    with pytest.raises(OSError):
+        BS.run(SUMMARY, dest, None, BASE)

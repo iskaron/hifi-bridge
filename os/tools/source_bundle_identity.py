@@ -192,6 +192,98 @@ def check_inputs(ext, out, board, defconfig, fragment):
     return problems, covered, ok
 
 
+def config_lines_wanted(text):
+    """The BR2 requirement lines of a defconfig/fragment text (BR2_JLEVEL and ccache lines are build-host choices, not requirements)."""
+    return [ln for ln in text.splitlines()
+            if (ln.startswith("BR2_") or re.match(r"# BR2_\w+ is not set$", ln)) and not re.match(r"(# )?BR2_(JLEVEL|CCACHE)", ln)]
+
+
+FIRMWARE_DIRS = ("brcm", "cypress", "synaptics")
+
+
+def check_fragments_and_radio(ext, out, board):
+    """(problems, covered, ok) for L6: the board's common.fragment and <board>.fragment (every BR2 line is in the build's .config) and the radio
+    firmware list radio-<compatible>.txt (the firmware files below target/usr/lib/firmware/{brcm,cypress,synaptics} are EXACTLY the list: file bytes,
+    symlink targets, nothing more, nothing less), plus the absence of anything named synaptics in the target."""
+    problems, covered, ok = [], set(), []
+    cfgfile = os.path.join(out, ".config")
+    try:
+        vals, cfglines = read_config(cfgfile)
+    except OSError as e:
+        return [f"no .config in {out}: {e}"], covered, ok
+    for rel in ("fragments/common.fragment", f"fragments/{board}.fragment"):
+        try:
+            want = config_lines_wanted(open(os.path.join(ext, rel)).read())
+        except OSError as e:
+            problems.append(f"{rel} unreadable: {e}")
+            continue
+        # same semantics as scripts/os_defconfigs.sh: "BR2_X=v" must be a line of .config; "# BR2_X is not set" holds if the line is there OR the
+        # symbol is not set to anything (Kconfig prints no line at all for a symbol whose dependencies are not met)
+        assigned = {m.group(1) for ln in cfglines for m in [re.match(r"(BR2_\w+)=", ln)] if m}
+        lost = [ln for ln in want if ln not in cfglines and not (ln.startswith("# ") and ln.split()[1] not in assigned)]
+        if not want:
+            problems.append(f"{rel} has no BR2 lines (nothing to bind)")
+        elif lost:
+            problems.append(f".config lacks {len(lost)} line(s) of {rel}: {lost[:5]}")
+        else:
+            ok.append(f"config: {len(want)} lines of {rel} are in .config")
+            covered.add(rel)
+    compat = vals.get("BR2_PACKAGE_HIFI_BRIDGE_COMPATIBLE", "").strip('"')
+    if not re.fullmatch(r"hifi-bridge-[a-z0-9]+", compat):
+        return problems + [f"BR2_PACKAGE_HIFI_BRIDGE_COMPATIBLE {compat!r} is not a hifi-bridge-<board> name"], covered, ok
+    rel = f"board/hifi-bridge/firmware/radio-{compat}.txt"
+    try:
+        lines = [ln.split() for ln in open(os.path.join(ext, rel)).read().splitlines() if ln.strip() and not ln.startswith("#")]
+    except OSError as e:
+        return problems + [f"{rel} unreadable: {e}"], covered, ok
+    listed, bad = {}, []
+    for f in lines:
+        if len(f) != 4 or f[1] not in ("file", "link") or f[0] in listed or f[0].startswith("/") or ".." in f[0].split("/"):
+            bad.append(" ".join(f))
+        else:
+            listed[f[0]] = (f[1], f[2])
+    if bad or not listed:
+        return problems + [f"{rel}: malformed, duplicate or empty list: {bad[:3]}"], covered, ok
+    no_syn = compat == "hifi-bridge-rpi3"       # the Pi 3 radios (CYW43438/43455) are Cypress parts; Synaptics firmware belongs to other boards
+    if no_syn and any(f[3].startswith("synaptics") or f[0].startswith("synaptics/") for f in lines):
+        problems.append(f"{rel} lists Synaptics firmware, which a {compat} image must not carry")
+    target = os.path.join(out, "target")
+    fwroot = os.path.join(target, "usr/lib/firmware")
+    present = {}
+    for d in FIRMWARE_DIRS:
+        for dp, dns, fns in os.walk(os.path.join(fwroot, d), followlinks=False):
+            for n in dns + fns:
+                full = os.path.join(dp, n)
+                if os.path.islink(full) or not os.path.isdir(full):
+                    present[os.path.relpath(full, fwroot)] = full
+    for r, (kind, val) in sorted(listed.items()):
+        full = present.get(r)
+        if full is None:
+            problems.append(f"radio firmware {r} of {rel} is missing in the target")
+        elif kind == "link":
+            if not (os.path.islink(full) and os.readlink(full) == val):
+                problems.append(f"radio firmware link {r} is not a link to {val}")
+        elif os.path.islink(full) or sha(full) != val:
+            problems.append(f"radio firmware {r} differs from the sha256 of {rel}")
+    extra = sorted(set(present) - set(listed))
+    if extra:
+        problems.append(f"the target carries {len(extra)} radio firmware file(s) that {rel} does not list: {extra[:5]}")
+    syn = [os.path.relpath(os.path.join(dp, n), target) for dp, dns, fns in os.walk(target, followlinks=False) for n in dns + fns
+           if no_syn and "synaptics" in n.lower()]
+    libdir = os.path.join(target, "lib")
+    if os.path.isdir(os.path.join(libdir, "firmware")) and not (os.path.islink(libdir) and os.path.realpath(libdir) == os.path.realpath(os.path.join(target, "usr/lib"))):
+        problems.append("target/lib is not the usrmerge symlink to usr/lib but has a firmware directory: a second firmware tree escapes the list")
+    if syn:
+        problems.append(f"the target contains Synaptics path(s): {syn[:5]}")
+    if not problems:
+        ok.append(f"radio firmware: the target's {len(present)} entries below usr/lib/firmware/{{brcm,cypress,synaptics}} are exactly the {len(listed)} of {rel} "
+                  "(bytes by sha256, symlink targets)")
+        if no_syn:
+            ok.append("no path named synaptics anywhere in the target")
+        covered.add(rel)
+    return problems, covered, ok
+
+
 def check_legal_bridge(out, src_bridge):
     """Problems if legal-info's bridge tarball does not equal the commit's bridge/ tree (members compared by sha256)."""
     tars = glob.glob(os.path.join(out, "legal-info", "sources", "hifi-bridge-*", "hifi-bridge-*.tar.gz"))
@@ -231,6 +323,8 @@ def main(argv=None):
             p2, covered, ok = check_inputs(a.src_ext, a.out, a.board, read(f"configs/hifi_bridge_{a.board}_defconfig"),
                                            read("fragments/release-build.fragment"))
             p2 += check_legal_bridge(a.out, a.src_bridge)
+            p3, cov3, ok3 = check_fragments_and_radio(a.src_ext, a.out, a.board)
+            p2, covered, ok = p2 + p3, covered | cov3, ok + ok3
         except (OSError, tarfile.TarError) as e:
             p2, covered, ok = [f"build inputs unreadable: {e}"], set(), []
         probs += p2

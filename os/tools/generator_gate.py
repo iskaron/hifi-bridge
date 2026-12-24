@@ -19,7 +19,7 @@ import sys
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ALLOWED_EXACT = frozenset(["scripts/os_source_bundle.sh"] + [f"os/tools/{n}.py" for n in (
     "toolchain_runtime", "source_bundle_identity", "bootlin_sources", "verify_upstream_tree", "generator_gate", "toolchain_select",
-    "sbom_check", "bundle_dest")])
+    "sbom_check", "bundle_dest", "pack_source_bundle")])
 ALLOWED_PATTERNS = (re.compile(r"tests/os/test_(source_bundle|bootlin)[A-Za-z0-9_]*\.py"), re.compile(r"docs/[A-Za-z0-9_.-]+\.md"))
 REGULAR = ("000000", "100644", "100755")        # absent / regular file / executable
 

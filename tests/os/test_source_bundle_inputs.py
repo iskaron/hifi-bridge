@@ -182,7 +182,8 @@ def test_jlevel_and_ccache_lines_do_not_count(fx):
     assert p == []
 
 
-def test_cli_prints_the_unbound_files_and_exits_1_on_a_mismatch(fx, tmp_path, capsys):
+def test_cli_prints_the_unbound_files_and_exits_1_on_a_mismatch(fx6, tmp_path, capsys):
+    fx = fx6                                                            # + L6 inputs: fragments, radio list and firmware are part of the CLI run now
     ext, out, br = fx
     w(tmp_path / "bi.json", '{"version": "1.0.0-beta.1", "compatible": "c", "variant": "release"}')
     built = tmp_path / "built"
@@ -192,10 +193,17 @@ def test_cli_prints_the_unbound_files_and_exits_1_on_a_mismatch(fx, tmp_path, ca
             "--compatible", "c", "--variant", "release", "--src-ext", str(ext), "--out", str(out), "--board", BOARD, "--report", str(tmp_path / "rep.json")]
     assert SI.main(args) == 0
     import json
-    assert "Config.in" in json.load(open(tmp_path / "rep.json"))["not_bound_to_the_build_output"]
+    rep = json.load(open(tmp_path / "rep.json"))
+    assert "Config.in" in rep["not_bound_to_the_build_output"]
+    assert not {"fragments/common.fragment", "fragments/rpi3_64.fragment", "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt"} & set(rep["not_bound_to_the_build_output"])
+    assert any("radio firmware:" in v for v in rep["verified"]) and any("fragments/common.fragment" in v for v in rep["verified"])
     mutate_overlay_bytes(fx)
     assert SI.main(args[:-2]) == 1
     assert "differs" in capsys.readouterr().err
+    w(out / "target/etc/a.conf", "a\n")                                  # overlay restored; now only the radio firmware is wrong
+    w(out / "target/usr/lib/firmware/brcm/a.bin", b"tampered")
+    assert SI.main(args[:-2]) == 1
+    assert "radio firmware brcm/a.bin differs" in capsys.readouterr().err
 
 
 def test_ext_options_must_come_together(fx, tmp_path):
@@ -203,3 +211,94 @@ def test_ext_options_must_come_together(fx, tmp_path):
     w(tmp_path / "bi.json", "{}")
     assert SI.main(["--src-bridge", str(br), "--built-bridge", str(br), "--build-info", str(tmp_path / "bi.json"), "--version", "v", "--compatible", "c",
                     "--variant", "release", "--src-ext", str(ext)]) == 2
+
+
+# ---- L6 (Opus final review): common.fragment, <board>.fragment, radio firmware list, absence of Synaptics -------------------------------------
+
+COMMON = "BR2_INIT_SYSTEMD=y\nBR2_PACKAGE_LAME=y\n# BR2_PACKAGE_RAUC_STREAMING is not set\nBR2_JLEVEL=9\n"
+BOARDFRAG = 'BR2_PACKAGE_HIFI_BRIDGE_COMPATIBLE="hifi-bridge-rpi3"\n'
+FW_A, FW_B = b"firmware-a", b"nvram-b"
+
+
+@pytest.fixture
+def fx6(fx):
+    ext, out, br = fx
+    b = ext / "board/hifi-bridge/firmware"
+    w(ext / "fragments/common.fragment", COMMON)
+    w(ext / f"fragments/{BOARD}.fragment", BOARDFRAG)
+    w(b / "radio-hifi-bridge-rpi3.txt",
+      "# comment\nbrcm/a.bin file %s cypress\nbrcm/a.alias.bin link a.bin cypress\ncypress/b.txt file %s cypress\n" % (SI.hashlib.sha256(FW_A).hexdigest(), SI.hashlib.sha256(FW_B).hexdigest()))
+    fw = out / "target/usr/lib/firmware"
+    w(fw / "brcm/a.bin", FW_A)
+    os.symlink("a.bin", fw / "brcm/a.alias.bin")
+    w(fw / "cypress/b.txt", FW_B)
+    w(fw / "regulatory.db", b"outside the radio directories: not part of the list")
+    os.symlink("usr/lib", out / "target/lib")
+    cfg = (out / ".config").read_text()
+    # .config prints "BR2_X=y" lines but no line at all for the not-set symbol whose dependency is unmet (Kconfig behaviour)
+    (out / ".config").write_text(cfg + 'BR2_INIT_SYSTEMD=y\nBR2_PACKAGE_LAME=y\nBR2_PACKAGE_HIFI_BRIDGE_COMPATIBLE="hifi-bridge-rpi3"\n')
+    return ext, out, br
+
+
+def run6(fx):
+    return SI.check_fragments_and_radio(str(fx[0]), str(fx[1]), BOARD)
+
+
+def test_fragments_and_radio_list_are_bound_when_the_output_matches(fx6):
+    p, covered, ok = run6(fx6)
+    assert p == []
+    assert covered == {"fragments/common.fragment", f"fragments/{BOARD}.fragment", "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt"}
+    assert any("3 entries" in x and "exactly the 3" in x for x in ok) and any("synaptics" in x for x in ok)
+    assert any("3 lines of fragments/common.fragment" in x for x in ok)         # BR2_JLEVEL is a build-host choice, not a requirement
+
+
+@pytest.mark.parametrize("mutate,needle", [
+    (lambda e, o: (o / ".config").write_text((o / ".config").read_text().replace("BR2_PACKAGE_LAME=y\n", "", 1).replace("BR2_PACKAGE_LAME=y\n", "")), "lacks 1 line(s) of fragments/common.fragment"),
+    (lambda e, o: (o / ".config").write_text((o / ".config").read_text() + "BR2_PACKAGE_RAUC_STREAMING=y\n"), "RAUC_STREAMING"),
+    (lambda e, o: (o / ".config").write_text((o / ".config").read_text().replace('"hifi-bridge-rpi3"', '"hifi-bridge-rpi4"')), "radio-hifi-bridge-rpi4.txt unreadable"),
+    (lambda e, o: w(e / "fragments/rpi3_64.fragment", BOARDFRAG + "BR2_PACKAGE_NOT_BUILT=y\n"), "lacks 1 line(s) of fragments/rpi3_64.fragment"),
+    (lambda e, o: w(o / "target/usr/lib/firmware/brcm/a.bin", b"tampered"), "radio firmware brcm/a.bin differs"),
+    (lambda e, o: (o / "target/usr/lib/firmware/cypress/b.txt").unlink(), "cypress/b.txt of board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt is missing"),
+    (lambda e, o: w(o / "target/usr/lib/firmware/cypress/extra.bin", b"x"), "does not list"),
+    (lambda e, o: (o / "target/usr/lib/firmware/brcm/a.alias.bin").unlink() or os.symlink("b.txt", o / "target/usr/lib/firmware/brcm/a.alias.bin"), "is not a link to a.bin"),
+    (lambda e, o: (o / "target/usr/lib/firmware/brcm/a.bin").unlink() or w(o / "target/usr/lib/firmware/brcm/a.bin", FW_A) or None, None),   # same bytes: still fine
+    (lambda e, o: w(o / "target/usr/lib/firmware/synaptics/bt.hcd", b"x"), "Synaptics"),
+    (lambda e, o: w(o / "target/usr/share/doc/SYNAPTICS-license.txt", b"x"), "Synaptics path"),
+    (lambda e, o: (os.unlink(o / "target/lib"), w(o / "target/lib/firmware/rogue.bin", b"x")), "second firmware tree"),
+    (lambda e, o: w(e / "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt", "brcm/a.bin file 00 cypress\nbrcm/a.bin file 11 cypress\n"), "malformed, duplicate"),
+    (lambda e, o: w(e / "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt", "synaptics/x.hcd file 00 synaptics-bt\n"), "Synaptics firmware"),
+    (lambda e, o: w(e / "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt", "../x file 00 cypress\n"), "malformed"),
+])
+def test_fragment_radio_and_synaptics_mismatches_are_refused(fx6, mutate, needle):
+    ext, out, _ = fx6
+    mutate(ext, out)
+    p, covered, ok = run6(fx6)
+    if needle is None:
+        assert p == []
+        return
+    assert any(needle in x for x in p), p
+    assert "board/hifi-bridge/firmware/radio-hifi-bridge-rpi3.txt" not in covered or "fragments" in needle     # a refused list is not reported as bound
+
+
+def test_other_boards_may_list_synaptics_firmware_but_it_must_match(fx6):
+    ext, out, _ = fx6
+    (out / ".config").write_text((out / ".config").read_text().replace('"hifi-bridge-rpi3"', '"hifi-bridge-rpi4"'))
+    w(ext / f"fragments/{BOARD}.fragment", BOARDFRAG.replace("rpi3", "rpi4"))
+    w(ext / "board/hifi-bridge/firmware/radio-hifi-bridge-rpi4.txt", "synaptics/bt.hcd file %s synaptics-bt\n" % SI.hashlib.sha256(b"s").hexdigest())
+    p, _, _ = run6(fx6)
+    assert any("missing in the target" in x for x in p)
+    for q in (out / "target/usr/lib/firmware/brcm", out / "target/usr/lib/firmware/cypress"):
+        for f in list(q.iterdir()):
+            f.unlink()
+    w(out / "target/usr/lib/firmware/synaptics/bt.hcd", b"s")
+    assert run6(fx6)[0] == []
+
+
+def test_main_wires_the_binding_into_the_report(fx6, tmp_path, capsys):
+    ext, out, br = fx6
+    # main() needs the whole identity inputs; here only that the binding sits between check_inputs and the report is pinned
+    p, covered, ok = SI.check_inputs(str(ext), str(out), BOARD, DEFCONFIG, FRAGMENT)
+    p3, cov3, _ = run6(fx6)
+    assert p3 == [] and not (cov3 & covered) and "fragments/common.fragment" not in covered
+    import inspect
+    assert "check_fragments_and_radio(a.src_ext, a.out, a.board)" in inspect.getsource(SI.main)

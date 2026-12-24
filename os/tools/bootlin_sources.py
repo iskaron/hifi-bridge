@@ -23,16 +23,19 @@ Integrity (what is and is not independent):
    Content-Length and without a pin is refused.
 DIR/bootlin-provenance.json records url, size, sha256 and pin status of every file. Exit 1 on any error."""
 import argparse
+import bz2
 import csv
 import hashlib
 import io
 import json
+import lzma
 import os
 import re
 import sys
 import tarfile
 import urllib.parse
 import urllib.request
+import zlib
 
 BASE = "https://toolchains.bootlin.com/downloads/releases"
 RUNTIME_PACKAGES = ("glibc", "gcc-final")
@@ -132,8 +135,8 @@ def _open(url):
 def _check_https(url, r):
     final = r.geturl() if hasattr(r, "geturl") else url
     a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(final)
-    if b.scheme != "https" or b.hostname != a.hostname:
-        raise IOError(f"{url}: redirected to {final} (only https on the same host is accepted)")
+    if b.scheme != "https" or b.hostname != a.hostname or b.port != a.port or b.path != a.path:
+        raise IOError(f"{url}: redirected to {final} (only https on the same host, port AND path is accepted)")
 
 
 def open_dir(parent_fd, name):
@@ -146,8 +149,68 @@ def open_dir(parent_fd, name):
     return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
 
 
-def verify_archive(fd):
+def _decompressor(kind):
+    if kind == "xz":
+        return lzma.LZMADecompressor(format=lzma.FORMAT_XZ)
+    if kind == "bz2":
+        return bz2.BZ2Decompressor()
+    return zlib.decompressobj(wbits=31)         # gzip only
+
+
+def _feed(dec, data):
+    """Give `data` to the decompressor, never holding more than 1 MiB of output (a hostile stream may expand 1000-fold)."""
+    if hasattr(dec, "unconsumed_tail"):         # zlib
+        while data and not dec.eof:
+            dec.decompress(data, 1 << 20)
+            data = dec.unconsumed_tail
+        return
+    dec.decompress(data, 1 << 20)               # lzma / bz2
+    while not dec.eof and not dec.needs_input:
+        dec.decompress(b"", 1 << 20)
+
+
+def _kind(head):
+    """Compression of an archive by its magic bytes (the same way tarfile's r:* decides), None for a plain tar."""
+    if head.startswith(b"\xfd7zXZ\x00"):
+        return "xz"
+    if head.startswith(b"\x1f\x8b"):
+        return "gz"
+    if head.startswith(b"BZh"):
+        return "bz2"
+    return None
+
+
+def check_stream_end(fd, name):
+    """Compressed archives (xz/bz2/gzip by magic bytes): the file must consist of complete streams and NOTHING else. Python's lzma and bz2 readers
+    silently ignore bytes after the last stream (and gzip tolerates zero padding), so a damaged or tampered tail would pass the tar read.
+    Concatenated valid streams are accepted; trailing garbage, padding and a truncated last stream raise IOError."""
+    os.lseek(fd, 0, os.SEEK_SET)
+    kind = _kind(os.read(fd, 8))
+    if kind is None:
+        return
+    os.lseek(fd, 0, os.SEEK_SET)
+    dec, streams, open_stream = _decompressor(kind), 0, False
+    try:
+        while True:
+            data = os.read(fd, 1 << 20)
+            if not data:
+                break
+            while data:
+                _feed(dec, data)
+                if dec.eof:                      # a stream is complete: whatever follows must be a further complete stream
+                    streams += 1
+                    data, dec, open_stream = dec.unused_data, _decompressor(kind), False
+                else:
+                    data, open_stream = b"", True
+    except (lzma.LZMAError, OSError, EOFError, zlib.error, ValueError) as e:
+        raise IOError(f"{name}: not a clean sequence of complete {kind} streams (trailing garbage or damage): {e}")
+    if open_stream or streams == 0:
+        raise IOError(f"{name}: truncated or empty {kind} stream")
+
+
+def verify_archive(fd, name=""):
     """Read a tar archive (optionally gzip/xz/bz2) to the end; TarError/OSError/EOFError if it is damaged or truncated."""
+    check_stream_end(fd, name)
     os.lseek(fd, 0, os.SEEK_SET)
     with os.fdopen(os.dup(fd), "rb") as f, tarfile.open(fileobj=f, mode="r:*") as t:
         for m in t:
@@ -201,7 +264,7 @@ def fetch(url, dirfd, name, pin=None):
             how.append("content-length")
         if is_archive(name):
             try:
-                verify_archive(fd)
+                verify_archive(fd, name)
             except (tarfile.TarError, OSError, EOFError) as e:
                 raise IOError(f"{url}: archive damaged or truncated: {e}")
             how.append("archive-read-to-end")
@@ -223,10 +286,16 @@ def fetch(url, dirfd, name, pin=None):
                 pass
 
 
+MAX_TEXT = 1 << 22      # 4 MiB: index and series files are far smaller; a larger answer is refused, never cut off silently
+
+
 def read_text(url):
     with _open(url) as r:
         _check_https(url, r)
-        return r.read(1 << 22).decode("utf-8", "replace")
+        data = r.read(MAX_TEXT + 1)
+        if len(data) > MAX_TEXT:
+            raise IOError(f"{url}: more than {MAX_TEXT} bytes - refused (would be truncated)")
+        return data.decode("utf-8", "replace")
 
 
 def pin_for(pins, name, own_bytes_sha256, patch_path=None):
