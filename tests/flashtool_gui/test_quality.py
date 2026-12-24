@@ -219,7 +219,8 @@ def test_app_self_test_root_refusal_and_event_loop(qtbot, env, monkeypatch, caps
 
 def test_default_services_and_settings(tmp_path):
     s = SV.default_services(simulate=str(tmp_path), config_dir=str(tmp_path / "c"), cache_dir=str(tmp_path / "k"))
-    assert s.simulated and s.list_disks() == [] and s.settings["source"] == C.DEFAULT_SOURCE and s.keys.keys() == []
+    assert s.simulated and s.list_disks() == [] and s.settings["source"] == C.DEFAULT_SOURCE
+    assert [k for k in s.keys.keys() if k.kind == "custom"] == []          # a fresh profile has no custom publisher (shipped official keys may exist)
     real = SV.default_services(platform="linux")                            # wired, but nothing is run
     assert not real.simulated and callable(real.channel_factory) and real.cache_dir.endswith(os.path.join("hifi-bridge-flash", "images"))
     assert SV.user_dirs()[0].endswith("hifi-bridge-flash")
