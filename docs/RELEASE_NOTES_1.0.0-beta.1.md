@@ -1,7 +1,7 @@
 # Hi-Fi Bridge 1.0.0-beta.1: release notes (DRAFT, not published)
 
-**This is a prepared draft.** No `1.0.0-beta.1` image, bundle, tag or release exists; develop still carries a `0.3.x-dev` version, and the official
-release key and CA are not created (`RELEASE_SIGNING.md`, section 10 lists the open owner steps). Everything below that is a statement about a
+**This is a prepared draft.** No `1.0.0-beta.1` image, bundle, tag or release exists; the version string in `bridge/btbridge/__init__.py` is `1.0.0-beta.1` and the official **public** CA certificate and
+flash manifest key are committed, but nothing has been built or signed with them (`RELEASE_SIGNING.md`, section 10 lists the open steps). Everything below that is a statement about a
 release must be re-checked against what was **really built, signed and tested** before this text is published; lines marked `<…>` are filled in then.
 
 ## What it is

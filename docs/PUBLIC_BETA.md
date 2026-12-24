@@ -1,7 +1,7 @@
 # Public beta: checklist and offline signing handoff
 
 Status 2026-12-23: **not ready.** No release, tag, image or official key exists. The signing infrastructure for **1.0.0-beta.1** is prepared and
-rehearsed with throw-away keys (`RELEASE_SIGNING.md`, `RELEASE_NOTES_1.0.0-beta.1.md` is a DRAFT); the version in `bridge/btbridge/__init__.py` is still `0.3.x-dev`. The source repository itself is public (anonymous access checked 2026-12-23); older text in this file that calls it private is historical. This list is for the
+rehearsed with throw-away keys (`RELEASE_SIGNING.md`, `RELEASE_NOTES_1.0.0-beta.1.md` is a DRAFT); the official **public** CA certificate and flash manifest key were imported on 2026-12-24 (private keys stay offline with the owner), and `bridge/btbridge/__init__.py` now reads `1.0.0-beta.1` (a version string only: no image, bundle, signature, tag or release exists yet). The source repository itself is public (anonymous access checked 2026-12-23); older text in this file that calls it private is historical. This list is for the
 owner; every step marked *owner* needs their decision or their offline machine.
 
 ## A. Tested and untested

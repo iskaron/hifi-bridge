@@ -1,7 +1,9 @@
 # Release signing: offline CA, re-signing, flash manifest, verification (prepared for 1.0.0-beta.1)
 
-**Status: prepared and rehearsed with a throw-away CA; nothing official exists.** No release key, no official CA, no signed release bundle, no
-tag and no release has been created. Every command below was run only against throw-away keys in a locked-down Docker container
+**Status: prepared and rehearsed with a throw-away CA; the official public trust anchors are imported (2026-12-24), nothing is built or signed.**
+The owner created the offline CA and keys and handed over the public files only; they were imported with `import-public` against the pinned
+fingerprints (section 6) and the bridge version string is `1.0.0-beta.1`. No signed release bundle, no release image, no tag and no release has
+been created. Every command below was run only against throw-away keys in a locked-down Docker container
 (`scripts/test_release_rehearsal.sh`, `tests/os/test_release_sign.py`). The owner steps (section 10) are still open. Scope of the first beta:
 **Raspberry Pi 3 B+ only** (`hifi-bridge-rpi3`); the release build refuses other boards.
 
@@ -103,7 +105,7 @@ never mounts the development CA. `post-build.sh` independently refuses `release`
 `/usr/lib/os-release` and `build-info.json` as **"pre-release, not a stable release"**. The bundle is then built from that image's
 `rootfs.ext4` with a **development** transit key (`scripts/os_bundle.sh --rootfs <out>/images/rootfs.ext4 --compatible hifi-bridge-rpi3
 --version 1.0.0-beta.1 --out <dir>`; note `sha256sum` of the `.raucb`). The version in `__init__.py` is bumped in a separate, reviewed release
-commit; this preparation did **not** change it (develop stays `0.3.x-dev`, the companion app keeps its own version).
+commit; the bump to `1.0.0-beta.1` was made in its own commit after the trust import; the companion app keeps its own version.
 
 ## 8. Sign offline
 Carry to the offline machine: the dev-signed bundle, the development CA's **public** certificate (`.keys/dev-update/ca.pem` or
@@ -147,9 +149,9 @@ manifest-signing.pub.pem -signature <m>.sig <m>`, `openssl x509 -noout -fingerpr
 
 ## 10. Open owner steps (nothing of this has been done)
 1. Decide the open points of `PUBLIC_BETA.md` section B (private data in the history, repository settings, export/licence notices, G4).
-2. Do sections 3–6 on the offline machine; make and test the backup; write down the fingerprints.
-3. Import and commit the two public files (section 6); review the diff.
-4. Bump the version to `1.0.0-beta.1` in a separate commit; wait for green CI on that exact commit.
+2. Sections 3–6 on the offline machine: done by the owner (keys created, public files exported); the backup and its restore test are the owner's own record, not verified here.
+3. Import and commit the two public files (section 6): done (2026-12-24). Note: `*.pem` is git-ignored, so the flash tool key is tracked with `git add -f`.
+4. Bump the version to `1.0.0-beta.1` in a separate commit: done; wait for green CI on that exact commit.
 5. Section 7 (release build, image check, source bundle) and the dev-signed bundle; then section 8 and 9.
 6. Publish: a GitHub **pre-release** (never "latest", never a normal release) with the image (or `.xz`), `.manifest.json`, `.manifest.json.sig`,
    the re-signed `.raucb`, SHA-256 sums, the source bundle and the notes (`RELEASE_NOTES_1.0.0-beta.1.md`, adjusted to what was really
