@@ -18,15 +18,18 @@ import toolchain_runtime as TR  # noqa: E402
 TCDIR = "aarch64--glibc--stable-2025.08-1"
 SYSROOT = f"{TCDIR}/aarch64-buildroot-linux-gnu/sysroot"
 RUNTIME = ["ld-linux-aarch64.so.1", "libc.so.6", "libgcc_s.so.1", "libm.so.6", "libstdc++.so.6", "libatomic.so.1"]
-LISTING = [f"{TCDIR}/README.txt", f"{SYSROOT}/usr/lib/", f"{SYSROOT}/usr/lib/crtn.o", f"{SYSROOT}/usr/include/stdio.h",
+LISTING = [f"{TCDIR}/README.txt", f"{SYSROOT}/usr/bin/ldd", f"{SYSROOT}/usr/bin/getconf", f"{SYSROOT}/usr/bin/", f"{SYSROOT}/sbin/ldconfig", f"{SYSROOT}/usr/lib/", f"{SYSROOT}/usr/lib/crtn.o", f"{SYSROOT}/usr/include/stdio.h",
            f"{SYSROOT}/usr/lib/subdir/libnot.so"] + [f"{SYSROOT}/lib/{n}" for n in RUNTIME] + [f"{SYSROOT}/lib64/libc.so.6"]
 
 
-def make_target(tmp, extra=(), runtime=RUNTIME):
+def make_target(tmp, extra=(), runtime=RUNTIME, with_ldd=True):
     lib = tmp / "target" / "usr" / "lib"
     lib.mkdir(parents=True)
     for n in list(runtime) + ["libglib-2.0.so.0", "libbluetooth.so.3"] + list(extra):
         (lib / n).write_text("x")
+    (tmp / "target" / "usr" / "bin").mkdir()
+    for n in (["ldd"] if with_ldd else []) + ["busybox", "python3"]:        # python3: not a toolchain name; busybox: owned by a real package
+        (tmp / "target" / "usr" / "bin" / n).write_text("x")
     (lib / "libc-link.so").symlink_to("libc.so.6")
     (lib / "subdir").mkdir()
     return tmp / "target"
@@ -49,7 +52,8 @@ CLEAN = INCREMENTAL + [f"toolchain-external-bootlin,./usr/lib/{n}" for n in RUNT
                                            ("clean build: toolchain-external-bootlin records its files", CLEAN)])
 def test_runtime_list_is_the_same_with_and_without_toolchain_ownership(tmp_path, capsys, name, packages):
     assert run(tmp_path, packages, make_target(tmp_path)) == 0
-    assert sorted(capsys.readouterr().out.split()) == sorted("/usr/lib/" + n for n in RUNTIME)
+    # 7 files: the 6 library files in /usr/lib and glibc's /usr/bin/ldd (Opus review F7: ldd was missing, 21 -> 22 paths in the real image)
+    assert sorted(capsys.readouterr().out.split()) == sorted(["/usr/bin/ldd"] + ["/usr/lib/" + n for n in RUNTIME])
 
 
 def test_files_owned_by_a_real_package_are_not_toolchain_runtime(tmp_path, capsys):
@@ -57,12 +61,27 @@ def test_files_owned_by_a_real_package_are_not_toolchain_runtime(tmp_path, capsy
     packages = CLEAN + ["somepkg,./usr/lib/libm.so.6"]
     assert run(tmp_path, packages, make_target(tmp_path)) == 0
     out = capsys.readouterr().out.split()
-    assert "/usr/lib/libm.so.6" not in out and "/usr/lib/libc.so.6" in out
+    assert "/usr/lib/libm.so.6" not in out and "/usr/lib/libc.so.6" in out and "/usr/bin/ldd" in out
     assert "/usr/lib/libglib-2.0.so.0" not in out and "/usr/lib/libc-link.so" not in out      # not a toolchain name, not listed
 
 
+def test_ldd_owned_by_a_real_package_is_not_toolchain_runtime(tmp_path, capsys):
+    packages = CLEAN + ["busybox,./usr/bin/ldd"]
+    target = make_target(tmp_path)
+    assert run(tmp_path, packages, target) == 1           # ldd is required by default: owned by a real package -> incomplete
+    assert "missing ldd" in capsys.readouterr().err
+    assert run(tmp_path, packages, target, "--require", "libc.so.6") == 0
+    assert "/usr/bin/ldd" not in capsys.readouterr().out.split()
+
+
+def test_tools_that_are_not_in_the_target_or_not_in_the_sysroot_are_not_listed(tmp_path, capsys):
+    assert run(tmp_path, CLEAN, make_target(tmp_path)) == 0
+    out = capsys.readouterr().out.split()
+    assert not any(x in out for x in ("/usr/bin/getconf", "/usr/bin/busybox", "/usr/bin/python3", "/usr/sbin/ldconfig"))
+
+
 def test_an_empty_runtime_list_is_refused(tmp_path, capsys):
-    target = make_target(tmp_path, runtime=[])
+    target = make_target(tmp_path, runtime=[], with_ldd=False)
     assert run(tmp_path, INCREMENTAL, target) == 1
     assert "no toolchain runtime files" in capsys.readouterr().err
 
@@ -71,15 +90,15 @@ def test_runtime_files_all_owned_by_real_packages_are_refused(tmp_path, capsys):
     assert run(tmp_path, [f"somepkg,./usr/lib/{n}" for n in RUNTIME], make_target(tmp_path)) == 1
 
 
-@pytest.mark.parametrize("missing", ["ld-linux-aarch64.so.1", "libc.so.6", "libgcc_s.so.1"])
+@pytest.mark.parametrize("missing", ["ld-linux-aarch64.so.1", "libc.so.6", "libgcc_s.so.1", "ldd"])
 def test_an_incomplete_runtime_list_is_refused(tmp_path, capsys, missing):
-    target = make_target(tmp_path, runtime=[n for n in RUNTIME if n != missing])
+    target = make_target(tmp_path, runtime=[n for n in RUNTIME if n != missing], with_ldd=missing != "ldd")
     assert run(tmp_path, CLEAN, target) == 1
     assert missing in capsys.readouterr().err
 
 
 def test_required_names_can_be_chosen(tmp_path):
-    assert run(tmp_path, CLEAN, make_target(tmp_path, runtime=["libm.so.6"]), "--require", "libm.so.6") == 0
+    assert run(tmp_path, CLEAN, make_target(tmp_path, runtime=["libm.so.6"], with_ldd=False), "--require", "libm.so.6") == 0
 
 
 # ---- build identity -------------------------------------------------------------------------------------------------------------

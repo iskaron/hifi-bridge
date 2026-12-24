@@ -1,0 +1,359 @@
+"""os/tools/bootlin_sources.py (UNIT, no network: urlopen is replaced by an in-memory server).
+
+Opus review of the 1.0.0-beta.1 source bundle, F1 (MEDIUM): hrefs of the remote directory index were joined to the destination unchecked, so a
+hostile index could write outside the bundle. F2 (LOW): completeness rested on HTTPS and Content-Length alone. These tests pin both."""
+import gzip
+import hashlib
+import io
+import os
+import sys
+import tarfile
+
+import pytest
+
+from oshelpers import REPO
+
+sys.path.insert(0, os.path.join(REPO, "os", "tools"))
+import bootlin_sources as BS  # noqa: E402
+
+BASE = "https://toolchains.bootlin.com/downloads/releases"
+SUMMARY = ('"PACKAGE","VERSION","LICENSE","LICENSE FILES","SOURCE ARCHIVE"\n'
+           '"gcc-final","14.3.0","x","COPYING.RUNTIME","gcc-14.3.0.tar.xz"\n'
+           '"glibc","2.41-70-gabc","x","COPYING COPYING.LIB","glibc-2.41-70-gabc.tar.gz"\n'
+           '"gdb","15.2","x","COPYING","gdb-15.2.tar.xz"\n')
+
+
+def targz(files):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w:gz") as t:
+        for n, d in files.items():
+            ti = tarfile.TarInfo(n)
+            ti.size = len(d)
+            t.addfile(ti, io.BytesIO(d))
+    return raw.getvalue()
+
+
+def index(*hrefs):
+    return ("<html><body><a href=\"?C=N;O=D\">Name</a><a href=\"/downloads/releases/sources/\">Parent</a>"
+            + "".join(f'<a href="{h}">x</a>' for h in hrefs) + "</body></html>").encode()
+
+
+GCC_TAR = targz({"gcc-14.3.0/README": b"gcc"})
+GLIBC_TAR = targz({"glibc/README": b"glibc"})
+PATCH = b"--- a\n+++ b\n"
+
+
+class Server:
+    """url -> bytes; special entries: headers[url] overrides, final[url] = redirect target."""
+
+    def __init__(self, files):
+        self.files, self.headers, self.final, self.calls = dict(files), {}, {}, []
+
+    def __call__(self, url):
+        self.calls.append(url)
+        if url not in self.files:
+            raise IOError(f"404 {url}")
+        srv = self
+
+        class R:
+            def __init__(s):
+                s.b = io.BytesIO(srv.files[url])
+                s.headers = srv.headers.get(url, {"Content-Length": str(len(srv.files[url]))})
+
+            def read(s, n=-1):
+                return s.b.read(n)
+
+            def geturl(s):
+                return srv.final.get(url, url)
+
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+        return R()
+
+
+def good_files():
+    g, gl = f"{BASE}/sources/gcc-final-14.3.0/", f"{BASE}/sources/glibc-2.41-70-gabc/"
+    return {g: index("0001-a.patch", "gcc-14.3.0.tar.xz", "series", "xtensa_dc233c.tar.gz"), g + "series": b"0001-a.patch\n",
+            g + "0001-a.patch": PATCH, g + "gcc-14.3.0.tar.xz": GCC_TAR, g + "xtensa_dc233c.tar.gz": b"x",
+            f"{BASE}/licenses/gcc-final-14.3.0/": index("COPYING.RUNTIME"), f"{BASE}/licenses/gcc-final-14.3.0/COPYING.RUNTIME": b"lic",
+            gl: index("glibc-2.41-70-gabc.tar.gz"), gl + "glibc-2.41-70-gabc.tar.gz": GLIBC_TAR,
+            f"{BASE}/licenses/glibc-2.41-70-gabc/": index("COPYING", "COPYING.LIB"), f"{BASE}/licenses/glibc-2.41-70-gabc/COPYING": b"c",
+            f"{BASE}/licenses/glibc-2.41-70-gabc/COPYING.LIB": b"cl"}
+
+
+@pytest.fixture
+def srv(monkeypatch):
+    s = Server(good_files())
+    monkeypatch.setattr(BS, "_open", s)
+    return s
+
+
+def tree_of(root):
+    return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+
+
+def sandbox(tmp):
+    """tmp/outside holds a canary; the destination is tmp/dest. Returns (dest, outside)."""
+    (tmp / "outside").mkdir()
+    (tmp / "outside" / "canary").write_text("untouched")
+    return str(tmp / "dest"), tmp / "outside"
+
+
+# ---- names ------------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["gcc-14.3.0.tar.xz", "glibc-2.41-70-g1502c248d58cb99a203731707987a4342926e830.tar.gz", "COPYING3.LIB",
+                                  "0001-disable-split-stack-for-non-thread-builds.patch", "series", "libstdc++-v3.tar", "a_b+c~d"])
+def test_legitimate_names_are_accepted(name):
+    assert BS.safe_name(name) == name
+
+
+@pytest.mark.parametrize("name", ["..", ".", "../x", "../../etc/passwd", "a/b", "/abs", "a\\b", "..\\x", "%2e%2e%2fx", "%2E%2E", "..%2f", "x%2fy", "%00",
+                                  "x%00y", "x?y", "x#y", "?C=N;O=D", "http://evil/x", "//evil/x", "C:foo", ".hidden", "a b", "a\nb", "a\x00b", "",
+                                  "．．", "‥", "x∕y", "x&amp;y", "a" * 300, "x;y", "x:y", "x\ty", "~root/../x"])
+def test_unsafe_names_are_refused(name):
+    with pytest.raises(ValueError):
+        BS.safe_name(name)
+
+
+def test_index_skips_sort_and_directory_links_but_refuses_any_other_odd_link():
+    assert BS.index_files(index("a.tar.gz", "subdir/", "../").decode()) == ["a.tar.gz"]
+    for bad in ("../../x", "..%2f..%2fx", "/etc/passwd", "sub/file", "http://evil/x", "%2e%2e/x", "x?y=1", "a.tar.gz#frag", "..", "."):
+        with pytest.raises(ValueError):
+            BS.index_files(index("ok.tar.gz", bad).decode())
+
+
+def test_index_with_the_same_name_twice_is_refused():
+    with pytest.raises(ValueError):
+        BS.index_files(index("a.tar", "a.tar").decode())
+
+
+def test_series_names_are_checked_too():
+    assert BS.series_patches("# c\n\n0001-a.patch\n0002-b.patch\n") == ["0001-a.patch", "0002-b.patch"]
+    with pytest.raises(ValueError):
+        BS.series_patches("0001-a.patch\n../../x.patch\n")
+
+
+def test_summary_names_are_checked():
+    bad = SUMMARY.replace("gcc-14.3.0.tar.xz", "../gcc.tar.xz")
+    with pytest.raises(ValueError):
+        BS.plan(bad)
+    with pytest.raises(ValueError):
+        BS.plan(SUMMARY.replace('"COPYING.RUNTIME"', '"../../COPYING"'))
+
+
+# ---- no write outside the destination ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("evil", ["../../outside/pwn", "..%2f..%2foutside%2fpwn", "/tmp/pwn", "sub/../../x", "..", "%2e%2e%2foutside%2fpwn"])
+def test_a_hostile_index_writes_nothing_outside_the_destination(tmp_path, srv, evil):
+    dest, outside = sandbox(tmp_path)
+    g = f"{BASE}/sources/gcc-final-14.3.0/"
+    srv.files[g] = index("0001-a.patch", "gcc-14.3.0.tar.xz", "series", evil)
+    srv.files[g + evil] = b"PWNED"
+    with pytest.raises(ValueError):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert tree_of(outside) == ["canary"] and (outside / "canary").read_text() == "untouched"
+    assert not any(c.endswith(evil) for c in srv.calls)                      # the hostile link was never even requested
+    assert not os.path.exists(tmp_path / "pwn") and not os.path.exists("/tmp/pwn")
+
+
+def test_a_hostile_series_entry_is_refused_before_any_download_of_it(tmp_path, srv):
+    dest, outside = sandbox(tmp_path)
+    srv.files[f"{BASE}/sources/gcc-final-14.3.0/series"] = b"0001-a.patch\n../../../outside/pwn\n"
+    with pytest.raises(ValueError):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert tree_of(outside) == ["canary"]
+
+
+def test_a_symlinked_destination_directory_is_not_followed(tmp_path, srv):
+    dest, outside = sandbox(tmp_path)
+    os.makedirs(dest)
+    os.symlink(outside, os.path.join(dest, "sources"))
+    with pytest.raises(OSError):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert tree_of(outside) == ["canary"]
+
+
+def test_a_symlinked_package_directory_is_not_followed(tmp_path, srv):
+    dest, outside = sandbox(tmp_path)
+    os.makedirs(os.path.join(dest, "sources"))
+    os.symlink(outside, os.path.join(dest, "sources", "gcc-final-14.3.0"))
+    with pytest.raises(OSError):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert tree_of(outside) == ["canary"]
+
+
+def test_a_symlink_at_the_target_file_is_not_written_through_and_not_replaced(tmp_path, srv):
+    dest, outside = sandbox(tmp_path)
+    d = os.path.join(dest, "sources", "gcc-final-14.3.0")
+    os.makedirs(d)
+    os.symlink(outside / "canary", os.path.join(d, "series"))
+    with pytest.raises(OSError, match="exists already"):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert (outside / "canary").read_text() == "untouched" and os.path.islink(os.path.join(d, "series"))
+
+
+def test_a_symlinked_part_file_is_not_written_through(tmp_path, srv):
+    dest, outside = sandbox(tmp_path)
+    d = os.path.join(dest, "sources", "gcc-final-14.3.0")
+    os.makedirs(d)
+    os.symlink(outside / "canary", os.path.join(d, ".series.part"))
+    with pytest.raises(OSError):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert (outside / "canary").read_text() == "untouched"
+
+
+def test_an_existing_file_is_never_replaced(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    d = os.path.join(dest, "licenses", "glibc-2.41-70-gabc")
+    os.makedirs(d)
+    open(os.path.join(d, "COPYING"), "w").write("mine")
+    with pytest.raises(OSError, match="exists already"):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert open(os.path.join(d, "COPYING")).read() == "mine"
+
+
+# ---- legitimate run ---------------------------------------------------------------------------------------------------------------
+
+def test_a_legitimate_run_downloads_exactly_the_needed_files_and_records_provenance(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    prov = BS.run(SUMMARY, dest, None, BASE)
+    got = tree_of(dest)
+    assert got == sorted(["bootlin-provenance.json", "licenses/gcc-final-14.3.0/COPYING.RUNTIME", "licenses/glibc-2.41-70-gabc/COPYING",
+                          "licenses/glibc-2.41-70-gabc/COPYING.LIB", "sources/gcc-final-14.3.0/0001-a.patch", "sources/gcc-final-14.3.0/gcc-14.3.0.tar.xz",
+                          "sources/gcc-final-14.3.0/series", "sources/glibc-2.41-70-gabc/glibc-2.41-70-gabc.tar.gz"])
+    assert not any(c.endswith("xtensa_dc233c.tar.gz") for c in srv.calls)           # not needed for aarch64: never requested
+    x = [f for f in prov["files"] if f["path"].endswith("xtensa_dc233c.tar.gz")][0]
+    assert x["downloaded"] is False
+    rec = {f["path"]: f for f in prov["files"] if f.get("downloaded", True)}
+    assert rec["sources/gcc-final-14.3.0/series"]["sha256"] == hashlib.sha256(b"0001-a.patch\n").hexdigest()
+    assert all(f["pin"] == "none" for f in rec.values())                             # no Buildroot given: honest "none"
+    assert not [n for n in os.listdir(os.path.join(dest, "sources", "gcc-final-14.3.0")) if n.endswith(".part")]
+
+
+# ---- integrity and completeness ---------------------------------------------------------------------------------------------------
+
+def buildroot(tmp, gcc_sha512, patch=PATCH, lic_sha256=None):
+    b = tmp / "br"
+    (b / "package" / "gcc" / "14.3.0").mkdir(parents=True)
+    (b / "package" / "glibc").mkdir(parents=True)
+    (b / "package" / "gcc" / "14.3.0" / "0001-a.patch").write_bytes(patch)
+    lic = f"sha256  {lic_sha256 or hashlib.sha256(b'lic').hexdigest()}  COPYING.RUNTIME\n"
+    (b / "package" / "gcc" / "gcc.hash").write_text(f"# c\nsha512  {gcc_sha512}  gcc-14.3.0.tar.xz\n\n{lic}")
+    (b / "package" / "glibc" / "glibc.hash").write_text(f"sha256  {'0' * 64}  glibc-2.42-67-gx-git4.tar.gz\nsha256  {'1' * 64}  COPYING\n")
+    return str(b)
+
+
+def test_pins_from_the_buildroot_checkout_are_enforced_and_recorded(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    br = buildroot(tmp_path, hashlib.sha512(GCC_TAR).hexdigest())
+    prov = BS.run(SUMMARY, dest, br, BASE)
+    rec = {f["path"]: f for f in prov["files"] if f.get("downloaded", True)}
+    assert rec["sources/gcc-final-14.3.0/gcc-14.3.0.tar.xz"]["pin"] == "buildroot-hash-file"
+    assert rec["sources/gcc-final-14.3.0/gcc-14.3.0.tar.xz"]["pin_algorithm"] == "sha512"
+    assert rec["sources/gcc-final-14.3.0/0001-a.patch"]["pin"] == "byte-equal-to-pinned-buildroot-patch"
+    assert rec["licenses/gcc-final-14.3.0/COPYING.RUNTIME"]["pin"] == "buildroot-hash-file"
+    # glibc: Buildroot pins another snapshot -> the archive is NOT claimed as pinned, licence hashes are informational and a mismatch is not fatal
+    assert rec["sources/glibc-2.41-70-gabc/glibc-2.41-70-gabc.tar.gz"]["pin"] == "none"
+    c = rec["licenses/glibc-2.41-70-gabc/COPYING"]
+    assert c["pin"] == "informational-other-version" and c["pin_status"].startswith("differs")
+
+
+def test_a_wrong_archive_pin_refuses_and_leaves_no_file(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    with pytest.raises(OSError, match="differs from the pin"):
+        BS.run(SUMMARY, dest, buildroot(tmp_path, "0" * 128), BASE)
+    d = os.path.join(dest, "sources", "gcc-final-14.3.0")
+    assert not os.path.exists(os.path.join(d, "gcc-14.3.0.tar.xz")) and not [n for n in os.listdir(d) if n.endswith(".part")]
+
+
+def test_a_wrong_licence_pin_for_the_pinned_version_refuses(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    with pytest.raises(OSError, match="differs from the pin"):
+        BS.run(SUMMARY, dest, buildroot(tmp_path, hashlib.sha512(GCC_TAR).hexdigest(), lic_sha256="f" * 64), BASE)
+
+
+def test_a_patch_that_differs_from_the_buildroot_patch_refuses(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    with pytest.raises(OSError, match="differs from Buildroot"):
+        BS.run(SUMMARY, dest, buildroot(tmp_path, hashlib.sha512(GCC_TAR).hexdigest(), patch=b"other"), BASE)
+
+
+def test_a_short_download_is_refused_and_cleaned_up(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    srv.headers[f"{BASE}/sources/gcc-final-14.3.0/series"] = {"Content-Length": "9999"}
+    with pytest.raises(OSError, match="announced"):
+        BS.run(SUMMARY, dest, None, BASE)
+    d = os.path.join(dest, "sources", "gcc-final-14.3.0")
+    assert not os.path.exists(os.path.join(d, "series")) and not [n for n in os.listdir(d) if n.endswith(".part")]
+
+
+def test_a_truncated_archive_without_content_length_is_refused(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    u = f"{BASE}/sources/gcc-final-14.3.0/gcc-14.3.0.tar.xz"
+    srv.files[u] = GCC_TAR[:-10]
+    srv.headers[u] = {}
+    with pytest.raises(OSError, match="damaged or truncated"):
+        BS.run(SUMMARY, dest, None, BASE)
+    assert not [n for n in os.listdir(os.path.join(dest, "sources", "gcc-final-14.3.0")) if n.startswith(".") or n == "gcc-14.3.0.tar.xz"]
+
+
+def test_an_intact_archive_without_content_length_is_accepted(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    u = f"{BASE}/sources/glibc-2.41-70-gabc/glibc-2.41-70-gabc.tar.gz"
+    srv.headers[u] = {}
+    prov = BS.run(SUMMARY, dest, None, BASE)
+    rec = [f for f in prov["files"] if f["path"].endswith("gabc.tar.gz")][0]
+    assert rec["completeness"] == ["archive-read-to-end"]
+
+
+def test_a_plain_file_without_content_length_and_without_pin_is_refused(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    srv.headers[f"{BASE}/sources/gcc-final-14.3.0/series"] = {}
+    with pytest.raises(OSError, match="completeness cannot be established"):
+        BS.run(SUMMARY, dest, None, BASE)
+
+
+def test_a_plain_file_without_content_length_but_with_a_pin_is_accepted(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    srv.headers[f"{BASE}/licenses/gcc-final-14.3.0/COPYING.RUNTIME"] = {}
+    BS.run(SUMMARY, dest, buildroot(tmp_path, hashlib.sha512(GCC_TAR).hexdigest()), BASE)
+
+
+def test_an_empty_download_is_refused(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    srv.files[f"{BASE}/licenses/glibc-2.41-70-gabc/COPYING"] = b""
+    with pytest.raises(OSError, match="empty"):
+        BS.run(SUMMARY, dest, None, BASE)
+
+
+def test_a_redirect_to_plain_http_or_another_host_is_refused(tmp_path, srv):
+    dest, _ = sandbox(tmp_path)
+    u = f"{BASE}/sources/gcc-final-14.3.0/series"
+    srv.final[u] = "http://toolchains.bootlin.com/series"
+    with pytest.raises(OSError, match="redirected"):
+        BS.run(SUMMARY, dest, None, BASE)
+    srv.final[u] = "https://evil.example/series"
+    with pytest.raises(OSError, match="redirected"):
+        BS.run(SUMMARY, str(tmp_path / "dest2"), None, BASE)
+
+
+def test_missing_archive_missing_patch_and_missing_licence_are_errors(tmp_path, srv):
+    g = f"{BASE}/sources/gcc-final-14.3.0/"
+    srv.files[g] = index("0001-a.patch", "series")
+    with pytest.raises(OSError, match="does not list the source archive"):
+        BS.run(SUMMARY, str(tmp_path / "d1"), None, BASE)
+    srv.files[g] = index("gcc-14.3.0.tar.xz", "series")
+    with pytest.raises(OSError, match="lists patches the directory lacks"):
+        BS.run(SUMMARY, str(tmp_path / "d2"), None, BASE)
+    srv.files.update(good_files())
+    srv.files[f"{BASE}/licenses/gcc-final-14.3.0/"] = index("COPYING")
+    with pytest.raises(OSError, match="lacks licence files"):
+        BS.run(SUMMARY, str(tmp_path / "d3"), None, BASE)
+
+
+def test_cli_refuses_a_plain_http_base(tmp_path):
+    (tmp_path / "s.csv").write_text(SUMMARY)
+    assert BS.main(["--summary", str(tmp_path / "s.csv"), "--dest", str(tmp_path / "d"), "--base", "http://x/"]) == 2

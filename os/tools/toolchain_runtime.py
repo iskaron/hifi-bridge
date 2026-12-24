@@ -3,8 +3,10 @@
 
     toolchain_runtime.py --tc-listing FILE --tcdir NAME --packages packages-file-list.txt --target TARGET_DIR [--require NAME]...
 
-A file counts as toolchain runtime if it lies directly in <target>/usr/lib, is named like a file of the toolchain sysroot
-(lib, lib64, usr/lib in the toolchain tarball listing) and is not owned by a *real* package. Buildroot's packages-file-list.txt
+A file counts as toolchain runtime if it lies directly in <target>/usr/lib, usr/bin or usr/sbin, is named like a file of the matching
+toolchain sysroot directory (lib, lib64, usr/lib -> usr/lib; usr/bin -> usr/bin; usr/sbin, sbin -> usr/sbin in the toolchain tarball
+listing) and is not owned by a *real* package. This includes glibc's own tools that Buildroot installs from the external toolchain
+(/usr/bin/ldd). Buildroot's packages-file-list.txt
 (lines `package,./path`) records the external toolchain itself (`toolchain-external-*`, `toolchain`) in a clean build but not in an
 incremental one; both forms must give the same answer, so those two owners are ignored, every other owner still removes the file.
 Refuses (exit 1, message on stderr) an empty list and a list that misses a --require name (default: the glibc loader, libc, libgcc_s):
@@ -14,13 +16,20 @@ import os
 import re
 import sys
 
-DEFAULT_REQUIRED = ("ld-linux-aarch64.so.1", "libc.so.6", "libgcc_s.so.1")
+DEFAULT_REQUIRED = ("ld-linux-aarch64.so.1", "libc.so.6", "libgcc_s.so.1", "ldd")
+# toolchain sysroot directory -> directory of the target it is installed into
+SYSROOT_DIRS = {"lib": "usr/lib", "lib64": "usr/lib", "usr/lib": "usr/lib", "usr/bin": "usr/bin", "usr/sbin": "usr/sbin", "sbin": "usr/sbin"}
 
 
 def toolchain_names(listing_lines, tcdir):
-    """Base names of the files in the toolchain sysroot's lib, lib64 and usr/lib (from `tar tJf` output)."""
-    pat = re.compile("^" + re.escape(tcdir) + r"/aarch64-buildroot-linux-gnu/sysroot/(?:lib|lib64|usr/lib)/([^/]+)$")
-    return {m.group(1) for m in (pat.match(ln.rstrip("\n")) for ln in listing_lines) if m}
+    """{target directory: base names} of the files in the toolchain sysroot's lib, lib64, usr/lib, usr/bin, usr/sbin, sbin (from `tar tJf`)."""
+    pat = re.compile("^" + re.escape(tcdir) + r"/aarch64-buildroot-linux-gnu/sysroot/(lib|lib64|usr/lib|usr/bin|usr/sbin|sbin)/([^/]+)$")
+    out = {}
+    for ln in listing_lines:
+        m = pat.match(ln.rstrip("\n"))
+        if m:
+            out.setdefault(SYSROOT_DIRS[m.group(1)], set()).add(m.group(2))
+    return out
 
 
 def is_toolchain_owner(name):
@@ -38,12 +47,16 @@ def owned_by_real_packages(packages_lines):
 
 
 def runtime_files(names, owned, target):
+    """Sorted /<dir>/<name> paths of target files named like a sysroot file of the same directory and owned by no real package."""
     out = []
-    lib = os.path.join(target, "usr", "lib")
-    for fn in sorted(os.listdir(lib)):
-        p = os.path.join(lib, fn)
-        if (os.path.isfile(p) or os.path.islink(p)) and fn in names and f"usr/lib/{fn}" not in owned:
-            out.append(f"/usr/lib/{fn}")
+    for d in sorted(names):
+        full = os.path.join(target, d)
+        if not os.path.isdir(full) or os.path.islink(full):
+            continue
+        for fn in sorted(os.listdir(full)):
+            p = os.path.join(full, fn)
+            if (os.path.isfile(p) or os.path.islink(p)) and fn in names[d] and f"{d}/{fn}" not in owned:
+                out.append(f"/{d}/{fn}")
     return out
 
 

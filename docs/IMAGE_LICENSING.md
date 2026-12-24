@@ -143,23 +143,59 @@ Hardware check of the lists: gate P1-4 (the firmware names in `dmesg` per board 
   Library Exception 3.1), those licence texts (from Debian's common licences and the libgcc-s1 copyright in btbridge-os) and the
   corresponding source and licence files of the two runtime components (glibc, gcc-final; versions from `summary.csv`) downloaded from
   Bootlin's `downloads/releases/sources/<package>-<version>/` and `.../licenses/<package>-<version>/` into `toolchain/sources/` and
-  `toolchain/licenses/` (`os/tools/bootlin_sources.py`; sizes and tar integrity checked; needs network) - closes legal-info's
-  "toolchain has no licence files defined". The runtime list ignores the build's own record of the external toolchain (a clean build
-  lists `toolchain-external-bootlin,./usr/lib/...` in `packages-file-list.txt`, an incremental one does not) and refuses an empty or
-  incomplete list (`os/tools/toolchain_runtime.py`, tests `tests/os/test_source_bundle_tools.py`). Binutils, gdb and the kernel headers
-  of the toolchain are not part of the image and are not mirrored;
+  `toolchain/licenses/` (`os/tools/bootlin_sources.py`; needs network): the source archive, the `series` file with the patches it lists
+  and the licence files named in `summary.csv` - not the other files of those directories (the xtensa overlay is no part of an aarch64
+  build). Every name taken from the remote index, from `series` or from `summary.csv` must be a plain base name (no separators, `..`,
+  URL, percent-encoded or Unicode forms; one bad link refuses the run), files are written through directory descriptors without following
+  symlinks or replacing files, via `.part` files that are removed on any error. Provenance per file is in
+  `toolchain/bootlin-provenance.json`: the gcc archive is checked against the sha512 that Buildroot copied from gcc.gnu.org, the gcc
+  patches byte-for-byte against `package/gcc/14.3.0/` of the pinned Buildroot checkout, licence hashes against Buildroot's where its hash
+  file pins the same version. **No vendor checksum exists for the glibc snapshot** (Buildroot pins another one) **and none for `series`**
+  (both recorded as `"none"`); the glibc archive is instead compared file by file with the upstream git commit named in its version
+  (`os/tools/verify_upstream_tree.py`, report `upstream-verification-glibc.json`), which shows that the tree is that commit, not who
+  published the file. The toolchain tarball is chosen from the build's own configuration (`show-info` + `.config`, not the first archive
+  in the download directory) and checked against Buildroot's pin (`os/tools/toolchain_select.py`). The runtime list covers
+  `/usr/lib/*` and glibc's own tools that the toolchain installs (`/usr/bin/ldd`); it ignores the build's own record of the external
+  toolchain (a clean build lists `toolchain-external-bootlin,./usr/...` in `packages-file-list.txt`, an incremental one does not) and
+  refuses an empty or incomplete list (`os/tools/toolchain_runtime.py`). Binutils, gdb and the kernel headers of the toolchain are not
+  part of the image and are not mirrored;
+* `sbom.cdx.json`: the CycloneDX SBOM that Buildroot generated for that build, copied byte-identical (`cmp`); `os/tools/sbom_check.py`
+  checks structure (bomFormat, specVersion, unique references, dependency references) and that every `legal-info/manifest.csv` package is a
+  component with the same name and version (it does not validate against the CycloneDX JSON schema and does not judge the data inside);
 * `hifi-bridge-<commit>.tar.gz`: this repository at the commit (`git archive`: tracked files only, never `secrets/` or `.lab/`);
 * `MANIFEST.json` + `SHA256SUMS`: commits, versions, URLs, the sha256 of every file outside `legal-info/` (legal-info through the hash of its
   own `legal-info.sha256`), `"published": false`. A dirty working tree is refused (the bundle must correspond to a commit).
 
 A bundle for an image that was ALREADY built from an earlier commit (the packaging script was fixed afterwards): run the script from the
-fixed commit with `HIFI_SOURCE_COMMIT=<full id of the build commit>` (and `HIFI_SOURCE_BUNDLE_DEST=<new name>`, which never replaces an
-existing directory). It refuses unless the source commit is an ancestor, the generator differs from it only in the packaging script, its
-tools, tests and `docs/*.md`, the output is a `*-release` output, and the `bridge/` tree of the source commit equals the tree that
-Buildroot synced into `build/hifi-bridge-<version>/` (version, compatible string and variant in `build-info.json` checked too;
-`os/tools/source_bundle_identity.py`). The archive, the paths and `MANIFEST.json["repository"]` then name the SOURCE commit;
-`MANIFEST.json["generator"]` names the packaging commit. Nothing about the firmware, its signatures or its sources changes.
-This is not a legal clearance.
+fixed commit with `HIFI_SOURCE_COMMIT=<full id of the build commit>` and `HIFI_SOURCE_BUNDLE_DEST=<new name>`. The destination is always
+new (mode 0700, `os/tools/bundle_dest.py`): an existing directory, file or symlink of that name is refused, nothing is replaced. The script
+refuses unless
+* the source commit is an ancestor of the generator and the two trees differ ONLY in the packaging script, its tools in `os/tools/`,
+  its tests and `docs/<name>.md` (`os/tools/generator_gate.py`: tree-to-tree diff without rename detection, so both paths of a rename and every
+  delete count; symlinks, submodules and type changes are refused; a dirty tree is not accepted in this mode);
+* the output is a `*-release` output and the `bridge/` tree of the source commit equals the tree that Buildroot synced into
+  `build/hifi-bridge-<version>/`, `build-info.json` carries the version, compatible string and variant, and the other build inputs match what
+  the output retains: every defconfig and `release-build.fragment` line is in `.config`, the rootfs overlay (bytes, modes 644/755,
+  symlink targets by lstat, never followed), the firmware `config.txt`/`cmdline.txt`, `fw_env.config`, the official release CA
+  (`keyring.pem`), `boot.cmd` inside `images/boot.scr`, the U-Boot fragment inside the U-Boot `.config`, the `os/br2-external/patches`
+  (in `legal-info/sources` and the applied-patch lists) and Buildroot's own `hifi-bridge` tarball in `legal-info`
+  (`os/tools/source_bundle_identity.py`). `build-binding.json` in the bundle records what was verified and lists the tracked
+  `os/br2-external` files that have **no counterpart in the output** (post-build.sh, post-image.sh, the package `.mk`/`Config.in`,
+  genimage/RAUC templates, ...): their effect is only indirectly visible, they are NOT bound, and a mismatch there cannot be detected from
+  the output.
+
+The archive, the paths and `MANIFEST.json["repository"]` then name the SOURCE commit; `MANIFEST.json["generator"]` names the packaging
+commit. Nothing about the firmware, its signatures or its sources changes. This is not a legal clearance.
+
+Not covered by the script (stated in `MANIFEST.json["not_covered"]`): the upstream tarballs (Buildroot downloads, kernel, overlay source,
+gcc, glibc) are not scanned for secrets or licences; files without a vendor pin are listed in `toolchain.files_without_vendor_pin`; the
+overlay source (`dt_overlays`) is compared with the named raspberrypi/linux commit the same way as glibc, and where the upstream commit
+cannot be fetched the manifest says `NOT VERIFIED` instead of passing silently.
+
+Note on `-dirty` in the signed 1.0.0-beta.1 `build-info.json` (`"buildroot": "-g679b9ead-dirty"`): a re-creation with a stale git index
+(stat data) on a read-only mount reproduces `-dirty` from Buildroot's `setlocalversion` although no file content differs (0 content
+differences, thousands of index entries), and today's checkout and the source archive are byte-identical including modes. This is a plausible,
+**not proven** historical cause (the original index was overwritten); the signed `build-info.json` is not corrected and nothing is rebuilt.
 
 Result of the P2 run: docs/IMAGE_BUILD.md section 10. For a release (G4 L-1/L-3): one bundle per board and release, built from the release
 commit and mirrored next to the image (or a written offer, OPEN_QUESTIONS #43/#96); the Bootlin sources mirrored.
