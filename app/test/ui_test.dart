@@ -62,8 +62,7 @@ void main() {
       expect(find.text(heading), findsOneWidget);
       expect(find.textContaining('olm@cativa.net'), findsWidgets);
       expect(rig.api.calls, isEmpty);
-      await tester.pageBack();
-      await settle(tester);
+      await tap(tester, find.byType(BackButton));
       expect(find.byKey(const Key('menu')), findsOneWidget);
     });
   }
