@@ -453,3 +453,11 @@ def test_windows_launch_without_injection_uses_the_native_binding(monkeypatch):
     fake.shell_execute_runas = lambda exe, params: ("native", exe, params)
     monkeypatch.setitem(sys.modules, "hififlash.platforms.win32api", fake)
     assert CL.windows_launch(["h.exe"])(1, "t") == ("native", "h.exe", "--connect 1 --token-file t")
+
+
+def test_simulated_cards_accept_a_windows_drive_path_but_never_a_device_path():
+    """Regression: the Windows package smoke test (a .card file under D:\\a\\...) was refused as 'not a whole disk of this platform'."""
+    rx = PR.DISK_PATH["simulated"]
+    assert rx.match("/tmp/x/smoke.card") and rx.match("D:\\a\\work\\smoke\\cards\\smoke.card") and rx.match("C:/Users/x/smoke.card")
+    for bad in ("\\\\.\\PhysicalDrive3", "/dev/sdb", "D:\\a\\x.img", "relative/x.card", "\\\\server\\share\\x.card", "D:x.card"):
+        assert not rx.match(bad), bad
