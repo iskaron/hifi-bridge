@@ -1,0 +1,142 @@
+name: Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign with the production key and publish a GitHub pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+env:
+  FLUTTER_IMAGE: ghcr.io/cirruslabs/flutter@sha256:46691e311715845de03a3ba4753a475476936805b29431b1f00f1816981033f8
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      code: ${{ steps.meta.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read the app version
+        id: meta
+        run: |
+          version=$(awk '$1 == "version:" {print $2}' app/pubspec.yaml)
+          [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]*)$ ]] || exit 1
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "code=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - name: Build unsigned universal APK
+        run: |
+          mkdir unsigned
+          docker run --rm -v "$PWD/app:/src:ro" -v "$PWD/unsigned:/out" "$FLUTTER_IMAGE" bash -euc '
+            git config --global --add safe.directory "*"
+            cp -R /src /tmp/app
+            cd /tmp/app
+            flutter pub get --enforce-lockfile
+            sdkmanager "platforms;android-37.0" > /dev/null
+            flutter build apk --release --no-pub
+            cp build/app/outputs/flutter-apk/app-release.apk /out/unsigned.apk
+          '
+      - name: Test signing, package identity and checksums with a disposable key
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          CODE: ${{ steps.meta.outputs.code }}
+        run: |
+          docker run --rm --network none --tmpfs /out -e VERSION -e CODE \
+            -v "$PWD/unsigned:/input:ro" -v "$PWD/app:/src:ro" \
+            "$FLUTTER_IMAGE" bash /src/tool/sign_apk.sh probe
+      - if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-apk
+          path: unsigned/unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/tool/sign_apk.sh
+            app/android/debug-signing-cert.sha256
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-apk
+          path: unsigned
+      - run: docker pull "$FLUTTER_IMAGE"
+      - name: Sign offline and verify the release certificate
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          APK_P12_BASE64: ${{ secrets.APK_P12_BASE64 }}
+          APK_PASSWORD: ${{ secrets.APK_PASSWORD }}
+          APK_CERT_SHA256: ${{ vars.APK_CERT_SHA256 }}
+        run: |
+          mkdir signed
+          docker run --rm --network none --tmpfs /tmp -e VERSION -e CODE \
+            -e APK_P12_BASE64 -e APK_PASSWORD -e APK_CERT_SHA256 \
+            -v "$PWD/unsigned:/input:ro" -v "$PWD/app:/src:ro" -v "$PWD/signed:/out" \
+            "$FLUTTER_IMAGE" bash /src/tool/sign_apk.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-apk
+          path: signed/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-apk
+          path: signed
+      - name: Create a separate Android pre-release
+        working-directory: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+        run: |
+          set -euo pipefail
+          tag="android-v$VERSION-$CODE"
+          apk="hifi-bridge-android-$VERSION-$CODE.apk"
+          test "$(sha256sum "$apk")" = "$(cat SHA256SUMS)"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[0].conclusion')" = success
+          tags=$(gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[].name')
+          while read -r old; do
+            [[ "$old" != "$tag" ]] || exit 1
+            if [[ "$old" =~ ^android-v.*-([0-9]+)$ ]]; then
+              (( CODE > BASH_REMATCH[1] )) || { echo "Increase the Android build number"; exit 1; }
+            fi
+          done <<< "$tags"
+          gh release create "$tag" "$apk" SHA256SUMS --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Hi-Fi Bridge for Android $VERSION ($CODE)" \
+            --notes "Signed universal APK for Android. Compare its SHA-256 with SHA256SUMS before installing. The production app has separate data from Hi-Fi Bridge Dev. This beta is distributed directly on GitHub."

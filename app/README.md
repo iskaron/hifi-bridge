@@ -125,7 +125,7 @@ stored. `allowBackup` is off.
 * A bridge with a custom certificate behind a proxy that also protects `/ca.crt`
   gets a certificate pin, so each renewal warns.
 * Reverse proxies with a path prefix are not supported.
-* Debug build, signed with a local debug key. No release signing.
+* Local debug builds use a development certificate. Only install production APKs from a verified release.
 
 ## Build and test
 
@@ -159,9 +159,52 @@ Keystore keys, widgets and app tokens are separate. The app has no deep links.
 The 0.1.0 and 0.2.0 debug APKs used the production ID; the dev app does not
 update them, so add bridges again and remove the old app when done.
 
+## Android APK releases
+
+Run **Actions → Android APK → Run workflow** on `main`. Leave **publish** off to test a
+universal release APK using a disposable key. This test never uploads an APK, uses the
+production key or creates a tag. Gradle release outputs are unsigned until the offline
+signing step. Do not distribute those intermediate files.
+
+For a GitHub pre-release, wait for the push CI on the current main commit to succeed.
+Increase the integer after `+` in `pubspec.yaml` for each new release. Enable **publish**
+and review the exact commit before approving **android-signing**. The workflow verifies
+the production app ID, version, non-debuggable flag, alignment, signature and certificate
+fingerprint. It publishes the APK and `SHA256SUMS` under a separate tag such as
+`android-v0.4.1-12`. It never uploads to an app store. Compare the downloaded APK with
+the corresponding checksum before installing. Users of the Dev app need to pair again.
+An old debug install using the production ID cannot be updated with a new certificate.
+
+### One-time owner setup
+
+In repository Settings → Environments create **android-signing**, restrict deployments
+to the **main branch** and require owner review. Keep the release key and password in
+encrypted offline storage. Losing the key breaks direct upgrades. Reuse an existing
+production key if one exists. Never use the development keystore here.
+
+For a first release without a production key, run the following outside the repository
+on a trusted computer with a JDK. Enter a strong password at the prompt. PKCS12 uses
+the same password for the key and store. Keep the alias `hifi-bridge`.
+
+```sh
+umask 077
+keytool -genkeypair -storetype PKCS12 -keystore hifi-bridge.p12 -alias hifi-bridge \
+  -keyalg RSA -keysize 4096 -validity 12000
+keytool -exportcert -keystore hifi-bridge.p12 -alias hifi-bridge -file hifi-bridge.der
+openssl dgst -sha256 hifi-bridge.der
+```
+
+Set these values in that environment only. Never paste passwords or private keys in issues or logs.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `APK_P12_BASE64` | Base64 of the PKCS12 file. On macOS use `openssl base64 -A -in hifi-bridge.p12 \| pbcopy` and clear the clipboard after pasting. |
+| Secret | `APK_PASSWORD` | PKCS12 password |
+| Variable | `APK_CERT_SHA256` | The certificate digest above, 64 hex digits only, without separators |
+
 ## Signing
 
-Every APK is signed with `app/.signing/debug.keystore` (git-ignored, mode 0600,
+Every debug APK is signed with `app/.signing/debug.keystore` (git-ignored, mode 0600,
 kept on the build machine `bart`). Its certificate fingerprint is in
 `android/debug-signing-cert.sha256` (public, to be committed). The build **fails**
 if the key is missing or does not match; it never makes a new one.

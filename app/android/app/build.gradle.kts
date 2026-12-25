@@ -7,7 +7,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The certificate every APK is signed with: a public fingerprint, tracked in Git.
+// The certificate each debug APK is signed with: a public fingerprint, tracked in Git.
 val signingKey = file("../../.signing/debug.keystore")
 val signingPin = file("../debug-signing-cert.sha256")
 
@@ -25,7 +25,7 @@ fun checkSigningKey() {
     }
 }
 
-tasks.matching { it.name.startsWith("validateSigning") }.configureEach {
+tasks.matching { it.name == "validateSigningDebug" }.configureEach {
     // Gradle would otherwise skip it after the key file was replaced.
     outputs.upToDateWhen { false }
     doFirst { checkSigningKey() }
@@ -51,7 +51,7 @@ android {
         manifestPlaceholders["appLabel"] = "Hi-Fi Bridge"
     }
 
-    // The one signing key of this app (app/.signing, git-ignored). It is never
+    // The development signing key (app/.signing, git-ignored). It is never
     // generated here; checkSigningKey below fails the build without it.
     signingConfigs.getByName("debug") {
         storeFile = signingKey
@@ -76,8 +76,8 @@ android {
             manifestPlaceholders["appLabel"] = "Hi-Fi Bridge Dev"
         }
         release {
-            // Not a release signature: there is no release key yet.
-            signingConfig = signingConfigs.getByName("debug")
+            // The isolated release job signs the aligned APK outside Gradle.
+            signingConfig = null
         }
     }
 }
