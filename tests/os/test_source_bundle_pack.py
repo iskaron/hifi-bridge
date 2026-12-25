@@ -181,3 +181,86 @@ def test_exactly_one_glibc_source_directory_is_required(tmp_path, dirs, ok):
     else:
         assert r.returncode == 1 and "expected exactly one" in r.stdout and "picked" not in r.stdout
     assert "head -n 1" not in open(os.path.join(REPO, "scripts", "os_source_bundle.sh")).read().split("gl_dirs=(")[1].split("gl_commit=")[0]
+
+
+# ---- Opus R4 N2: the error cleanup removes only what THIS run created ------------------------------------------------------------------
+
+def test_an_output_created_by_someone_else_after_the_existence_check_is_never_removed(bundle, tmp_path, monkeypatch):
+    out = tmp_path / "late.tar"
+    real = PK.collect
+
+    def collect_then_race(src):
+        items = real(src)
+        out.write_bytes(b"created by someone else after the existence check")      # between lexists() and open(out, "xb")
+        return items
+    monkeypatch.setattr(PK, "collect", collect_then_race)
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 1
+    assert out.read_bytes() == b"created by someone else after the existence check" and not (tmp_path / "late.tar.sha256").exists()
+
+
+def test_a_sidecar_created_by_someone_else_during_a_failing_run_is_kept(bundle, tmp_path, monkeypatch):
+    out, side = tmp_path / "bad.tar", tmp_path / "bad.tar.sha256"
+    real = PK.write_tar
+
+    def corrupt(src, o, top, items):
+        d = real(src, o, top, items)
+        side.write_text("foreign sidecar")
+        with open(o, "r+b") as f:
+            f.seek(1024 + 512)
+            b = f.read(1)
+            f.seek(1024 + 512)
+            f.write(bytes([b[0] ^ 0xFF]))
+        return d
+    monkeypatch.setattr(PK, "write_tar", corrupt)
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 1
+    assert not out.exists() and side.read_text() == "foreign sidecar"               # our own broken tar is gone, the foreign file stays
+
+
+def test_an_output_swapped_for_another_file_before_the_cleanup_is_left_in_place(bundle, tmp_path, monkeypatch):
+    out = tmp_path / "swap.tar"
+    real = PK.write_tar
+
+    def corrupt_and_swap(src, o, top, items):
+        d = real(src, o, top, items)
+        os.unlink(o)
+        with open(o, "wb") as f:                                                     # a different file (new inode) under the same name
+            f.write(b"foreign replacement")
+        return d
+    monkeypatch.setattr(PK, "write_tar", corrupt_and_swap)
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 1                  # verification fails: the content is not our tar
+    assert out.read_bytes() == b"foreign replacement"
+
+
+def test_an_output_replaced_by_a_symlink_is_not_followed_or_removed(bundle, tmp_path, monkeypatch):
+    target = tmp_path / "precious.txt"
+    target.write_text("precious")
+    out = tmp_path / "link.tar"
+    real = PK.write_tar
+
+    def swap_link(src, o, top, items):
+        d = real(src, o, top, items)
+        os.unlink(o)
+        os.symlink(str(target), o)
+        return d
+    monkeypatch.setattr(PK, "write_tar", swap_link)
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 1
+    assert os.path.islink(out) and target.read_text() == "precious"                  # neither the link nor its target was removed
+
+
+def test_a_sidecar_that_appears_before_it_is_written_keeps_the_foreign_file_and_removes_only_our_tar(bundle, tmp_path, monkeypatch):
+    out, side = tmp_path / "ok.tar", tmp_path / "ok.tar.sha256"
+    real = PK.verify
+
+    def verify_then_race(*a, **k):
+        r = real(*a, **k)
+        side.write_text("foreign sidecar")
+        return r
+    monkeypatch.setattr(PK, "verify", verify_then_race)
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 1
+    assert side.read_text() == "foreign sidecar" and not out.exists()
+
+
+def test_a_good_run_is_unchanged_and_writes_a_matching_sidecar(bundle, tmp_path):
+    out = tmp_path / "good.tar"
+    assert PK.main(["--src", str(bundle), "--out", str(out)]) == 0
+    assert out.exists() and (tmp_path / "good.tar.sha256").read_text().split()[0] == sha(out.read_bytes())

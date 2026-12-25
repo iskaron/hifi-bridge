@@ -14,7 +14,7 @@ Safety (Opus review F1/F2):
    no separators, no `..`, no URL/query/fragment, no percent/HTML-encoded or Unicode variants. One bad link refuses the whole run.
  * files are written through directory file descriptors (no symlink is followed, no existing file is replaced), first to a `.name.part`
    file that is removed on any error and renamed only after all checks passed.
- * downloads must be https (also after redirects, same host).
+ * downloads must be https; a redirect is not followed at all (HTTPError, no second request); _check_https remains a second line of defence.
 Integrity (what is and is not independent):
  * with --buildroot, each file is checked against the pins that really exist in that (commit-pinned) Buildroot checkout: the hash file
    entry of the source archive (gcc: sha512 copied by Buildroot from gcc.gnu.org), patches byte-equal to Buildroot's package/gcc/<version>/
@@ -127,11 +127,32 @@ def load_pins(buildroot, package, version, archive):
 
 # ---- download -----------------------------------------------------------------------------------------------------------------
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx answer is an error (urllib raises HTTPError): no second request is ever made. Opus R4 N1: urlopen used to follow up to 10 hops
+    (also to http/ftp) before _check_https could look at the result."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _build_opener(https_handler=None):
+    """An opener that speaks https only (no http, ftp, file, data handlers) and follows no redirect."""
+    op = urllib.request.OpenerDirector()          # not build_opener(): that would add the http, ftp, file and data handlers
+    for h in (urllib.request.UnknownHandler(), https_handler or urllib.request.HTTPSHandler(), urllib.request.HTTPDefaultErrorHandler(),
+              _NoRedirect(), urllib.request.HTTPErrorProcessor()):
+        op.add_handler(h)
+    return op
+
+
+_OPENER = _build_opener()
+
+
 def _open(url):
-    """urlopen wrapper (tests replace it). Only https URLs are ever opened (no file:, ftp:, http:, custom schemes); bandit B310 stays reported."""
+    """Opener wrapper (tests replace it). Only https URLs are ever opened (no file:, ftp:, http:, custom schemes) and a redirect is not followed
+    (HTTPError). _check_https stays as a second line of defence."""
     if urllib.parse.urlsplit(url).scheme != "https":
         raise IOError(f"{url}: only https URLs are opened")
-    return urllib.request.urlopen(url, timeout=120)
+    return _OPENER.open(url, timeout=120)
 
 
 def _check_https(url, r):

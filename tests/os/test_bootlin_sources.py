@@ -8,6 +8,10 @@ import io
 import os
 import sys
 import tarfile
+import email
+import urllib.error
+import urllib.request
+import urllib.response
 
 import pytest
 
@@ -527,13 +531,64 @@ def test_a_fetch_without_a_race_still_publishes_atomically_and_leaves_no_temp_fi
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "http://toolchains.bootlin.com/x", "ftp://toolchains.bootlin.com/x", "gopher://h/x", "//h/x", "/etc/passwd"])
 def test_only_https_urls_are_ever_opened(url, monkeypatch):
     called = []
-    monkeypatch.setattr(BS.urllib.request, "urlopen", lambda *a, **k: called.append(a))
+    monkeypatch.setattr(BS, "_OPENER", type("O", (), {"open": lambda self, *a, **k: called.append(a)})())
     with pytest.raises(OSError, match="only https"):
         BS._open(url)
-    assert called == []                                                                   # refused BEFORE urlopen, not after a redirect check
+    assert called == []                                                                   # refused BEFORE the opener is used
 
 
-def test_https_urls_reach_urlopen(monkeypatch):
+def test_https_urls_reach_the_opener(monkeypatch):
     seen = []
-    monkeypatch.setattr(BS.urllib.request, "urlopen", lambda url, timeout=None: seen.append((url, timeout)) or "resp")
+    monkeypatch.setattr(BS, "_OPENER", type("O", (), {"open": lambda self, url, timeout=None: seen.append((url, timeout)) or "resp"})())
     assert BS._open("https://toolchains.bootlin.com/x") == "resp" and seen == [("https://toolchains.bootlin.com/x", 120)]
+
+
+class _FakeHttps(urllib.request.BaseHandler):
+    """Stands in for the network: answers every https request from `answers` and counts the requests (no socket is ever opened)."""
+    handler_order = 100
+
+    def __init__(self, answers):
+        self.answers, self.requests = answers, []
+
+    def https_open(self, req):
+        self.requests.append(req.full_url)
+        code, headers, body = self.answers[req.full_url]
+        resp = urllib.response.addinfourl(io.BytesIO(body), email.message_from_string("".join(f"{k}: {v}\n" for k, v in headers.items())), req.full_url, code)
+        resp.msg = "x"
+        return resp
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("target", ["https://toolchains.bootlin.com/other", "http://toolchains.bootlin.com/x", "ftp://toolchains.bootlin.com/x", "https://evil.example/x"])
+def test_a_redirect_is_refused_and_no_second_request_is_made(code, target, monkeypatch):
+    url = "https://toolchains.bootlin.com/x"
+    fake = _FakeHttps({url: (code, {"Location": target}, b""), target: (200, {}, b"must never be fetched")})
+    monkeypatch.setattr(BS, "_OPENER", BS._build_opener(fake))
+    with pytest.raises(urllib.error.HTTPError) as e:
+        BS._open(url)
+    assert e.value.code == code and fake.requests == [url]                                # exactly one request, the redirect target is never asked
+
+
+def test_a_plain_https_answer_is_returned_unchanged_with_one_request(monkeypatch):
+    url = "https://toolchains.bootlin.com/x"
+    fake = _FakeHttps({url: (200, {"Content-Length": "2"}, b"ok")})
+    monkeypatch.setattr(BS, "_OPENER", BS._build_opener(fake))
+    with BS._open(url) as r:
+        assert r.read() == b"ok" and r.geturl() == url and r.status == 200
+        BS._check_https(url, r)
+    assert fake.requests == [url]
+
+
+def test_the_real_opener_has_no_redirect_following_and_no_other_schemes():
+    names = {type(h).__name__ for h in BS._OPENER.handlers}
+    assert "_NoRedirect" in names and "HTTPRedirectHandler" not in names
+    assert not names & {"HTTPHandler", "FTPHandler", "FileHandler", "DataHandler"}
+
+
+def test_a_redirect_surfaces_as_an_error_in_the_downloader(tmp_path, monkeypatch):
+    url = "https://toolchains.bootlin.com/x"
+    fake = _FakeHttps({url: (302, {"Location": "http://toolchains.bootlin.com/x"}, b"")})
+    monkeypatch.setattr(BS, "_OPENER", BS._build_opener(fake))
+    with pytest.raises(OSError):                                                          # HTTPError is an OSError
+        BS._open(url)
+    assert fake.requests == [url]

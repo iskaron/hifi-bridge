@@ -73,8 +73,45 @@ class HashingWriter:
         self.f.flush()
 
 
+_CREATED = {}     # path -> (dup of the fd, st_dev, st_ino) of the files THIS run created with O_EXCL; only these may be removed again (Opus R4 N2)
+
+
+def _remember(path, fd):
+    """The duplicated fd keeps our inode alive until _release(): a file that someone creates under the same name afterwards cannot reuse
+    the inode number, so (dev, ino) identifies our file reliably."""
+    st = os.fstat(fd)
+    _CREATED[path] = (os.dup(fd), st.st_dev, st.st_ino)
+
+
+def _release():
+    while _CREATED:
+        os.close(_CREATED.popitem()[1][0])
+
+
+def _remove_own(path):
+    """Unlink `path` only if it is still the very regular file this run created (same device+inode, inode kept alive by our fd). A file that
+    someone else created or swapped in after our existence check (or instead of ours) is never touched. Residual: a swap between the lstat
+    and the unlink."""
+    ent = _CREATED.pop(path, None)
+    if ent is None:
+        return False
+    try:
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != ent[1:]:
+            print(f"pack_source_bundle: {path} is no longer the file this run created - left in place", file=sys.stderr)
+            return False
+        os.unlink(path)
+        return True
+    finally:
+        os.close(ent[0])
+
+
 def write_tar(src, out, top, items):
-    with open(out, "xb") as raw:
+    with open(out, "xb") as raw:           # O_EXCL: if this fails nothing was created by us and nothing is remembered
+        _remember(out, raw.fileno())
         w = HashingWriter(raw)
         with tarfile.open(fileobj=w, mode="w", format=tarfile.GNU_FORMAT) as t:
             for name, st in [("", os.lstat(src))] + items:
@@ -133,6 +170,13 @@ def verify(tar_path, src, top, items):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        _release()
+
+
+def _main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
@@ -150,6 +194,7 @@ def main(argv=None):
     if os.path.commonpath([src, os.path.abspath(a.out)]) == src:
         print("pack_source_bundle: --out must be outside --src", file=sys.stderr)
         return 2
+    _CREATED.clear()
     try:
         items = collect(src)
     except (ValueError, OSError) as e:
@@ -166,12 +211,17 @@ def main(argv=None):
     if problems:
         for p in problems[:40]:
             print("pack_source_bundle: " + p, file=sys.stderr)
-        for p in (a.out, sidecar):                       # only what this run created
-            if os.path.lexists(p):
-                os.unlink(p)
+        _remove_own(a.out)                               # only the file this run created (identity checked); the sidecar was not created yet
         return 1
-    with open(sidecar, "x") as f:
-        f.write(f"{digest}  {os.path.basename(a.out)}\n")
+    try:
+        with open(sidecar, "x") as f:
+            _remember(sidecar, f.fileno())
+            f.write(f"{digest}  {os.path.basename(a.out)}\n")
+    except OSError as e:
+        print(f"pack_source_bundle: sidecar {sidecar}: {e}", file=sys.stderr)
+        _remove_own(sidecar)
+        _remove_own(a.out)
+        return 1
     print(f"pack_source_bundle: {a.out} {digest} ({len(items) + 1} members, modes 0755/0644, owner 0:0, verified against {src})")
     return 0
 
