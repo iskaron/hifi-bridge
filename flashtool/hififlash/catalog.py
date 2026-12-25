@@ -47,9 +47,9 @@ def release_context() -> ssl.SSLContext:
 
 def open_release(request, *, timeout):
     """Use one TLS policy for the catalogue, manifests, signatures and streamed images, including redirects."""
-    if _MACOS_CA:
-        return urllib.request.urlopen(request, timeout=timeout, context=release_context())
-    return urllib.request.urlopen(request, timeout=timeout)
+    check_url(request.full_url if isinstance(request, urllib.request.Request) else request)
+    handlers = [urllib.request.HTTPSHandler(context=release_context())] if _MACOS_CA else []
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
 
 
 class SourceError(Exception):

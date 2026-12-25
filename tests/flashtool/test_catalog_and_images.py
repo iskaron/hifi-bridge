@@ -276,12 +276,18 @@ def test_macos_release_requests_use_verified_tls_with_system_roots(monkeypatch, 
     monkeypatch.setattr(C.ssl, "create_default_context", lambda: context)
     monkeypatch.setattr(context, "load_verify_locations", lambda *, cafile: calls.append(cafile))
 
-    def capture(request, *, timeout, context):
-        assert timeout == 20
-        assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
-        return context
+    class Capture:
+        def __init__(self, handler):
+            assert isinstance(handler, C.urllib.request.HTTPSHandler)
 
-    monkeypatch.setattr(C.urllib.request, "urlopen", capture)
+        def open(self, request, *, timeout):
+            assert timeout == 20
+            assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+            return context
+
+    monkeypatch.setattr(C.urllib.request, "build_opener", Capture)
+    with pytest.raises(C.SourceError):
+        Services.opener("file:///etc/hosts", timeout=20)
     assert Services.opener(C.DEFAULT_SOURCE, timeout=20) is context
     assert calls == [str(bundle)]
     for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
