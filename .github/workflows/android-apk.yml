@@ -46,7 +46,7 @@ jobs:
             flutter pub get --enforce-lockfile
             sdkmanager "platforms;android-37.0" > /dev/null
             flutter build apk --release --no-pub
-            cp build/app/outputs/apk/release/app-release-unsigned.apk /out/unsigned.apk
+            cp build/app/outputs/flutter-apk/app-release.apk /out/unsigned.apk
           '
       - name: Test signing, package identity and checksums with a disposable key
         env:

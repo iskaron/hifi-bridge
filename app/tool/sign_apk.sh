@@ -19,7 +19,9 @@ case "$1" in
   release)
     : "${APK_PASSWORD:?Missing password}" "${APK_CERT_SHA256:?Missing certificate pin}"
     expected=${APK_CERT_SHA256,,}
-    [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "$(cat /src/android/debug-signing-cert.sha256)" ]]
+    [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "$(cat /src/android/debug-signing-cert.sha256)" ]] || {
+      echo "Provide a 64-digit SHA-256 pin for a non-debug release certificate"; exit 1;
+    }
     printf '%s' "${APK_P12_BASE64:?Missing PKCS12}" | base64 -d > "$key"
     unset APK_P12_BASE64
     ;;
@@ -39,8 +41,10 @@ actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$work/verify")
 [[ "$actual" == "$expected" ]] || { echo "Wrong APK signer"; exit 1; }
 grep -q '^Number of signers: 1$' "$work/verify"
 aapt dump badging "$name" > "$work/badging"
-grep -Fq "package: name='net.cativa.apps.hifi_bridge' versionCode='$CODE' versionName='$VERSION'" "$work/badging"
-if grep -q '^application-debuggable' "$work/badging"; then exit 1; fi
+grep -Fq "package: name='net.cativa.apps.hifi_bridge' versionCode='$CODE' versionName='$VERSION'" "$work/badging" || {
+  echo "APK package or version differs from the requested release"; exit 1;
+}
+if grep -q '^application-debuggable' "$work/badging"; then echo 'Refusing debuggable APK'; exit 1; fi
 echo "Verified production package $VERSION ($CODE), certificate SHA-256 $actual"
 sha256sum "$name" > SHA256SUMS
 sha256sum -c SHA256SUMS
