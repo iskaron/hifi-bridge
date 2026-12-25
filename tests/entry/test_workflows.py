@@ -122,3 +122,26 @@ def test_the_native_build_workflow_is_unsigned_secret_free_and_never_publishes()
     assert doc["jobs"]["linux"]["runs-on"] == "ubuntu-24.04" and doc["jobs"]["windows"]["runs-on"] == "windows-2025"
     assert {m["runner"] for m in doc["jobs"]["macos"]["strategy"]["matrix"]["include"]} == {"macos-15", "macos-15-intel"}
     assert "flashtool/packaging/macos/requirements.txt" in text                              # the same exact pins as the Docker image and the macOS job
+
+
+def test_android_apk_release_is_manual_and_separates_signing_from_publication():
+    doc = load(WF_DIR / "android-apk.yml")
+    assert set(doc["on"]) == {"workflow_dispatch"}
+    assert doc["on"]["workflow_dispatch"]["inputs"]["publish"]["default"] is False
+    jobs = doc["jobs"]
+    assert set(jobs) == {"build", "sign", "publish"}
+    assert all("github.ref == 'refs/heads/main'" in job["if"] for job in jobs.values())
+    assert "secrets." not in str(jobs["build"]) and "environment" not in jobs["build"]
+    assert "sign_apk.sh probe" in str(jobs["build"])
+    assert jobs["sign"]["needs"] == "build" and jobs["sign"]["environment"] == "android-signing"
+    assert jobs["publish"]["needs"] == ["build", "sign"]
+    for job in ("sign", "publish"):
+        assert "inputs.publish" in jobs[job]["if"]
+    for job in ("sign", "build"):
+        assert "permissions" not in jobs[job]
+    assert "--network none" in str(jobs["sign"]) and "secrets.APK_PASSWORD" in str(jobs["sign"])
+    assert "secrets." not in str(jobs["publish"]) and "actions/checkout" not in str(jobs["publish"])
+    assert jobs["publish"]["permissions"] == {"contents": "write", "actions": "read"}
+    assert "--prerelease --latest=false" in str(jobs["publish"])
+    gradle = (ROOT / "app/android/app/build.gradle.kts").read_text()
+    assert "signingConfig = null" in gradle and 'signingConfig = signingConfigs.getByName("debug")' not in gradle
