@@ -257,10 +257,10 @@ BUILD/SIMULATED/STATIC only; nothing booted.
   `packages-file-list.txt` is the concatenation of every `build/*/.files-list.txt`, so the removed package's old list was still in it
   (the target tree itself was clean). `retarget` now deletes those lists too; rpi3_64 was rebuilt incrementally, the other boards used the
   fixed step.
-* **Source bundle** (rpi3_64, commit `6030a84`): `.lab/source-bundle/rpi3_64-6030a842d1f5/` - legal-info (512 files, hard links),
+* **Source bundle** (rpi3_64, commit `6030a84`): `.lab/source-bundle/rpi3_64-6030a842d1f5/` - legal-info (512 files, copied with `cp -a`),
   Buildroot source 7.2 MB, repository 10.3 MB, raspberrypi/linux@957fc9f9 246.9 MB (contains the 358 `*-overlay.dts` sources), toolchain
   metadata + LGPL-2.1/GPL-3.0/GCC Runtime Library Exception texts + 21 toolchain runtime files of the image listed, MANIFEST.json and
-  SHA256SUMS; 1.2 GB apparent (legal-info hard-linked). Not published.
+  SHA256SUMS; 1.2 GB apparent (legal-info is a full copy since the Opus final review, not hard-linked; the build output stays untouched). Not published.
 * **Reproducibility:** clean ccache-free rebuild of rpi3_64 vs. the retarget build: only the 4 known ccache files differ, boot FAT and
   data partition bit-identical (section 5, "P2 repetition").
 
