@@ -82,7 +82,7 @@ If a signed build fails at run time without an entitlement, add exactly that one
 ## 6. Not verified / risks
 * Nothing here has run on macOS. Runner labels (`macos-15`, `macos-15-intel`) were taken from the runner-images list of 2026-11; Intel
   runners are being phased out by GitHub - drop the x86_64 entry (or build universal2) when they go.
-* The bundled PySide6/Qt minimum macOS version is checked by `build.sh` against `LSMinimumSystemVersion` (12.0 in the spec); the first
+* The bundled PySide6/Qt minimum macOS version is checked by `build.sh` against `LSMinimumSystemVersion` (14.4 in the spec, measured by the first CI build: Qt 6.12 needs macOS 14.4); the first
   run may require raising it.
 * PyInstaller layouts change between versions; if notarisation reports an unsigned binary, the notary log names it (printed by the script).
 * No universal2 build (two separate artifacts instead).

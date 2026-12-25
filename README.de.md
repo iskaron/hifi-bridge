@@ -134,8 +134,8 @@ Datenträgern unter Windows oder macOS.
 |---|---|---|
 | Linux x86_64 (glibc 2.39+, z. B. Ubuntu 24.04, Debian 13) | `hifi-bridge-flash-<Version>-linux-x86_64.tar.gz`, danach `sh install.sh` | auf GitHub Actions gebaut |
 | Windows 10/11 x64 | `hifi-bridge-flash-<Version>-windows-x64-setup.exe` | **unsigniert**: Windows SmartScreen warnt („Weitere Informationen“ → „Trotzdem ausführen“) |
-| macOS, Apple Silicon | `hifi-bridge-flash-<Version>-macos-arm64.dmg` | signiert und notarisiert, sobald das Apple-Setup des Besitzers steht |
-| macOS, Intel | `hifi-bridge-flash-<Version>-macos-x86_64.dmg` | wie oben |
+| macOS 14.4+, Apple Silicon | `hifi-bridge-flash-<Version>-macos-arm64.dmg` | signiert und notarisiert, sobald das Apple-Setup des Besitzers steht |
+| macOS 14.4+, Intel | `hifi-bridge-flash-<Version>-macos-x86_64.dmg` | wie oben |
 
 Prüfen Sie den Download gegen `SHA256SUMS` des Releases (`sha256sum -c SHA256SUMS`, unter Windows `Get-FileHash`). Die Prüfsumme zeigt, dass die
 Datei die veröffentlichte ist, nicht wer sie veröffentlicht hat. Das Tool vertraut einem Image nur, wenn das Manifest mit dem offiziellen,

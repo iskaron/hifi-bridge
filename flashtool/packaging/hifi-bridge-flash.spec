@@ -51,4 +51,4 @@ if MAC:
     # signing, notarisation, entitlements: flashtool/packaging/macos/ and docs/MACOS_SIGNING.md
     app = BUNDLE(coll, name="Hi-Fi Bridge Flash.app", icon=ICNS, bundle_identifier="io.github.iskaron.hifibridge.flash", version=VERSION,   # noqa: F821
                  info_plist={"CFBundleDisplayName": "Hi-Fi Bridge Flash", "NSHighResolutionCapable": True,
-                             "LSMinimumSystemVersion": "12.0"})
+                             "LSMinimumSystemVersion": "14.4"})
