@@ -48,6 +48,26 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 
 void main() {
   settingsFailureTests();
+  for (final lang in ['de', 'en']) {
+    testWidgets('privacy is available before pairing in $lang', (tester) async {
+      final rig = Rig();
+      await rig.store.setPreferences(Preferences(language: lang));
+      final path = 'legal/$lang/privacy.md';
+      await tester.runAsync(() => rootBundle.loadString(path));
+      await start(tester, rig);
+      await tap(tester, find.byKey(const Key('menu')));
+      final title = lang == 'de' ? 'Datenschutzerklärung' : 'Privacy policy';
+      await tap(tester, find.text(title));
+      final heading = lang == 'de' ? 'Deine Rechte' : 'Your rights';
+      expect(find.text(heading), findsOneWidget);
+      expect(find.textContaining('olm@cativa.net'), findsWidgets);
+      expect(rig.api.calls, isEmpty);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.byKey(const Key('menu')), findsOneWidget);
+    });
+  }
+
   testWidgets('nothing is saved unless the fingerprint is accepted', (
     tester,
   ) async {

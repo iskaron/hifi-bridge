@@ -328,6 +328,11 @@ const Map<String, (String, String)> texts = {
   'system.trust.leaf': ('Pinned certificate', 'Gepinntes Zertifikat'),
   'system.trust.system': ('Public certificate', 'Öffentliches Zertifikat'),
 
+  'privacy': ('Privacy policy', 'Datenschutzerklärung'),
+  'privacy.failed': (
+    'Could not open the privacy policy.',
+    'Die Datenschutzerklärung konnte nicht geöffnet werden.',
+  ),
   'settings.title': ('App settings', 'App-Einstellungen'),
   'settings.theme': ('Light or dark', 'Hell oder dunkel'),
   'settings.family': ('Theme', 'Design'),
