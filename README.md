@@ -14,13 +14,14 @@ English · [Deutsch](README.de.md)
 
 [![License AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 [![Platform Raspberry Pi 3 B+ and Android](https://img.shields.io/badge/platform-Raspberry%20Pi%203%20B%2B%20%C2%B7%20Android-lightgrey)](#hardware)
-[![Status pre-beta](https://img.shields.io/badge/status-pre--beta-orange)](#status)
+[![Status Beta](https://img.shields.io/badge/status-beta-orange)](#status)
 
 </div>
 
 > [!WARNING]
-> **Pre-beta.** There are no releases, no downloads and no official images. The source code is public, but the software is unfinished and
-> has so far run on a single Raspberry Pi 3 B+. Do not rely on it. [What is tested](#compatibility) · [Status](#status)
+> **[Installation and downloads](#installation)** · [Firmware 1.0.0-beta.1](https://github.com/iskaron/hifi-bridge/releases/tag/v1.0.0-beta.1)
+> Raspberry Pi 3 B+ only. This signed firmware beta has not been tested on hardware.
+> Back up your settings before switching from a development build. The switch requires a fresh installation.
 
 ## What it does
 
@@ -51,7 +52,7 @@ The images show the real interface, rendered from **simulated bridges with made-
 
 ## Contents
 
-[Features](#features) · [Compatibility](#compatibility) · [Quickstart](#quickstart) · [Android app](#android-app-and-widgets) ·
+[Installation](#installation) · [Features](#features) · [Compatibility](#compatibility) · [Quickstart](#quickstart) · [Android app](#android-app-and-widgets) ·
 [Security](#security-and-privacy) · [Updates](#updates-and-rollback) · [Architecture](#architecture) · [Contributing](#contributing) · [Status](#status) · [License](#license)
 
 ## Features
@@ -79,7 +80,7 @@ The images show the real interface, rendered from **simulated bridges with made-
 | Home Assistant and MQTT | Home Assistant in Docker | A real installation |
 | Android app 0.4.1 | Flutter tests with a simulated bridge, widgets of app 0.3.x on a real Pixel (reported by the project owner) | 0.4.1 on a real phone, iOS never compiled |
 | Web interface | Chromium and WebKit headless | Firefox, Safari, real mobile browsers |
-| Flash tool | Linux build, simulated disks | Real cards |
+| Flash tool | Linux, Windows and both Mac architectures with simulated cards | Writing real cards with this beta |
 
 More in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md) and [docs/HARDWARE_GATE_CHECKLIST.md](docs/HARDWARE_GATE_CHECKLIST.md) (tests on real hardware).
 
@@ -91,7 +92,7 @@ audio source (only Android so far) and an Android phone for the app.
 
 ## Quickstart
 
-There is no download, neither a prebuilt image nor an APK.
+[Install on a Raspberry Pi 3 B+](#installation) · The Android app is optional.
 
 ### Try it on your computer
 
@@ -108,37 +109,41 @@ make demo     # builds and starts everything, the first run takes several minute
 `make demo` prints the addresses and the one-time setup code at the end. When you are done, run `make demo-stop` separately. Your data is
 kept. More in [docs/DEMO.md](docs/DEMO.md).
 
-### On a Raspberry Pi 3 B+ (for developers, at your own risk)
+## Installation
 
-1. **Build the image yourself**, in Docker and taking several hours ([docs/IMAGE_BUILD.md](docs/IMAGE_BUILD.md)).
-2. **Write the card** with Raspberry Pi Imager or the [flash tool](docs/FLASH_TOOL.md) and put your own setup code into
-   `hifi-provision.json` ([docs/PROVISIONING.md](docs/PROVISIONING.md)).
-3. **First start** over Ethernet. Do not enter the setup code yet.
-4. **Check the certificate before you enter code and password.** Compare the CA fingerprint with `hifi-status.txt` on the card, or verify
-   it with the flash tool while no owner password is set yet. Then install the CA ([docs/TRUST_BOOTSTRAP.md](docs/TRUST_BOOTSTRAP.md),
-   [docs/LOCAL_ACCESS_TLS.md](docs/LOCAL_ACCESS_TLS.md)).
-5. **Set up** at `https://hifi-bridge.local/` with the setup code, an owner password and the assistant.
-6. **Pair a phone** in the web interface or the app, connect and play.
+### Download and install the flash tool
 
-The German walkthrough [docs/FIRST_FLASH_AND_OTA.de.md](docs/FIRST_FLASH_AND_OTA.de.md) checks the certificate only after setup. The order
-above follows the trust documents and has not been run again on real hardware.
+Open [Flash tool releases on GitHub](https://github.com/iskaron/hifi-bridge/releases/tag/flashtool-v0.1.0-beta.1).
+Under **Assets**, choose the file for your computer.
+The tool downloads the [Pi firmware](https://github.com/iskaron/hifi-bridge/releases/tag/v1.0.0-beta.1) for you.
 
-## Flash tool downloads
-
-The [flash tool](docs/FLASH_TOOL.md) writes the image to an SD card and sets the device up. It is released **separately from the firmware**
-(tags `flashtool-v…`, version `0.1.0-beta.1`). **Beta:** it has only been tested with simulated cards so far, not with real disks on
-Windows or macOS.
-
-| Platform | Download | Status |
+| Computer | Download | Installation |
 |---|---|---|
-| Linux x86_64 (glibc 2.39+, e.g. Ubuntu 24.04, Debian 13) | `hifi-bridge-flash-<version>-linux-x86_64.tar.gz`, then `sh install.sh` | built on GitHub Actions |
-| Windows 10/11 x64 | `hifi-bridge-flash-<version>-windows-x64-setup.exe` | **unsigned**: Windows SmartScreen will warn ("More info" → "Run anyway") |
-| macOS 14.4+, Apple Silicon | `hifi-bridge-flash-<version>-macos-arm64.dmg` | signed and notarised once the owner's Apple setup is done |
-| macOS 14.4+, Intel | `hifi-bridge-flash-<version>-macos-x86_64.dmg` | same |
+| Windows 10/11 x64 | [`windows-x64-setup.exe`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-windows-x64-setup.exe) | Run the installer and follow the prompts. The Windows beta is unsigned. SmartScreen may warn or block installation. |
+| macOS 14.4+ on Apple silicon | [`macos-arm64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-arm64.dmg) | Open the DMG and drag the app to Applications. |
+| macOS 14.4+ on Intel | [`macos-x86_64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-x86_64.dmg) | Open the DMG and drag the app to Applications. |
+| Linux x86_64 with glibc 2.39+ and `pkexec` | [`linux-x86_64.tar.gz`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-linux-x86_64.tar.gz) | Extract the archive, run `sudo sh install.sh` in the extracted folder, then start `hifi-bridge-flash` without sudo. |
 
-Check the download against `SHA256SUMS` of the release (`sha256sum -c SHA256SUMS`, on Windows `Get-FileHash`). The checksum proves the
-file is the one that was published, not who published it. The tool trusts an image only if its manifest is signed by the official key that
-is built into the tool. macOS setup for maintainers: [docs/MACOS_SIGNING.md](docs/MACOS_SIGNING.md).
+**Before installing**, compare the SHA-256 hash with the checksum in the same release. Replace `FILE` with the downloaded filename.
+Use `Get-FileHash "FILE" -Algorithm SHA256` in Windows PowerShell, `shasum -a 256 "FILE"` on macOS or `sha256sum "FILE"` on Linux.
+Stop if the hashes differ.
+
+### Write the microSD card
+
+1. Start the flash tool and select **Raspberry Pi 3 B+**. Choose **1.0.0-beta.1** from the official images and start the download. Continue only after the tool verifies the signature and image.
+2. Insert the microSD card. **Writing erases the entire selected drive.** Back up important files first and check the drive model and capacity. Disconnect other external drives if in doubt.
+3. Choose a device name. We recommend Ethernet for the first boot. Alternatively, enter Wi-Fi details in the wizard.
+4. Review the summary, type the confirmation shown and approve write access. Wait for both writing and verification to finish.
+5. Save the owner sheet with its one-time setup code somewhere safe. **Keep the flash tool open to verify the device.**
+
+### First boot and playback
+
+1. Safely eject the card and insert it into the powered-off Pi. Connect Ethernet, then power. Make sure your computer can reach the Pi on the same network.
+2. Choose **Verify device** in the flash tool. Once verification succeeds, save the certificate and follow the [trust setup instructions](docs/TRUST_BOOTSTRAP.md). If verification fails, stop before entering any credentials.
+3. Open the device page from the tool. The default address is `https://hifi-bridge.local/`. Enter the setup code from the owner sheet and set an owner password.
+4. Choose a Lyrion player or UPnP/DLNA renderer as the playback target. Open the pairing window in the web interface, connect your phone to the bridge over Bluetooth and play music.
+
+[Flash tool details](docs/FLASH_TOOL.md) · [Build your own image](docs/IMAGE_BUILD.md) · [Custom provisioning](docs/PROVISIONING.md)
 
 ## Android app and widgets
 
@@ -171,7 +176,7 @@ Updates are signed RAUC bundles for the inactive one of two system slots. A fail
 
 * Updates from A to B and back are proven on a real Pi 3 B+. The automatic rollback and the behaviour after a power cut are not, they were only
   tested in Docker.
-* The update check reads GitHub Releases. Since there are none, bundles are uploaded by hand today.
+* Beta releases do not receive automatic OTA updates.
 
 ## Architecture
 
@@ -208,9 +213,7 @@ Working practice and the decisions log are described in [docs/DEVELOPMENT.md](do
 
 ## Status
 
-Pre-beta, development versions only (bridge 0.3.x-dev, Android app 0.4.1). The audio path works end to end in tests and has been heard on
-one real Pi. Tests on real hardware are still open, strict multi-room behaviour is not passed, and no signing key for official releases
-exists. What is missing before a public beta is in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md).
+Firmware 1.0.0-beta.1 is available for Raspberry Pi 3 B+. Hardware testing used a development build. Long-term testing and full multi-room validation are still pending.
 
 "Hi-Fi Bridge" is a provisional name. The official Bluetooth logo is not used.
 
