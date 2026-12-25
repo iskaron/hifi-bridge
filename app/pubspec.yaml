@@ -2,7 +2,7 @@ name: hifi_bridge
 description: "Owner companion app for hifi-bridge."
 publish_to: 'none'
 
-version: 0.4.1+12
+version: 0.4.1+13
 
 environment:
   sdk: ^3.12.0
@@ -29,6 +29,10 @@ dev_dependencies:
 flutter:
 
   uses-material-design: true
+
+  assets:
+    - legal/de/privacy.md
+    - legal/en/privacy.md
 
   # Bundled for the web build (the bridge serves it without internet access, so no font may come from a CDN).
   # Liberation Sans, SIL Open Font License 1.1: fonts/LiberationSans-LICENSE.txt

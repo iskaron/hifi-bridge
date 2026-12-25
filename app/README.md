@@ -4,7 +4,11 @@ Flutter app (Android, iOS) for the **owner** of one or more bridges, with Androi
 home screen widgets. It talks to each bridge over HTTPS: no cloud, no Home
 Assistant. Guests never need it. German and English, light and dark.
 
-Version 0.3.3 (not yet built; 0.3.2 is the last one tried). The owner confirmed on a real Pixel (Android 17) that the
+Version 0.4.1 (build 13). Open **⋮ → Privacy policy** before or after pairing.
+The English and German policy files in `legal/` ship with the app and also
+supply GitHub Pages. Website updates reach installed apps with the next build.
+
+The owner confirmed on a real Pixel (Android 17) that the
 Bluetooth setup now offers the bridge and that the widgets work; everything else
 under "Not verified" is still open.
 

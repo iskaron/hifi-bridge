@@ -13,6 +13,7 @@ import 'bridge_actions.dart';
 import 'bridge_session.dart';
 import 'bridge_view.dart';
 import 'common.dart';
+import 'privacy_page.dart';
 import 'tab_bar.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -338,6 +339,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             'add' => _add(),
             'remove' => _removeBridge(),
             'signout' => _signOut(),
+            'privacy' => _open<void>(const PrivacyPage()),
             _ => _appSettings(),
           },
           itemBuilder: (_) => [
@@ -351,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 PopupMenuItem(value: 'signout', child: Text(s('signout'))),
             ],
             PopupMenuItem(value: 'app', child: Text(s('settings.title'))),
+            PopupMenuItem(value: 'privacy', child: Text(s('privacy'))),
           ],
         ),
       ],
