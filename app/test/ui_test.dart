@@ -52,12 +52,12 @@ void main() {
     testWidgets('privacy is available before pairing in $lang', (tester) async {
       final rig = Rig();
       await rig.store.setPreferences(Preferences(language: lang));
-      final path = 'legal/$lang/privacy.md';
-      await tester.runAsync(() => rootBundle.loadString(path));
       await start(tester, rig);
       await tap(tester, find.byKey(const Key('menu')));
       final title = lang == 'de' ? 'Datenschutzerklärung' : 'Privacy policy';
       await tap(tester, find.text(title));
+      expect(find.text(title), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       final heading = lang == 'de' ? 'Deine Rechte' : 'Your rights';
       expect(find.text(heading), findsOneWidget);
       expect(find.textContaining('olm@cativa.net'), findsWidgets);
