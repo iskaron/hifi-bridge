@@ -1,10 +1,13 @@
-; Inno Setup script of the Windows installer (docs/FLASH_TOOL.md §7). PREPARED ONLY - not compiled or tested yet (no Windows runtime in
-; this repository; G3 F-6). Input: the PyInstaller one-folder output dist\hifi-bridge-flash built ON WINDOWS with
+; Inno Setup script of the Windows installer (docs/FLASH_TOOL.md §7). Built UNSIGNED by .github/workflows/flashtool-build.yml
+; (flashtool/packaging/windows/build.ps1); no real disk or elevation has been tested on Windows (G3 F-6). Input: the PyInstaller one-folder output dist\hifi-bridge-flash built ON WINDOWS with
 ;     pyinstaller --noconfirm flashtool\packaging\hifi-bridge-flash.spec
 ;     python flashtool\packaging\collect_licenses.py dist\hifi-bridge-flash\licenses
-; Code signing: the owner signs hifi-bridge-flash.exe, hififlash-helper.exe and the installer with their certificate (SignTool). No
+; Code signing (a LATER option, see docs/FLASH_TOOL.md section 7): the owner signs hifi-bridge-flash.exe, hififlash-helper.exe and the installer with their certificate (SignTool). No
 ; certificate or key is part of this repository; "SignTool=ownersign" refers to a sign tool the owner configures in the Inno Setup IDE.
-#define AppVersion "0.1.0"
+; the CI passes the version of hififlash.__version__ (iscc /DAppVersion=...); this default only serves a manual compile
+#ifndef AppVersion
+#define AppVersion "0.1.0-beta.1"
+#endif
 
 [Setup]
 AppId={{6A0F4E1C-8C4B-4F2E-9B7D-2E5C1A3D9F10}

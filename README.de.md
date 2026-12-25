@@ -124,6 +124,23 @@ aus, die Daten bleiben erhalten. Mehr in [docs/DEMO.de.md](docs/DEMO.de.md).
 Die deutsche Anleitung [docs/FIRST_FLASH_AND_OTA.de.md](docs/FIRST_FLASH_AND_OTA.de.md) prüft das Zertifikat erst nach der Einrichtung. Die
 Reihenfolge oben folgt den Dokumenten zum Vertrauensaufbau und wurde auf echter Hardware nicht neu durchlaufen.
 
+## Downloads des Flash-Tools
+
+Das [Flash-Tool](docs/FLASH_TOOL.md) schreibt das Image auf eine SD-Karte und richtet das Gerät ein. Es wird **getrennt von der Firmware**
+veröffentlicht (Tags `flashtool-v…`, Version `0.1.0-beta.1`). **Beta:** bisher nur mit simulierten Karten getestet, nicht mit echten
+Datenträgern unter Windows oder macOS.
+
+| Plattform | Download | Stand |
+|---|---|---|
+| Linux x86_64 (glibc 2.39+, z. B. Ubuntu 24.04, Debian 13) | `hifi-bridge-flash-<Version>-linux-x86_64.tar.gz`, danach `sh install.sh` | auf GitHub Actions gebaut |
+| Windows 10/11 x64 | `hifi-bridge-flash-<Version>-windows-x64-setup.exe` | **unsigniert**: Windows SmartScreen warnt („Weitere Informationen“ → „Trotzdem ausführen“) |
+| macOS, Apple Silicon | `hifi-bridge-flash-<Version>-macos-arm64.dmg` | signiert und notarisiert, sobald das Apple-Setup des Besitzers steht |
+| macOS, Intel | `hifi-bridge-flash-<Version>-macos-x86_64.dmg` | wie oben |
+
+Prüfen Sie den Download gegen `SHA256SUMS` des Releases (`sha256sum -c SHA256SUMS`, unter Windows `Get-FileHash`). Die Prüfsumme zeigt, dass die
+Datei die veröffentlichte ist, nicht wer sie veröffentlicht hat. Das Tool vertraut einem Image nur, wenn das Manifest mit dem offiziellen,
+im Tool eingebauten Schlüssel signiert ist. macOS-Einrichtung für Maintainer: [docs/MACOS_SIGNING.md](docs/MACOS_SIGNING.md).
+
 ## Android-App und Widgets
 
 Die App ist für den **Besitzer** gedacht, Gäste brauchen sie nicht. Sie spricht jede Bridge direkt per HTTPS an, ohne Cloud und ohne

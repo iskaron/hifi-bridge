@@ -123,6 +123,23 @@ kept. More in [docs/DEMO.md](docs/DEMO.md).
 The German walkthrough [docs/FIRST_FLASH_AND_OTA.de.md](docs/FIRST_FLASH_AND_OTA.de.md) checks the certificate only after setup. The order
 above follows the trust documents and has not been run again on real hardware.
 
+## Flash tool downloads
+
+The [flash tool](docs/FLASH_TOOL.md) writes the image to an SD card and sets the device up. It is released **separately from the firmware**
+(tags `flashtool-v…`, version `0.1.0-beta.1`). **Beta:** it has only been tested with simulated cards so far, not with real disks on
+Windows or macOS.
+
+| Platform | Download | Status |
+|---|---|---|
+| Linux x86_64 (glibc 2.39+, e.g. Ubuntu 24.04, Debian 13) | `hifi-bridge-flash-<version>-linux-x86_64.tar.gz`, then `sh install.sh` | built on GitHub Actions |
+| Windows 10/11 x64 | `hifi-bridge-flash-<version>-windows-x64-setup.exe` | **unsigned**: Windows SmartScreen will warn ("More info" → "Run anyway") |
+| macOS, Apple Silicon | `hifi-bridge-flash-<version>-macos-arm64.dmg` | signed and notarised once the owner's Apple setup is done |
+| macOS, Intel | `hifi-bridge-flash-<version>-macos-x86_64.dmg` | same |
+
+Check the download against `SHA256SUMS` of the release (`sha256sum -c SHA256SUMS`, on Windows `Get-FileHash`). The checksum proves the
+file is the one that was published, not who published it. The tool trusts an image only if its manifest is signed by the official key that
+is built into the tool. macOS setup for maintainers: [docs/MACOS_SIGNING.md](docs/MACOS_SIGNING.md).
+
 ## Android app and widgets
 
 The app is for the **owner**, guests do not need it. It talks to each bridge directly over HTTPS, without a cloud and without Home Assistant.

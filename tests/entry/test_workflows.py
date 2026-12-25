@@ -106,3 +106,19 @@ def test_signing_is_inside_out_with_hardened_runtime_and_timestamp_never_deep():
 def test_the_entitlements_are_empty_on_purpose():
     import plistlib
     assert plistlib.loads((MACOS_DIR / "entitlements.plist").read_bytes()) == {}
+
+
+BUILD = WF_DIR / "flashtool-build.yml"
+
+
+def test_the_native_build_workflow_is_unsigned_secret_free_and_never_publishes():
+    text = BUILD.read_text()
+    doc = load(BUILD)
+    assert set(doc["on"]) == {"pull_request", "workflow_dispatch"}
+    assert "inputs" not in (doc["on"]["workflow_dispatch"] or {})                          # no sign switch here: signing lives in flashtool-macos.yml
+    assert not re.search(r"\bsecrets\.", text) and "environment:" not in text
+    assert not re.search(r"gh release|git push|git tag|contents: write", text)
+    assert set(doc["jobs"]) == {"linux", "windows", "macos"}
+    assert doc["jobs"]["linux"]["runs-on"] == "ubuntu-24.04" and doc["jobs"]["windows"]["runs-on"] == "windows-2025"
+    assert {m["runner"] for m in doc["jobs"]["macos"]["strategy"]["matrix"]["include"]} == {"macos-15", "macos-15-intel"}
+    assert "flashtool/packaging/macos/requirements.txt" in text                              # the same exact pins as the Docker image and the macOS job

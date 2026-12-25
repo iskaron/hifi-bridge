@@ -1,7 +1,7 @@
 # macOS build, Developer ID signing and notarisation of the flash tool
 
 Status: **prepared, never executed.** No macOS runner has run the workflow, no certificate or API key exists, nothing was signed,
-notarised or published (DECISIONS #126; hardware/OS gate G3 F-6). Windows code signing stays open (OPEN_QUESTIONS #69).
+notarised or published (DECISIONS #126; hardware/OS gate G3 F-6). Windows code signing stays open (OPEN_QUESTIONS #69); the unsigned Windows installer is built by flashtool-build.yml.
 
 Owner decision (2026-11-20): macOS builds, Developer ID signing and notarisation run on **GitHub Actions** with the owner's existing Apple
 Developer Program membership, not on Xcode Cloud. The **RAUC release key for appliance updates is unrelated** and stays offline

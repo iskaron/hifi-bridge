@@ -6,9 +6,10 @@
 #   * install.sh installs into a scratch DESTDIR (never the real system).
 # Output: build/flashtool/hifi-bridge-flash-<version>-linux-<arch>.tar.gz (+ .sha256). Nothing is signed or published.
 set -eu
-REPO=/work
+REPO=${REPO:-/work}                      # /work inside btbridge-flash:dev; the GitHub Actions job sets REPO to the checkout
+export REPO QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen}
 OUT=$REPO/build/flashtool
-VERSION=$(python3 -c 'import sys; sys.path.insert(0, "/work/flashtool"); import hififlash; print(hififlash.__version__)')
+VERSION=$(python3 -c 'import os, sys; sys.path.insert(0, os.environ["REPO"] + "/flashtool"); import hififlash; print(hififlash.__version__)')
 ARCH=$(uname -m)
 APP=$OUT/dist/hifi-bridge-flash
 rm -rf "$OUT"
@@ -25,7 +26,7 @@ echo "### desktop integration"
 cp "$REPO/flashtool/packaging/linux/hifi-bridge-flash.desktop" "$REPO/flashtool/packaging/linux/io.github.iskaron.hifibridge.flash.policy" \
    "$REPO/flashtool/packaging/linux/install.sh" "$APP/"
 python3 - "$APP/hifi-bridge-flash.png" <<'EOF'
-import sys
+import os, sys
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtCore import Qt
@@ -33,7 +34,7 @@ app = QGuiApplication([])
 img = QImage(256, 256, QImage.Format.Format_ARGB32)
 img.fill(Qt.GlobalColor.transparent)
 p = QPainter(img)
-QSvgRenderer("/work/flashtool/hififlash/gui/assets/logo.svg").render(p)
+QSvgRenderer(os.environ["REPO"] + "/flashtool/hififlash/gui/assets/logo.svg").render(p)
 p.end()
 img.save(sys.argv[1])
 EOF
@@ -44,7 +45,7 @@ echo "### smoke test: helper (simulated card, real protocol)"
 SMOKE=/tmp/smoke
 rm -rf "$SMOKE"
 mkdir -p "$SMOKE"
-python3 "$REPO/flashtool/packaging/linux/smoke_helper.py" "$APP/hififlash-helper" "$SMOKE"
+HIFI_REPO="$REPO" python3 "$REPO/flashtool/packaging/linux/smoke_helper.py" "$APP/hififlash-helper" "$SMOKE"
 echo "### smoke test: install.sh into a scratch DESTDIR"
 DESTDIR=/tmp/destdir sh "$APP/install.sh"
 test -x /tmp/destdir/opt/hifi-bridge-flash/hififlash-helper
