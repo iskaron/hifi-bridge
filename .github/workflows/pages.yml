@@ -2,13 +2,17 @@ name: App information pages
 on:
   push:
     branches: [main]
-    paths: &sources
+    paths:
       - app/legal/**
       - scripts/build_store_pages.py
       - flashtool/hififlash/gui/assets/logo.svg
       - .github/workflows/pages.yml
   pull_request:
-    paths: *sources
+    paths:
+      - app/legal/**
+      - scripts/build_store_pages.py
+      - flashtool/hififlash/gui/assets/logo.svg
+      - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions:
