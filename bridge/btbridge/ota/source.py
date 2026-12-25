@@ -8,7 +8,8 @@ section 4a): the GitHub Releases API of ``iskaron/hifi-bridge``.
 * Images with ``own`` trust have no official source (``official_source: null``): updates come by upload only.
 
 Release convention (also used by ``scripts/os_bundle.sh``): one asset per board named ``hifi-bridge-<compatible>-<version>.raucb``.
-Drafts and pre-releases are ignored.
+Drafts and pre-releases are ignored: by GitHub's flag AND by the version itself (a tag like v1.0.0-beta.1 is never offered, so a beta
+that was published without the pre-release flag by mistake still stays out of the stable channel; beta testers upload the bundle by hand).
 """
 from __future__ import annotations
 
@@ -141,7 +142,7 @@ class UpdateSource:
                 continue
             version = str(rel.get("tag_name") or "").lstrip("v")
             key = parse_version(version)
-            if key is None:
+            if key is None or key[1] == 0:       # unparsable, or a pre-release version (1.0.0-beta.1): never offered, even if GitHub's flag is not set
                 continue
             for a in rel.get("assets") or []:
                 if not isinstance(a, dict):

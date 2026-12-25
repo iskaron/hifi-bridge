@@ -14,5 +14,7 @@ echo "### tests/os + tests/flashtool"
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/work \
   -e PYTHONPATH=/work/bridge:/work/flashtool:/work/testkit:/work/tests/unit:/work/tests/os \
   btbridge-os:dev python3 -m pytest -p no:cacheprovider -q tests/os tests/flashtool "$@"; T=$?
-echo "os exit codes: defconfigs=$D licences=$L tests=$T"
-[ $D -eq 0 ] && [ $L -eq 0 ] && [ $T -eq 0 ]
+echo "### release signing rehearsal (throw-away CA, real wrapper in the isolated container; docs/RELEASE_SIGNING.md)"
+scripts/test_release_rehearsal.sh; R=$?
+echo "os exit codes: defconfigs=$D licences=$L tests=$T rehearsal=$R"
+[ $D -eq 0 ] && [ $L -eq 0 ] && [ $T -eq 0 ] && [ $R -eq 0 ]

@@ -256,6 +256,9 @@ None of the boxes below is ticked.
 - [ ] K-1 Release CA and signing key created **offline** (hardware token); the public `release-ca.pem` committed; the process documented and
   rehearsed.
 - [ ] K-2 Re-signing a CI bundle on the offline machine works end to end; no release key in any CI log, GitHub secret or Actions artifact.
+  *Prepared (2026-12-23, not the real run):* `scripts/release_sign.sh` + `scripts/test_release_rehearsal.sh` rehearse init → resign → manifest
+  signature → independent verify → refusals with a THROW-AWAY CA in the isolated container; guide `RELEASE_SIGNING.md`. The gate stays open until the
+  owner has done it on the offline machine with the real CA.
 - [ ] K-3 Repository and release visibility decided (OPEN_QUESTIONS #43/#45): official bundles are downloadable without credentials, and
   the corresponding source is available to recipients.
 - [ ] L-1 `make legal-info` complete. Review the `brcmfmac_sdio-firmware-rpi` (PROPRIETARY) and Raspberry Pi firmware licence texts.

@@ -257,9 +257,28 @@ BUILD/SIMULATED/STATIC only; nothing booted.
   `packages-file-list.txt` is the concatenation of every `build/*/.files-list.txt`, so the removed package's old list was still in it
   (the target tree itself was clean). `retarget` now deletes those lists too; rpi3_64 was rebuilt incrementally, the other boards used the
   fixed step.
-* **Source bundle** (rpi3_64, commit `6030a84`): `.lab/source-bundle/rpi3_64-6030a842d1f5/` - legal-info (512 files, hard links),
+* **Source bundle** (rpi3_64, commit `6030a84`): `.lab/source-bundle/rpi3_64-6030a842d1f5/` - legal-info (512 files, copied with `cp -a`),
   Buildroot source 7.2 MB, repository 10.3 MB, raspberrypi/linux@957fc9f9 246.9 MB (contains the 358 `*-overlay.dts` sources), toolchain
   metadata + LGPL-2.1/GPL-3.0/GCC Runtime Library Exception texts + 21 toolchain runtime files of the image listed, MANIFEST.json and
-  SHA256SUMS; 1.2 GB apparent (legal-info hard-linked). Not published.
+  SHA256SUMS; 1.2 GB apparent (legal-info is a full copy since the Opus final review, not hard-linked; the build output stays untouched). Not published.
 * **Reproducibility:** clean ccache-free rebuild of rpi3_64 vs. the retarget build: only the 4 known ccache files differ, boot FAT and
   data partition bit-identical (section 5, "P2 repetition").
+
+## 11. Official release build (prepared 2026-12-23; never run: the official CA does not exist yet)
+`scripts/os_build.sh rpi3_64 --release [--check-only]` builds an OFFICIAL image, `scripts/os_check_image.sh rpi3_64 --release` checks it, and
+`scripts/os_source_bundle.sh rpi3_64` assembles the source bundle (all with `HIFI_OS_OUT=$HIFI_LAB/br-out/rpi3_64-release`, which `--release` uses by
+default for the first two). Full procedure and the signing steps: `RELEASE_SIGNING.md` sections 7-9. What is different from a development build:
+* **Preconditions, checked before Buildroot or Docker is touched** (each one a refusal with exit code 4): a clean tracked **and** untracked tree;
+  `bridge/btbridge/__init__.py` equals `HIFI_RELEASE_VERSION` and is a release version without `-dev`; `os/br2-external/board/hifi-bridge/keys/release-ca.pem`
+  and `flashtool/hififlash/keys/hifi-bridge-release.pem` are committed; the CA is valid, self-signed, ECDSA P-256, not development-looking, valid for
+  at least 365 days and its SHA-256 equals `HIFI_RELEASE_CA_SHA256` (the owner's paper note); board `rpi3_64` only; no other step names.
+* **From clean, always** (`clean build legal sbom`), **without ccache**, in its own output directory; update trust "official releases only"
+  (`fragments/release-build.fragment`); the development CA is neither created nor mounted. `post-build.sh` independently refuses the `release`
+  variant for a `-dev` or malformed version. A version with a pre-release part (`1.0.0-beta.1`) is labelled "pre-release, not a stable release" in
+  `/usr/lib/os-release` (`PRETTY_NAME`, `VARIANT`) and `build-info.json` (`hardware_validated` stays `false`).
+* **The image check in release mode** expects the release identity and version, the committed official CA as the only keyring entry, `update-trust.json`
+  mode `official` with the fixed GitHub source, and no development CA; it copies nothing into the repository.
+* The file name has no `-development` suffix: `hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.1.img`; the RAUC bundle is made from that image's `rootfs.ext4` with
+  `scripts/os_bundle.sh` (development transit signature) and re-signed offline.
+Tested: the guard and the identity checks with fake trees and throw-away CAs (`tests/os/test_build_identity.py`, `tests/os/test_image_check_release.py`,
+`scripts/test_release_rehearsal.sh` section 6). **Not tested:** an actual release build, the release image check on a real image, booting it.

@@ -1,6 +1,7 @@
 # Public beta: checklist and offline signing handoff
 
-Status 2026-12-15: **not ready.** No release, tag, image or official key exists. The source repository itself is public (anonymous access checked 2026-12-23); older text in this file that calls it private is historical. This list is for the
+Status 2026-12-23: **not ready.** No release, tag, image or official key exists. The signing infrastructure for **1.0.0-beta.1** is prepared and
+rehearsed with throw-away keys (`RELEASE_SIGNING.md`, `RELEASE_NOTES_1.0.0-beta.1.md` is a DRAFT); the official **public** CA certificate and flash manifest key were imported on 2026-12-24 (private keys stay offline with the owner), and `bridge/btbridge/__init__.py` now reads `1.0.0-beta.1` (a version string only: no image, bundle, signature, tag or release exists yet). The source repository itself is public (anonymous access checked 2026-12-23); older text in this file that calls it private is historical. This list is for the
 owner; every step marked *owner* needs their decision or their offline machine.
 
 ## A. Tested and untested
@@ -29,25 +30,28 @@ A beta must say this on the download page. Recommended scope: **Pi 3 B+ only**.
   `scripts/os_source_bundle.sh rpi3_64` from a **clean** tree at the released commit, after a **from-clean** build
   (`scripts/os_build.sh rpi3_64 clean build legal sbom`). The builds installed so far were incremental: not releasable.
 
-## D. Offline signing handoff (*owner*, on a machine without network; see UPDATE_TRUST.md §2-4a)
-Claude does none of this and has created no official key.
-1. Create the release CA (long-lived) and a short-lived signing certificate with `codeSigning` purpose, preferably on a hardware token.
-   Back up offline. Only `release-ca.pem` (public) goes into `os/br2-external/board/hifi-bridge/keys/`.
-2. Build the release image with `BR2_PACKAGE_HIFI_BRIDGE_BUILD_VARIANT="release"`, official update trust and a version without `-dev`
-   (`bridge/btbridge/__init__.py`); build the bundle with a
-   **development** key (`scripts/os_bundle.sh`). Note its SHA-256.
-3. Carry the bundle and the hash to the offline machine, compare, then:
-   `rauc resign --cert=release-signing.pem --key=<token URI or file> --signing-keyring=release-ca.pem in.raucb out.raucb`
-4. Sign the card image's manifest: `openssl dgst -sha256 -sign <key> -out <manifest>.sig <manifest>.json`
-5. Carry back only the re-signed bundle, the manifest signature and their hashes. Verify with `release-ca.pem`.
-6. Rehearse once with a throwaway CA first (gate K-2).
+## D. Offline signing handoff (*owner*, on a machine without network; full guide: `RELEASE_SIGNING.md`)
+Claude created no official key and signed nothing. The tools exist and were rehearsed with a throw-away CA (gate K-2 rehearsal; the real run is
+still open):
+1. Create the release CA and the `codeSigning` signing certificate: `scripts/release_sign.sh init --keys <dir outside any repository>`. Back up
+   offline, test-restore, write the fingerprints down (`RELEASE_SIGNING.md` sections 4-5).
+2. Export the PUBLIC files and import them with fingerprint checks: `scripts/release_sign.sh export-public` / `import-public`; commit exactly two
+   public files (`release-ca.pem`, the flash tool's `hifi-bridge-release.pem`).
+3. Bump the version to `1.0.0-beta.1` in a separate commit; build from clean: `scripts/os_build.sh rpi3_64 --release` (refuses a dirty tree, a `-dev`
+   version, a CA with another fingerprint, other boards), check it (`scripts/os_check_image.sh rpi3_64 --release`), source bundle
+   (`scripts/os_source_bundle.sh rpi3_64`), dev-signed transit bundle (`scripts/os_bundle.sh`; note its SHA-256).
+4. Offline: `release_sign.sh resign` (bundle) and `sign-manifest` (card image manifest); carry back only the results.
+5. Verify on a third machine with public files only: `release_sign.sh verify ...` (and the plain `rauc info` / `openssl dgst -verify` commands).
+6. Publish as a **pre-release** only. Never replace a published file.
 
 ## E. Updates and "beta"
-* The official update check **ignores GitHub pre-releases and drafts** (`ota/source.py`). A beta published as a pre-release is therefore
+* The official update check **ignores GitHub pre-releases and drafts, and also any release whose version is a pre-release** (`1.0.0-beta.1`, even if
+  the pre-release flag was forgotten; `ota/source.py`, tested). A beta published as a pre-release is therefore
   never offered to a device: beta testers upload the bundle by hand. To offer it through the check, it would have to be a normal release
   (not recommended) or the code would need an opt-in beta channel (not built).
 * Devices running today's development images trust **only the development CA**. They cannot install an officially signed bundle by OTA;
-  moving to official images means flashing the card (or a deliberately built transition image). *Owner decision.*
+  moving to official images means **re-flashing the card** (a transition image is not built). The beta notes say so and explain what a backup keeps
+  (`RELEASE_NOTES_1.0.0-beta.1.md`). *Owner decision confirmed in the notes, not yet in the owner's hands.*
 * While the repository was private (historical; it is public as of 2026-12-23), devices could not download from its releases at all (they never get a token).
 
 ## F. Last checks before publishing

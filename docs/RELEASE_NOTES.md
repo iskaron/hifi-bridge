@@ -1,4 +1,4 @@
-# Release notes (development versions; there are no releases)
+# Release notes (development versions; there are no releases; the draft for the first beta is RELEASE_NOTES_1.0.0-beta.1.md)
 
 ## 0.3.11-dev (not built, not installed; app 0.3.3)
 Version marker for the companion sign-in safety follow-up (DECISIONS 163). The bridge's behaviour is unchanged; the app (0.3.3) no longer keeps a WebUI owner session, revokes old tokens only after the old endpoint's identity is confirmed, treats a bridge-shaped 401 as unproven, and the widgets release a Bluetooth profile proxy exactly once. `api_tokens.json` is kept on persistent storage.

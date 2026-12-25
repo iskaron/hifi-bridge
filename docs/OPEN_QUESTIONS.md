@@ -432,3 +432,14 @@ Still open (need hardware, none executed): Q2 (AVRCP vs notifications), Q4 (volu
      volume is unmeasured.
 129. **Level and MQTT features unproven on hardware** (2026-12-15): the node volume on the Pi, whether the Pixel uses absolute volume,
      the meter's CPU cost on a Pi 3 B+, the gain by ear, the entities in the owner's Home Assistant, the Mosquitto ACL example.
+
+## Added with the 1.0.0-beta.1 signing preparation (2026-12-23, DECISIONS #166)
+* **Leaf lifetime and clock.** RAUC checks the signing certificate against the device clock at install time. A 2-year leaf (the tool's default)
+  makes every bundle uninstallable once it has expired; `use-bundle-signing-time=true` in `system.conf` would check the validity at signing time
+  instead (an image change with its own trade-offs). Owner decision. Also: a hardware token (RAUC PKCS#11) instead of encrypted key files.
+* **Flash tool key rotation.** The flash tool trusts the public key of the current signing certificate; a new leaf needs a flash tool build that also
+  trusts it. Whether to use a separate long-lived manifest key instead is open.
+* **Backup custody** of the CA key and the passphrases (who, where, how many copies) and a second person for the fingerprint check.
+* **Beta channel.** The device's update check never offers pre-releases, so beta testers upload bundles by hand; an opt-in beta channel is not built.
+* **Release notes truth.** `RELEASE_NOTES_1.0.0-beta.1.md` is a draft; the hardware table must be updated to what was tested on the release commit.
+

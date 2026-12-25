@@ -27,13 +27,40 @@ def srv():
 
 # ---------------------------------------------------------------- versions
 @pytest.mark.parametrize("a,b", [("0.4.0", "0.3.0"), ("0.3.0", "0.3.0-dev"), ("1.0.0", "0.99.9"), ("v0.3.1", "0.3.0"),
-                                 ("1.0.0-rc2", "1.0.0-rc1"), ("1.0.0-rc.10", "1.0.0-rc.9"), ("1.0.0-rc1", "1.0.0-beta"), ("0.4", "0.3.9")])
+                                 ("1.0.0-rc2", "1.0.0-rc1"), ("1.0.0-rc.10", "1.0.0-rc.9"), ("1.0.0-rc1", "1.0.0-beta"), ("0.4", "0.3.9"),
+                                 ("1.0.0-beta.2", "1.0.0-beta.1"), ("1.0.0-beta.10", "1.0.0-beta.2"), ("1.0.0", "1.0.0-beta.1"),
+                                 ("1.0.0-beta.1", "0.3.22-dev"), ("1.0.0-rc.1", "1.0.0-beta.9"), ("1.0.0-beta.1", "1.0.0-beta")])
 def test_version_order(a, b):
     assert is_newer(a, b) and not is_newer(b, a)
 
 
+def test_beta_version_parses_as_a_pre_release_of_its_release():
+    beta, final = parse_version("1.0.0-beta.1"), parse_version("1.0.0")
+    assert beta is not None and beta[0] == (1, 0, 0) and beta[1] == 0 and final[1] == 1 and beta < final
+    assert parse_version("v1.0.0-beta.1") == beta and not is_newer("1.0.0-beta.1", "1.0.0-beta.1")
+
+
 def test_unparsable_versions_are_never_newer():
     assert parse_version("banana") is None and not is_newer("banana", "0.1") and not is_newer("0.2", "") and not is_newer("1.0", "1.0")
+
+
+def test_a_beta_is_never_offered_by_the_stable_check_even_without_the_prerelease_flag(srv):
+    for n in ("hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.1.raucb", "hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.2.raucb", "hifi-bridge-hifi-bridge-rpi3-1.0.0-rc.1.raucb",
+              "hifi-bridge-hifi-bridge-rpi3-0.9.0.raucb"):
+        srv.assets[n] = b"x" * 100
+    srv.releases = [srv.release("v1.0.0-rc.1", [("hifi-bridge-hifi-bridge-rpi3-1.0.0-rc.1.raucb", {})]),                       # flag forgotten
+                    srv.release("v1.0.0-beta.2", [("hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.2.raucb", {})], prerelease=True),
+                    srv.release("v1.0.0-beta.1", [("hifi-bridge-hifi-bridge-rpi3-1.0.0-beta.1.raucb", {})])]                  # flag forgotten
+    check = lambda current: UpdateSource(srv.source(), allow_http=True).check(current, C)        # noqa: E731
+    assert check("0.3.22-dev")["status"] == "no_bundle"                                          # a stable channel without a stable release
+    assert check("1.0.0-beta.1")["status"] == "no_bundle"                                        # a beta device is not nudged to another beta
+    srv.releases.append(srv.release("v0.9.0", [("hifi-bridge-hifi-bridge-rpi3-0.9.0.raucb", {})]))
+    r = check("0.3.22-dev")
+    assert r["status"] == "update_available" and r["latest"]["version"] == "0.9.0"
+    srv.assets["hifi-bridge-hifi-bridge-rpi3-1.0.0.raucb"] = b"x" * 100
+    srv.releases.append(srv.release("v1.0.0", [("hifi-bridge-hifi-bridge-rpi3-1.0.0.raucb", {})]))
+    r = check("1.0.0-beta.1")                                                                    # the final release is offered to the beta device
+    assert r["status"] == "update_available" and r["latest"]["version"] == "1.0.0"
 
 
 def test_load_trust(tmp_path):

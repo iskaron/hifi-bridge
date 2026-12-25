@@ -21,6 +21,14 @@
 #   HIFI_OS_REBUILD "pkg ..."   `make <pkg>-dirclean` before building (after a configuration change of an already built package;
 #                   Buildroot does not notice those by itself)
 #
+# OFFICIAL RELEASE build (docs/RELEASE_SIGNING.md section 7): scripts/os_build.sh rpi3_64 --release [--check-only] [step ...]
+#   Only for rpi3_64 (the one board that ran on hardware). Refuses unless ALL of this holds: a clean tracked tree; the version in
+#   bridge/btbridge/__init__.py equals $HIFI_RELEASE_VERSION and is a release version (no -dev); the committed PUBLIC release CA
+#   (board/hifi-bridge/keys/release-ca.pem) is tracked, valid, not development-looking and has the SHA-256 given in $HIFI_RELEASE_CA_SHA256
+#   (written down by the owner when the CA was made); the flash tool's public manifest key is committed. It then builds FROM CLEAN
+#   (`clean build legal sbom`), without ccache, with update trust "official" (fragments/release-build.fragment), in $HIFI_LAB/br-out/<board>-release,
+#   without the development CA. --check-only stops after the checks (no Buildroot, no build). No private key is read or mounted.
+#
 # Results: $OUT/images/hifi-bridge-<compatible>-<version>-development.img (+ .manifest.json), $OUT/legal-info/, $OUT/hifi/
 # (show-info.json, sbom.cdx.json, licences.md, build-times.tsv, logs/). Check them with scripts/os_check_image.sh <board>.
 # The update trust is "own" with the temporary development CA from scripts/os_dev_ca.sh; only its PUBLIC certificate is mounted.
@@ -30,9 +38,45 @@ REPO="$PWD"
 BOARD="${1:?usage: os_build.sh <rpi3_64|rpi4_64|rpizero2w_64> [build|legal|sbom|clean|retarget ...]}"
 shift
 case "$BOARD" in rpi3_64|rpi4_64|rpizero2w_64) ;; *) echo "os_build: unknown board $BOARD" >&2; exit 2 ;; esac
-STEPS="${*:-build legal sbom}"
+RELEASE=0 CHECK_ONLY=0 ARGS=()
+for a in "$@"; do
+	case "$a" in --release) RELEASE=1 ;; --check-only) CHECK_ONLY=1 ;; *) ARGS+=("$a") ;; esac
+done
+[ "$RELEASE" = 1 ] || [ "$CHECK_ONLY" = 0 ] || { echo "os_build: --check-only needs --release" >&2; exit 2; }
+STEPS="${ARGS[*]:-build legal sbom}"
+[ "$RELEASE" = 0 ] || STEPS="clean build legal sbom"
 LAB="${HIFI_LAB:-$REPO/.lab}"
 OUT="${HIFI_OS_OUT:-$LAB/br-out/$BOARD}"
+FRAGMENT=dev-build.fragment
+if [ "$RELEASE" = 1 ]; then
+	FRAGMENT=release-build.fragment
+	[ "${#ARGS[@]}" -eq 0 ] || { echo "os_build: --release runs the fixed steps 'clean build legal sbom'; no other steps may be given" >&2; exit 2; }
+	[ "$BOARD" = rpi3_64 ] || { echo "os_build: --release is only offered for rpi3_64 (the other boards never ran on hardware)" >&2; exit 2; }
+	OUT="${HIFI_OS_OUT:-$LAB/br-out/$BOARD-release}"
+	rdie() { echo "os_build: RELEASE refused: $*" >&2; exit 4; }
+	[ -z "$(git status --porcelain --untracked-files=normal)" ] || rdie "the working tree is not clean (tracked changes or untracked files); build a release from a clean checkout of the release commit"
+	version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' bridge/btbridge/__init__.py)
+	[ -n "${HIFI_RELEASE_VERSION:-}" ] || rdie "set HIFI_RELEASE_VERSION to the version you intend to release (e.g. 1.0.0-beta.1)"
+	[ "$version" = "$HIFI_RELEASE_VERSION" ] || rdie "bridge/btbridge/__init__.py says '$version', not '$HIFI_RELEASE_VERSION'"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || rdie "'$version' is not a release version (x.y.z or x.y.z-beta.1)"
+	[[ "$version" =~ (^|[-.])dev($|[-.]) ]] && rdie "'$version' is a development version"
+	CA=os/br2-external/board/hifi-bridge/keys/release-ca.pem
+	git ls-files --error-unmatch "$CA" >/dev/null 2>&1 || rdie "$CA is not committed - the official CA must be imported (scripts/release_sign.sh import-public) and committed first"
+	git ls-files --error-unmatch flashtool/hififlash/keys/hifi-bridge-release.pem >/dev/null 2>&1 \
+		|| rdie "the flash tool's public manifest key flashtool/hififlash/keys/hifi-bridge-release.pem is not committed (import it together with the CA)"
+	[ -n "${HIFI_RELEASE_CA_SHA256:-}" ] || rdie "set HIFI_RELEASE_CA_SHA256 to the release CA's SHA-256 fingerprint as the owner wrote it down"
+	# shellcheck source=lib/common.sh
+	. scripts/lib/common.sh
+	hb_require
+	docker image inspect btbridge-os:dev >/dev/null 2>&1 || rdie "image btbridge-os:dev is missing (run scripts/run_os.sh once)"
+	docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$REPO/os/tools/release_sign.py:/app/release_sign.py:ro" \
+		-v "$REPO/$CA:/io/release-ca.pem:ro" btbridge-os:dev python3 /app/release_sign.py check-ca --file release-ca.pem \
+		--expect-sha256 "$HIFI_RELEASE_CA_SHA256" --min-days 365 || rdie "the committed release CA is not the expected one (or not fit)"
+	echo "os_build: RELEASE checks passed: $version at $(git rev-parse --short=12 HEAD), CA fingerprint as expected"
+	[ "$CHECK_ONLY" = 0 ] || exit 0
+	case "$OUT" in "$LAB/br-out/$BOARD") rdie "the release output directory must not be the development one" ;; esac
+	export HIFI_OS_CCACHE=0
+fi
 JOBS="${HIFI_OS_JOBS:-3}"; CPUS="${HIFI_OS_CPUS:-3}"; MEM="${HIFI_OS_MEM:-8g}"; MIN_FREE="${HIFI_OS_MIN_FREE_GB:-40}"
 PINNED=679b9ead7620bbf193620d1ebf56f53c1764d37a
 
@@ -53,18 +97,20 @@ if [ "$free_gb" -lt "$MIN_FREE" ]; then
 	echo "os_build: only ${free_gb} GB free on the output filesystem (minimum $MIN_FREE) - refusing to build" >&2
 	exit 3
 fi
-HIFI_LAB="$LAB" scripts/os_dev_ca.sh
+if [ "$RELEASE" = 0 ]; then HIFI_LAB="$LAB" scripts/os_dev_ca.sh; fi
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 log="$OUT/hifi/logs/$stamp.log"
 echo "os_build: $BOARD steps [$STEPS], jobs $JOBS, cpus $CPUS, memory $MEM, ${free_gb} GB free; log $log"
 name="hifi-os-build-$BOARD"
 docker rm -f "$name" >/dev/null 2>&1 || true
+DEVCA_MOUNT=()
+[ "$RELEASE" = 1 ] || DEVCA_MOUNT=(-v "$LAB/dev-update-ca/ca.pem":/devca/ca.pem:ro)       # a release build never sees the development CA
 set +e
 docker run --rm --name "$name" --cpus="$CPUS" --memory="$MEM" -u "$(id -u):$(id -g)" -e HOME=/tmp \
-	-e BOARD="$BOARD" -e JOBS="$JOBS" -e STEPS="$STEPS" -e REBUILD="${HIFI_OS_REBUILD:-}" -e CCACHE="${HIFI_OS_CCACHE:-1}" \
+	-e BOARD="$BOARD" -e FRAGMENT="$FRAGMENT" -e JOBS="$JOBS" -e STEPS="$STEPS" -e REBUILD="${HIFI_OS_REBUILD:-}" -e CCACHE="${HIFI_OS_CCACHE:-1}" \
 	-v "$REPO":/work:ro -v "$LAB/buildroot":/buildroot:ro -v "$OUT":/out -v "$LAB/br-dl":/dl -v "$LAB/br-ccache":/ccache \
-	-v "$LAB/dev-update-ca/ca.pem":/devca/ca.pem:ro \
+	"${DEVCA_MOUNT[@]}" \
 	btbridge-os:dev bash -c '
 set -euo pipefail
 EXT=/work/os/br2-external; B=/buildroot; O=/out
@@ -84,7 +130,7 @@ retarget() {
 	rm -rf $O/build/hifi-bridge-*		# the local bridge package is re-synced from the working tree
 }
 configure() {
-	cp $EXT/fragments/dev-build.fragment /tmp/dev.fragment
+	cp $EXT/fragments/$FRAGMENT /tmp/dev.fragment
 	if [ "$CCACHE" = 0 ]; then sed -i "/^BR2_CCACHE/d" /tmp/dev.fragment; echo "# BR2_CCACHE is not set" >> /tmp/dev.fragment; fi
 	cat $EXT/configs/hifi_bridge_${BOARD}_defconfig /tmp/dev.fragment > /tmp/merged
 	echo "BR2_JLEVEL=$JOBS" >> /tmp/merged

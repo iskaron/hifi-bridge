@@ -86,3 +86,11 @@ def test_shipped_official_key_directory_exists_and_contains_only_valid_keys():
     keys = K.KeyStore("/nonexistent-custom").keys()
     assert all(k.kind == "official" for k in keys)
     assert os.path.isfile(os.path.join(K.OFFICIAL_DIR, "README.md"))
+
+
+def test_committed_official_key_is_the_pinned_1_0_0_beta_1_key():
+    """The real public manifest key of 1.0.0-beta.1 is shipped; its SPKI SHA-256 is pinned (docs/RELEASE_SIGNING.md, section 6)."""
+    pinned = "24c23f7688a75a800e5700f048abf2bd2c5f50f503aaa72541809136f4b9c188"
+    keys = K.KeyStore("/nonexistent-custom").keys()
+    assert [k.name for k in keys] == ["hifi-bridge-release"] and keys[0].kind == "official"
+    assert keys[0].fingerprint.replace(":", "").lower() == pinned
