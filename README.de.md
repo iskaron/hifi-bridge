@@ -148,13 +148,15 @@ Bei einer Abweichung brechen Sie ab.
 
 ## Android-App und Widgets
 
+[Datenschutz](https://iskaron.github.io/hifi-bridge/privacy/) · [Daten löschen](https://iskaron.github.io/hifi-bridge/delete-data/) · [Support](https://iskaron.github.io/hifi-bridge/support/)
+
 Die App ist für den **Besitzer** gedacht, Gäste brauchen sie nicht. Sie spricht jede Bridge direkt per HTTPS an, ohne Cloud und ohne
 Home Assistant.
 
 * Vier Reiter (Übersicht, Telefone, Einstellungen, System), mehrere Bridges, Deutsch und Englisch, hell und dunkel.
 * **Widgets** für die Wiedergabe-Freigabe, den Status, den laufenden Titel und eine Bluetooth-Taste für dieses Handy. Sie aktualisieren
   sich beim Antippen und höchstens alle 30 Minuten. Die Bluetooth-Taste braucht Android 17 oder neuer.
-* Es gibt nur lokal gebaute Debug-APKs, siehe [app/README.md](app/README.md) (Englisch).
+* Die App ist im internen Test bei Google Play. [Build-Anleitung](app/README.md) (Englisch).
 
 ## Sicherheit und Datenschutz
 
@@ -166,7 +168,7 @@ Die Punkte beschreiben die Auslegung nach Dokumentation und eigenen Tests. **Nie
   der SD-Karte. Passwort-Reset und Werksreset gehen nur lokal.
 * HTTPS mit einer gerätespezifischen CA, die auf lokale Namen und private Adressen beschränkt ist. Bis Sie HTTPS erzwingen, bleibt HTTP erreichbar.
 * App-Tokens sind widerrufbar, laufen aber nicht ab.
-* Die APKs sind mit einem Debug-Schlüssel signiert, und die Zertifikatsprüfung der App braucht noch ein zweites Review.
+* Die Zertifikatsprüfung der App braucht noch ein zweites Review.
 
 Modell und Belege in [docs/SECURITY.md](docs/SECURITY.md) (Englisch). Eröffnen Sie bei Sicherheitslücken bitte kein öffentliches Issue. Der in
 [SECURITY.md](SECURITY.md) genannte Weg ist die private Meldefunktion von GitHub (Reiter „Security“, „Report a vulnerability“).
