@@ -7,7 +7,7 @@
 # Output: build/flashtool/hifi-bridge-flash-<version>-linux-<arch>.tar.gz (+ .sha256). Nothing is signed or published.
 set -eu
 REPO=${REPO:-/work}                      # /work inside btbridge-flash:dev; the GitHub Actions job sets REPO to the checkout
-export REPO QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen}
+export REPO QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
 OUT=$REPO/build/flashtool
 VERSION=$(python3 -c 'import os, sys; sys.path.insert(0, os.environ["REPO"] + "/flashtool"); import hififlash; print(hififlash.__version__)')
 ARCH=$(uname -m)
