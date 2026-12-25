@@ -39,7 +39,7 @@ DISK_PATH = {
     "linux": re.compile(r"^/dev/(sd[a-z]{1,3}|mmcblk[0-9]{1,3})$"),
     "darwin": re.compile(r"^/dev/disk[0-9]{1,3}$"),
     "windows": re.compile(r"^\\\\\.\\PhysicalDrive[0-9]{1,3}$"),
-    "simulated": re.compile(r"^/[^\x00]*\.card$"),
+    "simulated": re.compile(r"^(/|[A-Za-z]:[\\/])[^\x00]*\.card$"),       # a regular file; a Windows drive path only so the Windows package smoke test can run
 }
 REQUEST_FIELDS = {"v", "op", "disk", "allow_large", "image", "manifest", "provisioning"}
 DISK_FIELDS = {"path", "name", "size", "serial"}

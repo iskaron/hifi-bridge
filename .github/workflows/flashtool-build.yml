@@ -1,0 +1,100 @@
+# UNSIGNED native builds of the flash tool for every release platform (docs/FLASH_TOOL.md section 7). No secret is used or exposed here:
+#   linux    ubuntu-24.04 (glibc 2.39) x86_64: PyInstaller one-folder tar.gz, offscreen GUI self-test, frozen helper writes a SIMULATED card
+#   windows  windows-2025 x64: PyInstaller one-folder, Inno Setup installer (UNSIGNED), scratch install/uninstall, same smoke tests
+#   macos    macos-15 (arm64) and macos-15-intel (x86_64): unsigned .app (tar.gz); signing and notarisation stay in flashtool-macos.yml
+# It runs on pull requests that touch the flash tool (so the native builds are checked before a merge) and by hand. Nothing here is published,
+# signed or tagged; a release is assembled by the owner from these artifacts after the milestone review. No disk is enumerated or written:
+# every card in the smoke tests is a regular file. Third-party actions are pinned to full commit SHAs; the build pins equal
+# docker/Dockerfile.flashtool (tests/entry/test_workflows.py).
+name: flashtool-build
+on:
+  pull_request:
+    paths:
+      - "flashtool/**"
+      - "bridge/btbridge/provisioning.py"
+      - "bridge/btbridge/trustproof.py"
+      - "docker/Dockerfile.flashtool"
+      - ".github/workflows/flashtool-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flashtool-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the Qt runtime libraries and the pinned build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libxkbcommon0 libfontconfig1 libfreetype6 libglib2.0-0 libdbus-1-3 fonts-dejavu-core
+          python3 -m pip install --no-cache-dir -r flashtool/packaging/macos/requirements.txt
+      - name: Build the package and smoke-test it (simulated card only)
+        env:
+          REPO: ${{ github.workspace }}
+        run: sh flashtool/packaging/linux/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: flashtool-linux-x86_64-unsigned
+          path: build/flashtool/*.tar.gz*
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the pinned build dependencies
+        run: python -m pip install --no-cache-dir -r flashtool/packaging/macos/requirements.txt
+      - name: Build the unsigned installer and smoke-test it (simulated card, scratch install)
+        shell: pwsh
+        run: ./flashtool/packaging/windows/build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: flashtool-windows-x64-unsigned
+          path: build/flashtool-windows/*-setup.exe*
+          retention-days: 7
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the pinned build dependencies
+        run: python3 -m pip install --no-cache-dir -r flashtool/packaging/macos/requirements.txt
+      - name: Build the unsigned .app and smoke-test it (simulated card only)
+        run: sh flashtool/packaging/macos/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: flashtool-macos-${{ matrix.arch }}-unsigned
+          path: build/flashtool-macos/*-unsigned.app.tar.gz*
+          retention-days: 7

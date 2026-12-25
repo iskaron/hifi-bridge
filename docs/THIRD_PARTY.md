@@ -72,7 +72,7 @@ Shipped in the flash-tool packages (one-folder PyInstaller build, `flashtool/pac
 | Component | Use | Licence | How the obligations are met |
 |---|---|---|---|
 | Qt 6.12 (QtCore, QtGui, QtWidgets, QtSvg, QtSvgWidgets, QtPrintSupport + platform plugins), via the PySide6 wheels | GUI toolkit | LGPL-3.0 (option chosen; also GPL-2.0/3.0) | **dynamic linking**, one-folder build (never a single-file bundle), the Qt shared libraries stay separate files that the user can replace with own builds of the same version; LGPL-3.0 + GPL-3.0 texts shipped; notice + replacement hint in `THIRD_PARTY_NOTICES.txt` and in the About dialog ("About Qt" included); source: download.qt.io links + written offer to provide the corresponding source for three years |
-| PySide6 / shiboken6 6.12.0 | Python bindings | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (LGPL chosen) | as Qt. **Finding:** the 6.12 wheels contain no licence text files (only the metadata expression), so the package ships the texts itself (Debian `common-licenses`) |
+| PySide6 / shiboken6 6.12.0 | Python bindings | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (LGPL chosen) | as Qt. **Finding:** the 6.12 wheels contain no licence text files (only the metadata expression), so the package ships the texts itself (verbatim Debian `common-licenses` copies in `flashtool/packaging/licenses/`) |
 | python-cryptography 50.0.2 (+ cffi, pycparser) | manifest signature check | Apache-2.0 OR BSD-3-Clause (cffi/pycparser: MIT, BSD-3-Clause) | licence files from their dist-info copied into `licenses/` |
 | OpenSSL 3 (inside the cryptography wheel) | crypto backend | Apache-2.0 | named in the notices |
 | CPython 3.13 runtime | interpreter | PSF-2.0 | `Python-LICENSE.txt` |
