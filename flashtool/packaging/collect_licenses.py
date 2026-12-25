@@ -14,7 +14,7 @@ from importlib import metadata
 
 BUNDLED = ("PySide6", "PySide6_Essentials", "shiboken6", "cryptography", "cffi", "pycparser")
 LICENCE_FILE = re.compile(r"(^|/)(licen[cs]e|copying|notice|authors)[^/]*$|(^|/)licenses?/", re.I)
-COMMON_LICENSES = "/usr/share/common-licenses"
+COMMON_LICENSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "licenses")     # verbatim copies in the repository (identical on every build platform)
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 NOTICE = """Hi-Fi Bridge flash tool - third-party notices
@@ -71,7 +71,7 @@ def main(argv=None) -> int:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copyfile(src, dst)
     # The PySide6/shiboken6 wheels carry NO licence texts (only "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only" in their metadata), so
-    # the package ships the texts itself - from the build system's common licences (Debian base-files).
+    # the package ships the texts itself - from flashtool/packaging/licenses (verbatim Debian common-licenses copies).
     for src, dst in (("LGPL-3", "LGPL-3.0.txt"), ("GPL-3", "GPL-3.0.txt"), ("GPL-2", "GPL-2.0.txt")):
         path = os.path.join(COMMON_LICENSES, src)
         if not os.path.isfile(path):
@@ -84,7 +84,7 @@ def main(argv=None) -> int:
     shutil.copyfile(os.path.join(REPO, "LICENSE"), os.path.join(out, "LICENSE-hifi-bridge.txt"))
     import PySide6
     from PySide6.QtCore import qVersion
-    with open(os.path.join(out, "THIRD_PARTY_NOTICES.txt"), "w") as fh:
+    with open(os.path.join(out, "THIRD_PARTY_NOTICES.txt"), "w", encoding="utf-8") as fh:
         fh.write(NOTICE.format(qt=qVersion(), pyside=PySide6.__version__, others="\n".join(others) +
                                "\nOpenSSL (bundled in python-cryptography): Apache-2.0"))
     print(f"licences collected in {out}: " + ", ".join(sorted(os.listdir(out))))
