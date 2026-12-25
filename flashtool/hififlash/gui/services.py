@@ -86,7 +86,7 @@ class Services:
     list_disks: Callable[[], list]
     channel_factory: Callable[[], CL.Channel]
     dialogs: Dialogs = field(default_factory=Dialogs)
-    opener: Callable = C.urllib.request.urlopen
+    opener: Callable = C.open_release
     fetch_verified_ca: Callable = FT.fetch_verified_ca
     check_https: Callable = FT.check_https
     simulated: bool = False
