@@ -159,7 +159,31 @@ Keystore keys, widgets and app tokens are separate. The app has no deep links.
 The 0.1.0 and 0.2.0 debug APKs used the production ID; the dev app does not
 update them, so add bridges again and remove the old app when done.
 
+## Google Play
+
+Run **Actions → Google Play → Run workflow** on `main`. All modes read the version and
+integer version code from `app/pubspec.yaml`. Review the commit before approving access
+to the protected `google-play` environment. No mode creates a GitHub Release.
+
+| Mode | Result |
+|---|---|
+| `bundle` (default) | Build and sign an AAB. No Google API call. Download the **play-bundle** workflow artifact within seven days, extract it, verify the AAB against SHA256SUMS and check upload-cert.sha256 against the SHA-256 digest of your DER upload certificate. For the first release upload just the signed .aab manually in Play Console. |
+| `internal` | After the first manual release, increment the version code and wait for green push CI. This mode signs a new AAB and commits a release to **all internal testers**. Avoid concurrent Play Console edits. Signing and Play access may require separate approvals. |
+| `download` | Fetch the current version code's universal APK after Play processing. Verify the Play certificate, package and version before offering a workflow artifact with checksums. Missing or ambiguous APKs fail the job. |
+
+Restrict the environment to main and require owner review. Set secrets `PLAY_UPLOAD_KEYSTORE_BASE64`
+(PKCS12) and `PLAY_UPLOAD_PASSWORD` (same password for key and store), plus variables
+`PLAY_UPLOAD_ALIAS` (`hifi-bridge`), `GCP_WORKLOAD_IDENTITY_PROVIDER` (full resource name) and
+`GCP_SERVICE_ACCOUNT` (email). Limit the OIDC provider to this repository, owner, workflow,
+branch and environment. Grant the service account read and testing release access to this app only.
+The upload certificate identifies uploads to Google. Play signs the APK installed by users.
+On Play signing key rotation review the public certificate pin in `tool/play.sh` before downloading again.
+
 ## Android APK releases
+
+**For Play-compatible updates use Google Play → download above. Never configure the Play
+upload key as the direct distribution key in the separate Android APK workflow.**
+
 
 Run **Actions → Android APK → Run workflow** on `main`. Leave **publish** off to test a
 universal release APK using a disposable key. This test never uploads an APK, uses the
