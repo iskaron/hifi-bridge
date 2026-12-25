@@ -1,0 +1,164 @@
+name: Google Play
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build only, release to internal testing, or fetch a Play-signed APK
+        type: choice
+        required: true
+        default: bundle
+        options: [bundle, internal, download]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+env:
+  FLUTTER_IMAGE: ghcr.io/cirruslabs/flutter@sha256:46691e311715845de03a3ba4753a475476936805b29431b1f00f1816981033f8
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      code: ${{ steps.meta.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read the app version
+        id: meta
+        run: |
+          version=$(awk '$1 == "version:" {print $2}' app/pubspec.yaml)
+          [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]*)$ ]] || exit 1
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "code=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - if: inputs.mode != 'download'
+        name: Build an unsigned Android App Bundle
+        run: |
+          mkdir unsigned
+          docker run --rm -v "$PWD/app:/src:ro" -v "$PWD/unsigned:/out" "$FLUTTER_IMAGE" bash -euc '
+            git config --global --add safe.directory "*"
+            cp -R /src /tmp/app
+            cd /tmp/app
+            flutter pub get --enforce-lockfile
+            sdkmanager "platforms;android-37.0" > /dev/null
+            flutter build appbundle --release --no-pub
+            cp build/app/outputs/bundle/release/app-release.aab /out/unsigned.aab
+          '
+      - if: inputs.mode != 'download'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-bundle
+          path: unsigned/unsigned.aab
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'bundle' || inputs.mode == 'internal')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: google-play
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-bundle
+          path: unsigned
+      - run: docker pull "$FLUTTER_IMAGE"
+      - name: Sign offline with the Play upload key and verify the bundle
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CODE: ${{ needs.build.outputs.code }}
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.PLAY_UPLOAD_PASSWORD }}
+          KEY_ALIAS: ${{ vars.PLAY_UPLOAD_ALIAS }}
+        run: |
+          mkdir signed
+          docker run --rm --network none --tmpfs /tmp \
+            -v "$PWD/unsigned:/input:ro" -v "$PWD/signed:/out" \
+            -e KEYSTORE -e PASS -e KEY_ALIAS -e VERSION -e CODE "$FLUTTER_IMAGE" bash -euo pipefail -c '
+              umask 077
+              : "${PASS:?missing password}" "${KEYSTORE:?missing keystore}"
+              [[ "$KEY_ALIAS" == hifi-bridge ]]
+              printf %s "$KEYSTORE" | base64 -d > /tmp/upload.p12
+              unset KEYSTORE
+              cd /out
+              name="hifi-bridge-$VERSION-$CODE.aab"
+              args=(-keystore /tmp/upload.p12 -storetype PKCS12 -storepass:env PASS)
+              jarsigner "${args[@]}" -signedjar "$name" /input/unsigned.aab "$KEY_ALIAS"
+              jarsigner -verify -strict "${args[@]}" "$name" "$KEY_ALIAS"
+              keytool -exportcert "${args[@]}" -alias "$KEY_ALIAS" | sha256sum > upload-cert.sha256
+              unset PASS
+              sha256sum "$name" > SHA256SUMS
+              sha256sum -c SHA256SUMS
+              chmod 644 "$name" SHA256SUMS upload-cert.sha256
+            '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: play-bundle-${{ needs.build.outputs.version }}-${{ needs.build.outputs.code }}
+          path: signed/
+          if-no-files-found: error
+          retention-days: 7
+
+  play:
+    needs: [build, sign]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' &&
+      ((inputs.mode == 'internal' && needs.sign.result == 'success') ||
+      (inputs.mode == 'download' && needs.sign.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: google-play
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      CODE: ${{ needs.build.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: inputs.mode == 'internal'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: play-bundle-${{ needs.build.outputs.version }}-${{ needs.build.outputs.code }}
+          path: signed
+      - name: Check main and exact push CI before starting a Play edit
+        if: inputs.mode == 'internal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[0].conclusion')" = success
+          (cd signed && sha256sum -c SHA256SUMS)
+      - if: inputs.mode == 'download'
+        run: docker pull "$FLUTTER_IMAGE"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Call Android Publisher
+        env:
+          PLAY_TOKEN: ${{ steps.auth.outputs.access_token }}
+          MODE: ${{ inputs.mode }}
+        run: bash app/tool/play.sh
+      - if: inputs.mode == 'download'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: play-apk-${{ needs.build.outputs.code }}
+          path: verified/
+          if-no-files-found: error
+          retention-days: 7

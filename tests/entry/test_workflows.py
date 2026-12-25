@@ -145,3 +145,32 @@ def test_android_apk_release_is_manual_and_separates_signing_from_publication():
     assert "--prerelease --latest=false" in str(jobs["publish"])
     gradle = (ROOT / "app/android/app/build.gradle.kts").read_text()
     assert "signingConfig = null" in gradle and 'signingConfig = signingConfigs.getByName("debug")' not in gradle
+
+
+def test_google_play_first_bundle_cannot_publish():
+    doc = load(WF_DIR / "google-play.yml")
+    assert set(doc["on"]) == {"workflow_dispatch"}
+    mode = doc["on"]["workflow_dispatch"]["inputs"]["mode"]
+    assert mode["default"] == "bundle" and mode["options"] == ["bundle", "internal", "download"]
+    jobs = doc["jobs"]
+    assert set(jobs) == {"build", "sign", "play"}
+    assert all("github.ref == 'refs/heads/main'" in job["if"] for job in jobs.values())
+    assert "secrets." not in str(jobs["build"]) and "environment" not in jobs["build"]
+    assert "flutter build appbundle --release" in str(jobs["build"])
+    sign = jobs["sign"]
+    assert sign["needs"] == "build" and sign["environment"] == "google-play"
+    assert "inputs.mode == 'bundle'" in sign["if"]
+    assert "actions/checkout" not in str(sign) and "--network none" in str(sign)
+    assert "jarsigner -verify -strict" in str(sign)
+    for job in (jobs["build"], sign):
+        assert "permissions" not in job
+        assert "google-github-actions" not in str(job) and "play.sh" not in str(job)
+    play = jobs["play"]
+    assert play["environment"] == "google-play"
+    assert play["permissions"] == {"contents": "read", "actions": "read", "id-token": "write"}
+    assert "secrets." not in str(play)
+    assert "bundle" not in play["if"] and "inputs.mode == 'internal' && needs.sign.result == 'success'" in play["if"]
+    assert "inputs.mode == 'download' && needs.sign.result == 'skipped'" in play["if"]
+    script = (ROOT / "app/tool/play.sh").read_text()
+    assert "/tracks/internal" in script and "production" not in script
+    assert "generatedUniversalApk" in script and "apksigner" in script
