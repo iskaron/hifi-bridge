@@ -41,4 +41,11 @@ abstract interface class FilePlatform {
   Future<void> discard(PickedFile file);
 }
 
-FilePlatform? filePlatform = impl.createFilePlatform();
+FilePlatform? _platform = impl.createFilePlatform();
+
+/// The real platform, or while the demo runs a stand-in that touches nothing (lib/src/demo/demo_mode.dart sets [demoFiles]).
+FilePlatform? get filePlatform => demoFiles ?? _platform;
+set filePlatform(FilePlatform? value) => _platform = value;
+
+/// Non-null only while the demo runs.
+FilePlatform? demoFiles;

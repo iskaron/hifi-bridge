@@ -4,6 +4,7 @@
 /// (all-or-nothing) and the page shows its answer.
 library;
 
+import '../demo/demo_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -618,6 +619,7 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
             key: ValueKey('field-${f.key}'),
             controller: _controller(f.key),
             obscureText: secret,
+            enabled: !(secret && DemoMode.active),
             enableSuggestions: !secret,
             autocorrect: !secret,
             maxLength: f.maxLength,
@@ -633,7 +635,12 @@ class _SettingsSectionViewState extends State<SettingsSectionView> {
                 : null,
             style: look.body,
             onChanged: (_) => setState(() {}),
-            decoration: webDecoration(look, hint: hint),
+            decoration: webDecoration(
+              look,
+              hint: secret && DemoMode.active
+                  ? look.l('demo.nopassword')
+                  : hint,
+            ),
           ),
         ),
         if (f.help != null) WebHelp(look.t(f.help!)),

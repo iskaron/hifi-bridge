@@ -3,6 +3,7 @@
 /// the yes/no question of a destructive action.
 library;
 
+import '../demo/demo_mode.dart';
 import 'package:flutter/material.dart';
 
 import 'controls.dart';
@@ -125,6 +126,7 @@ class WebField extends StatelessWidget {
             child: TextField(
               controller: controller,
               obscureText: secret,
+              enabled: !(secret && DemoMode.active),
               enableSuggestions: !secret,
               autocorrect: !secret,
               maxLength: maxLength,
@@ -137,7 +139,12 @@ class WebField extends StatelessWidget {
                   : TextInputType.text,
               style: look.body,
               onChanged: onChanged,
-              decoration: webDecoration(look, hint: hint),
+              decoration: webDecoration(
+                look,
+                hint: secret && DemoMode.active
+                    ? look.l('demo.nopassword')
+                    : hint,
+              ),
             ),
           ),
           if (help != null) WebHelp(help!),

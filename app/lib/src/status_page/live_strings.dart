@@ -59,6 +59,9 @@ const _live = <String, Map<String, String>>{
     'manage.title': 'Verwaltung freischalten',
     'manage.text':
         'Diese App verwaltet die Bridge nur mit einer eigenen, getrennten Berechtigung. Sie wird erst nach Eingabe des Besitzer-Passworts erteilt, gilt nur für diese Bridge und dieses Telefon und lässt sich jederzeit hier oder in der Weboberfläche unter „Sicherheit“ widerrufen. Das Passwort wird nicht gespeichert; die Widgets bekommen die Berechtigung nie.',
+    'demo.nopassword': 'Im Demo-Modus gesperrt: kein echtes Passwort eingeben',
+    'demo.manage':
+        'Demo: Es wird kein Passwort abgefragt. Die Verwaltung wird nur simuliert freigeschaltet.',
     'manage.password': 'Besitzer-Passwort',
     'manage.button': 'Verwaltung auf diesem Telefon erlauben',
     'manage.working': 'Wird freigeschaltet …',
@@ -172,6 +175,9 @@ const _live = <String, Map<String, String>>{
     'manage.title': 'Unlock management',
     'manage.text':
         'This app manages the bridge only with its own, separate permission. It is granted only after you enter the owner password, applies to this bridge and this phone only, and can be revoked here or in the web interface under “Security” at any time. The password is not stored; the widgets never get this permission.',
+    'demo.nopassword': 'Disabled in demo mode: do not enter a real password',
+    'demo.manage':
+        'Demo: no password is asked. Management is only unlocked in the simulation.',
     'manage.password': 'Owner password',
     'manage.button': 'Allow management on this phone',
     'manage.working': 'Unlocking …',

@@ -10,6 +10,7 @@ Entries name the commit that introduced them; the complete log is `git log`. Har
 ## [Unreleased]
 
 ### Added
+- App demo mode "Try without a bridge" (app 0.4.1+14): the real screens on a simulated, memory-only bridge with a permanent notice and an exit; no network, storage, widgets or permissions. Guide for App Review: `docs/APP_REVIEW_DEMO.md`.
 - Android companion app for the owner: four tabs (Overview, Phones, Settings, System), several bridges, home screen widgets and a local
   Bluetooth button (Android 17 or later) (`d6c885a`, `58ba8b9`; app 0.4.1+12).
 - App API with scoped, revocable tokens (`/api/v1`) and a separate management right for full bridge management from the app, with file
