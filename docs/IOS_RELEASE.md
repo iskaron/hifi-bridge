@@ -19,9 +19,8 @@ installable IPA. Do not distribute the unsigned output.
 2. Confirm Apple Distribution and its private key are available. For manual
    signing, create an App Store Connect provisioning profile for that ID and
    certificate. The flash tool's Developer ID Application is for macOS.
-3. Keep signing credentials outside git. Use a separate, protected iOS
-   environment and a main-only signing job when implementing distribution.
-   Never expose signing credentials to PR jobs.
+3. Use the protected signing environment described below. Keep all private
+   material outside git and out of pull requests.
 4. Review the iOS privacy text and app privacy declarations, SDK manifests,
    encryption questions and support information. Current notices describe
    Android. Check the Apple app record for an unused build number.
@@ -32,3 +31,29 @@ installable IPA. Do not distribute the unsigned output.
 6. Prepare authentic device screenshots and reproducible reviewer access.
    TestFlight upload, external testing and App Review submission are separate
    release decisions.
+
+## Signed IPA (export only)
+
+In Settings → Environments create `ios-signing`. Restrict it to the main
+branch, require owner review, and disable administrator bypass. For a sole
+reviewer who also dispatches builds, allow self-review. Add three environment
+secrets, never repository files or workflow inputs.
+
+| Secret | Value |
+| --- | --- |
+| `IOS_DISTRIBUTION_P12_BASE64` | Base64 of the password-protected Apple Distribution certificate and private key |
+| `IOS_DISTRIBUTION_P12_PASSWORD` | Password for the PKCS#12 export |
+| `IOS_APPSTORE_PROFILE_BASE64` | Base64 of the matching iOS App Store Connect provisioning profile |
+
+On macOS use `openssl base64 -A -in "$file" | pbcopy` per file, paste it into
+the corresponding secret field, and clear the clipboard with `pbcopy </dev/null`.
+Renew the certificate and matching profile together before expiry.
+
+In Actions → iOS signed IPA, select main. Check the commit before approving
+the environment. The job checks the profile, imports the key temporarily,
+archives the app, and exports it locally with Xcode. It checks the signature,
+embedded profile, identity, release entitlements, app version and privacy
+assets, then removes signing material. The seven-day artifact contains the
+App Store IPA and SHA256SUMS. Artifacts of this public repository can be
+downloaded by signed-in users with read access. An App Store IPA is not for
+direct installation. No App Store Connect API credentials or upload are used.
