@@ -46,5 +46,30 @@ def prepare(work, team, bundle):
     (work / "ExportOptions.plist").write_bytes(plistlib.dumps(options))
 
 
+def verify_export(work, team, bundle, app, expected_version):
+    rights = plistlib.loads((work / "entitlements.plist").read_bytes())
+    if rights.get("application-identifier") != f"{team}.{bundle}":
+        raise ValueError("Signed application identifier mismatch")
+    # The profile must explicitly forbid debugging. The signed app may
+    # omit this entitlement entirely, but must never request it.
+    if rights.get("get-task-allow", False) is not False:
+        raise ValueError("Invalid or enabled debug entitlement")
+    embedded = plistlib.loads((work / "embedded.plist").read_bytes())
+    if uuid.UUID(embedded["UUID"]) != uuid.UUID((work / "uuid").read_text()):
+        raise ValueError("Embedded profile UUID mismatch")
+    info = plistlib.loads((app / "Info.plist").read_bytes())
+    if info.get("CFBundleIdentifier") != bundle:
+        raise ValueError("Exported bundle identifier mismatch")
+    version = info["CFBundleShortVersionString"]
+    number = info["CFBundleVersion"]
+    if f"{version}+{number}" != expected_version:
+        raise ValueError(f"Exported version {version}+{number} differs from {expected_version}")
+
+
 if __name__ == "__main__":
-    prepare(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 4:
+        prepare(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 6:
+        verify_export(Path(sys.argv[1]), sys.argv[2], sys.argv[3], Path(sys.argv[4]), sys.argv[5])
+    else:
+        raise SystemExit("Expected work, team, bundle and optionally app and expected version")

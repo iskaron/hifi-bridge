@@ -63,3 +63,41 @@ def test_reject_wrong_profile_before_install(tmp_path, profile, change):
     with pytest.raises(ValueError):
         prepare(tmp_path, TEAM, BUNDLE)
     assert not (tmp_path / "uuid").exists()
+
+
+verify_export = runpy.run_path(str(ROOT / "app/tool/ios_profile.py"))["verify_export"]
+
+
+@pytest.fixture
+def exported(tmp_path, profile):
+    (tmp_path / "profile.plist").write_bytes(plistlib.dumps(profile))
+    prepare(tmp_path, TEAM, BUNDLE)
+    (tmp_path / "embedded.plist").write_bytes(plistlib.dumps({"UUID": profile["UUID"].lower()}))
+    info = {"CFBundleIdentifier": BUNDLE, "CFBundleShortVersionString": "1.0", "CFBundleVersion": "13"}
+    (tmp_path / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+    (tmp_path / "entitlements.plist").write_bytes(plistlib.dumps(profile["Entitlements"]))
+    return tmp_path
+
+
+def test_verify_export_with_debug_disabled_or_unclaimed(exported, profile):
+    verify_export(exported, TEAM, BUNDLE, exported, "1.0+13")
+    del profile["Entitlements"]["get-task-allow"]
+    (exported / "entitlements.plist").write_bytes(plistlib.dumps(profile["Entitlements"]))
+    verify_export(exported, TEAM, BUNDLE, exported, "1.0+13")
+
+
+@pytest.mark.parametrize("filename,field,value,error", [
+    ("entitlements", "get-task-allow", True, "debug"),
+    ("entitlements", "get-task-allow", "false", "debug"),
+    ("entitlements", "application-identifier", "other", "application identifier"),
+    ("embedded", "UUID", str(uuid.uuid4()), "UUID"),
+    ("Info", "CFBundleIdentifier", "other", "bundle identifier"),
+    ("Info", "CFBundleVersion", "14", "version"),
+])
+def test_export_rejects_mismatch(exported, filename, field, value, error):
+    path = exported / f"{filename}.plist"
+    data = plistlib.loads(path.read_bytes())
+    data[field] = value
+    path.write_bytes(plistlib.dumps(data))
+    with pytest.raises(ValueError, match=error):
+        verify_export(exported, TEAM, BUNDLE, exported, "1.0+13")
