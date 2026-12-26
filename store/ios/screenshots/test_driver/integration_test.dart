@@ -1,6 +1,5 @@
-/// Host side of the store screenshots: `flutter drive` runs this on the Mac. Every `takeScreenshot` of the test waits here while the
-/// Simulator's own screen (with the clean status bar set by the workflow) is saved with `simctl`.
-/// Environment: SIM_UDID (booted simulator), SHOT_DIR (output directory, created).
+/// Persist each native iOS capture. The driver receives the images together
+/// after the test, when the simulator is already on the last page.
 library;
 
 import 'dart:io';
@@ -8,23 +7,15 @@ import 'dart:io';
 import 'package:integration_test/integration_test_driver_extended.dart';
 
 Future<void> main() {
-  final udid = Platform.environment['SIM_UDID'];
   final dir = Platform.environment['SHOT_DIR'];
-  if (udid == null || dir == null) {
-    stderr.writeln('SIM_UDID and SHOT_DIR are required');
-    exit(2);
-  }
+  if (dir == null || dir.isEmpty) throw StateError('SHOT_DIR required');
   Directory(dir).createSync(recursive: true);
   return integrationDriver(
     onScreenshot: (name, bytes, [args]) async {
-      final file = '$dir/$name.png';
-      final r = await Process.run('xcrun', [
-        'simctl', 'io', udid, 'screenshot', '--type=png', file,
-      ]);
-      if (r.exitCode != 0) {
-        stderr.writeln('simctl screenshot failed: ${r.stderr}');
+      if (!RegExp(r'^[0-9]{2}-[a-z-]+$').hasMatch(name) || bytes.isEmpty) {
         return false;
       }
+      await File('$dir/$name.png').writeAsBytes(bytes, flush: true);
       return true;
     },
   );

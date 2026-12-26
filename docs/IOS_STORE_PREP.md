@@ -15,8 +15,7 @@ Those stay with the owner.
 
 The workflow copies `app/` to a throw-away directory, adds `integration_test` there and runs the unchanged app UI through
 `flutter drive` on the iPhone 17 Pro Max (1320x2868) and iPad Pro 13-inch (M5) (2064x2752) simulators. The bridge is the app's
-own test fixture (neutral names "Living room"/"Study", no network, no private device). The host driver saves each picture with
-`simctl io screenshot` after the status bar was set to 9:41 / full battery. The release project, `pubspec.yaml` and the lock file
+own test fixture (neutral names "Living room"/"Study", no network, no private device). The host driver saves the PNG bytes from each native capture after the status bar was set to 9:41 / full battery. The release project, `pubspec.yaml` and the lock file
 are not touched; the lock file of the copy only gains `integration_test` and its Flutter-SDK dependencies (checked in Docker).
 
 Screens per language and device: overview, devices, settings, system, playback target (5 each, 10 per device).

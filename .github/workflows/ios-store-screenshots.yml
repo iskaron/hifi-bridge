@@ -55,7 +55,7 @@ jobs:
             xcrun simctl ui "$udid" appearance light
             xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
             for lang in en de; do
-              (cd "$SHOTAPP" && SIM_UDID="$udid" SHOT_DIR="$out/$folder/$lang" flutter drive --no-pub \
+              (cd "$SHOTAPP" && SHOT_DIR="$out/$folder/$lang" flutter drive --no-pub \
                 --driver=test_driver/integration_test.dart --target=integration_test/store_screenshots_test.dart \
                 -d "$udid" --dart-define=SHOT_LANG="$lang")
             done
@@ -76,6 +76,10 @@ jobs:
               n=$((n + 1))
             done
             test "$n" -eq 10
+            for lang in en de; do
+              unique=$(shasum -a 256 "$out/$dir/$lang/"*.png | awk '{print $1}' | sort -u | wc -l)
+              test "$unique" -eq 5 || { echo "Missing or duplicate frames in $dir/$lang"; exit 1; }
+            done
           }
           check iphone-69 1320 2868
           check ipad-13 2064 2752

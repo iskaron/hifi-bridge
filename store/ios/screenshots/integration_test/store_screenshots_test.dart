@@ -3,7 +3,7 @@
 /// Not part of the app: the workflow `ios-store-screenshots.yml` copies this directory into a throw-away copy of `app/` and adds
 /// `integration_test` there, so the release project, its lock file and the release binary stay untouched. The bridge is the test
 /// fixture of the app tests (neutral fake data, nothing talks to a network); the UI, fonts, layout and rendering are the real ones.
-/// The host driver (../test_driver) takes each picture with `simctl` while the test waits, so the status bar is real, too.
+/// Each takeScreenshot stores its own native iOS frame for the host driver.
 /// Language: --dart-define=SHOT_LANG=en|de.
 library;
 

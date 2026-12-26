@@ -216,6 +216,9 @@ def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_
     assert text.index('cp -R app "$copy"') < text.index("pub add") and 'cd "$copy"' in text
     assert "iPhone 17 Pro Max" in text and "iPad Pro 13-inch (M5)" in text
     assert "1320 2868" in text and "2064 2752" in text
+    driver = (ROOT / "store/ios/screenshots/test_driver/integration_test.dart").read_text()
+    assert "writeAsBytes(bytes" in driver and "Process.run" not in driver
+    assert 'test "$unique" -eq 5' in text
     for line in re.findall(r"uses: (\S+)", text):
         assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
 
