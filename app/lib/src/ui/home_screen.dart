@@ -1,3 +1,4 @@
+import '../demo/demo_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -295,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(s('empty.text')),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: _add,
+                  onPressed: DemoMode.active ? null : _add,
                   icon: const Icon(Icons.add),
                   label: Text(s('bridge.add')),
                 ),
@@ -359,11 +360,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _ => _appSettings(),
           },
           itemBuilder: (_) => [
-            if (controller != null)
+            // Not in the demo: these edit addresses, proxy passwords and sign-in of real bridges.
+            if (controller != null && !DemoMode.active)
               PopupMenuItem(value: 'bridge', child: Text(s('bridge.settings'))),
-            if (_bridges != null)
+            if (_bridges != null && !DemoMode.active)
               PopupMenuItem(value: 'add', child: Text(s('bridge.add'))),
-            if (controller != null) ...[
+            if (controller != null && !DemoMode.active) ...[
               PopupMenuItem(value: 'remove', child: Text(s('edit.remove'))),
               if (controller.signedIn)
                 PopupMenuItem(value: 'signout', child: Text(s('signout'))),
@@ -462,7 +464,9 @@ class _AppSettingsState extends State<_AppSettings> {
         content: SelectableText(file, key: const Key('themeFile')),
         actions: [
           TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(text: file)),
+            onPressed: DemoMode.active
+                ? null // the demo never writes to the phone's clipboard
+                : () => Clipboard.setData(ClipboardData(text: file)),
             child: Text(s('settings.copy')),
           ),
           TextButton(

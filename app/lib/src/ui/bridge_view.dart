@@ -1,3 +1,4 @@
+import '../demo/demo_mode.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -208,6 +209,7 @@ class _BridgeViewState extends State<BridgeView> {
                 key: const Key('password'),
                 controller: _password,
                 obscureText: true,
+                enabled: !DemoMode.active,
                 autocorrect: false,
                 enableSuggestions: false,
                 autofillHints: const [AutofillHints.password],

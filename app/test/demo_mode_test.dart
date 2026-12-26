@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hifi_bridge/main.dart';
 import 'package:hifi_bridge/src/api.dart';
+import 'package:hifi_bridge/src/demo/demo_mode.dart';
 import 'package:hifi_bridge/src/demo/demo_services.dart';
+import 'package:hifi_bridge/src/status_page/download.dart';
+import 'package:hifi_bridge/src/status_page/files.dart';
 
 import '../test_support/fakes.dart';
 
@@ -79,6 +82,97 @@ void main() {
           before,
           lessThan(8),
         ); // the demo adds none: this file is not touched by the change (see the PR diff)
+      },
+    );
+  });
+
+  group('platform seams', () {
+    test(
+      'every direct platform call in lib/ is in a known file, and the shared pages guard it for the demo',
+      () {
+        // Anything that talks to the phone beyond Services must be listed here and be safe while the demo runs. A new file fails this
+        // test on purpose: guard it (DemoMode) and add it.
+        const known = {
+          'lib/src/status_page/files_native.dart':
+              'filePlatform getter returns the demo stand-in',
+          'lib/src/widget_sync.dart':
+              'reached only through Services.widgets (DemoWidgets)',
+          'lib/src/transport.dart': 'reached only through the real gateway',
+          'lib/src/trust.dart': 'reached only through the real gateway',
+          'lib/src/discovery.dart': 'reached only through Services.discovery',
+          'lib/src/ui/home_screen.dart':
+              'clipboard button disabled in the demo',
+          'lib/main.dart': 'real services are only built by main()',
+        };
+        final pattern = RegExp(
+          r"dart:io|MethodChannel|Clipboard\.|url_launcher|share_plus|file_picker|SecureSocket|package:nsd",
+        );
+        for (final f in dartFiles('lib')) {
+          final path = f.path.replaceAll('\\', '/');
+          if (path.startsWith('lib/src/demo/')) continue;
+          if (!pattern.hasMatch(f.readAsStringSync())) continue;
+          expect(
+            known.containsKey(path) ||
+                path.endsWith('discovery.dart') ||
+                path.contains('nsd'),
+            isTrue,
+            reason: '$path calls the platform; guard it for the demo',
+          );
+        }
+        final home = File('lib/src/ui/home_screen.dart').readAsStringSync();
+        expect(home, contains('DemoMode.active'));
+      },
+    );
+
+    test('every password field is disabled while the demo runs', () {
+      for (final path in [
+        'lib/src/status_page/form_widgets.dart',
+        'lib/src/status_page/settings_pages.dart',
+        'lib/src/ui/bridge_view.dart',
+        'lib/src/ui/add_screen.dart',
+      ]) {
+        final text = File(path).readAsStringSync();
+        expect(
+          RegExp(
+            r'obscureText: [^,]+,\s*enabled: !(\(secret && DemoMode\.active\)|DemoMode\.active),',
+          ).hasMatch(text),
+          isTrue,
+          reason: path,
+        );
+      }
+      // No other obscured field may appear unguarded.
+      final all = [
+        for (final f in dartFiles('lib'))
+          if (f.readAsStringSync().contains('obscureText'))
+            f.path.replaceAll('\\', '/'),
+      ];
+      expect(all.toSet(), {
+        'lib/src/status_page/form_widgets.dart',
+        'lib/src/status_page/settings_pages.dart',
+        'lib/src/ui/bridge_view.dart',
+        'lib/src/ui/add_screen.dart',
+      });
+    });
+
+    test(
+      'while the demo runs files are neither picked nor written; afterwards the real platform is back',
+      () async {
+        final real = filePlatform;
+        DemoMode.active = true;
+        demoFiles = const DemoFiles();
+        addTearDown(() {
+          DemoMode.active = false;
+          demoFiles = null;
+        });
+        expect(filePlatform, isA<DemoFiles>());
+        expect(await filePlatform!.pick(maxBytes: 10), isNull);
+        expect(
+          await saveFile('x.json', 'application/json', '{}'),
+          SaveResult.saved,
+        );
+        demoFiles = null;
+        DemoMode.active = false;
+        expect(filePlatform, same(real));
       },
     );
   });
@@ -259,6 +353,37 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'exit from a sub-page leads straight to the real home, in one tap',
+      (tester) async {
+        final rig = Rig();
+        await pump(tester, rig, 'en');
+        await tester.tap(find.byKey(const Key('tryDemo')));
+        await settle(tester);
+        expect(DemoMode.active, isTrue);
+        await tester.tap(find.byKey(const Key('menu')));
+        await settle(tester);
+        // the demo hides the menu entries that edit real bridges
+        expect(find.text('Add bridge'), findsNothing);
+        expect(find.text('Sign out'), findsNothing);
+        await tester.tap(find.text('App settings'));
+        await settle(tester);
+        expect(find.text('Privacy policy'), findsNothing);
+        await tester.tap(find.byKey(const Key('exitDemo')));
+        await settle(tester);
+        expect(DemoMode.active, isFalse);
+        expect(filePlatform, isNot(isA<DemoFiles>()));
+        expect(find.byKey(const Key('demoBanner')), findsNothing);
+        expect(find.text('Try without a bridge'), findsOneWidget);
+        expect(
+          Navigator.of(
+            tester.element(find.byKey(const Key('tryDemo'))),
+          ).canPop(),
+          isFalse,
+        );
+      },
+    );
 
     testWidgets(
       'existing users reach the demo from the menu and come back to their real bridge unchanged',

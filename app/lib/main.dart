@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'src/demo/demo_banner.dart';
+import 'src/demo/demo_mode.dart';
 import 'src/demo/demo_services.dart';
 import 'src/discovery.dart';
+import 'src/status_page/files.dart' show demoFiles;
 import 'src/gateway.dart';
 import 'src/services.dart';
 import 'src/store.dart';
@@ -46,13 +48,30 @@ class _HifiBridgeAppState extends State<HifiBridgeApp> {
   Future<void> _enterDemo() async {
     final demo = await createDemoServices();
     if (!mounted) return;
+    DemoMode.active = true;
+    demoFiles = const DemoFiles();
     setState(() {
       _demo = demo;
       _demoPreferences = _preferences;
     });
   }
 
-  void _exitDemo() => setState(() => _demo = null);
+  @override
+  void dispose() {
+    DemoMode.active = false;
+    demoFiles = null;
+    super.dispose();
+  }
+
+  final _navigator = GlobalKey<NavigatorState>();
+
+  /// From any sub-page or dialog straight to the real home screen: everything above the home route is closed first.
+  void _exitDemo() {
+    _navigator.currentState?.popUntil((route) => route.isFirst);
+    DemoMode.active = false;
+    demoFiles = null;
+    setState(() => _demo = null);
+  }
 
   void _setDemoPreferences(Preferences p) =>
       setState(() => _demoPreferences = p);
@@ -84,6 +103,7 @@ class _HifiBridgeAppState extends State<HifiBridgeApp> {
     final language = preferences.language;
     final spec = ThemeSpec.resolve(preferences.family, preferences.custom);
     return MaterialApp(
+      navigatorKey: _navigator,
       title: 'Hi-Fi Bridge',
       debugShowCheckedModeBanner: false,
       theme: appTheme(Brightness.light, spec),
