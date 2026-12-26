@@ -1,0 +1,71 @@
+name: iOS App Store Connect draft
+# Prepares the App Store DRAFT only: version, localizations, build selection, screenshots. Dry run by default (read only).
+# It never submits for review, never publishes, assigns no testers, uploads no IPA and does not overwrite existing text.
+# Runs only on main, in the protected environment that holds the App Store Connect key; the key is not available to pull requests.
+on:
+  workflow_dispatch:
+    inputs:
+      screenshots_run:
+        description: Run ID of a successful "iOS store screenshots" run on main
+        type: string
+        required: true
+      apply:
+        description: Write the draft (off = read-only dry run)
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-store-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    environment: ios-signing
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check where the screenshots come from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.screenshots_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]{1,15}$ ]]
+          got=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path, .head_branch, .conclusion, .event] | join(" ")')
+          test "$got" = ".github/workflows/ios-store-screenshots.yml main success workflow_dispatch"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: store-screenshots
+          path: shots
+          run-id: ${{ inputs.screenshots_run }}
+          github-token: ${{ github.token }}
+      - name: Dry run or draft sync
+        env:
+          ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ vars.IOS_ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.IOS_ASC_ISSUER_ID }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_BASE64:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
+          key=$(mktemp "$RUNNER_TEMP/asc.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_BASE64" | base64 -d > "$key"
+          unset ASC_KEY_BASE64
+          [[ "$(awk '$1 == "version:" {print $2}' app/pubspec.yaml)" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]*)$ ]]
+          args=(--bundle-id net.cativa.apps.hifiBridge --version "${BASH_REMATCH[1]}" --build "${BASH_REMATCH[2]}"
+                --metadata store/ios/metadata --screenshots shots)
+          if [ "$APPLY" = true ]; then args+=(--apply); fi
+          ASC_KEY_FILE="$key" python3 app/tool/asc_sync.py "${args[@]}"

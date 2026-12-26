@@ -1,0 +1,91 @@
+name: iOS store screenshots
+# Real screenshots of the real Flutter UI on iOS Simulators (iPhone 6.9", iPad 13"), English and German, neutral fake data from the
+# app's own test fixtures. No secrets, no environment, no signing, nothing is uploaded anywhere: the pictures are an artifact to
+# review. The release project is not changed: integration_test is added to a throw-away COPY of app/.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-store-screenshots
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter SDK
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 3.44.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 559ffa3f75e7402d65a8def9c28389a9b2e6fe42
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" config --no-analytics
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --ios
+      - name: Prepare a throw-away copy of the app with the screenshot test
+        run: |
+          set -euo pipefail
+          copy="$RUNNER_TEMP/shotapp"
+          cp -R app "$copy"
+          cp -R store/ios/screenshots/integration_test "$copy/integration_test"
+          cp -R store/ios/screenshots/test_driver "$copy/test_driver"
+          cd "$copy"
+          flutter pub get --enforce-lockfile
+          flutter pub add 'dev:integration_test:{"sdk":"flutter"}'
+          echo "SHOTAPP=$copy" >> "$GITHUB_ENV"
+      - name: Take the screenshots
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/store-screenshots"
+          mkdir -p "$out"
+          capture() {
+            local folder=$1 model=$2 udid
+            udid=$(xcrun simctl list devices available -j |
+              jq -r --arg m "$model" '[.devices[][] | select(.name == $m) | .udid][0] // empty')
+            test -n "$udid" || { echo "No simulator named $model"; xcrun simctl list devices available; exit 1; }
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl ui "$udid" appearance light
+            xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+            for lang in en de; do
+              (cd "$SHOTAPP" && SHOT_DIR="$out/$folder/$lang" flutter drive --no-pub \
+                --driver=test_driver/integration_test.dart --target=integration_test/store_screenshots_test.dart \
+                -d "$udid" --dart-define=SHOT_LANG="$lang")
+            done
+            xcrun simctl shutdown "$udid" || true
+          }
+          capture iphone-69 "iPhone 17 Pro Max"
+          capture ipad-13 "iPad Pro 13-inch (M5)"
+          find "$out" -name '*.png' | sort
+      - name: Check the picture sizes
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/store-screenshots"
+          check() {
+            local dir=$1 w=$2 h=$3 n=0
+            for f in "$out/$dir"/*/*.png; do
+              test "$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')" = "$w"
+              test "$(sips -g pixelHeight "$f" | awk '/pixelHeight/ {print $2}')" = "$h"
+              n=$((n + 1))
+            done
+            test "$n" -eq 10
+            for lang in en de; do
+              unique=$(shasum -a 256 "$out/$dir/$lang/"*.png | awk '{print $1}' | sort -u | wc -l)
+              test "$unique" -eq 5 || { echo "Missing or duplicate frames in $dir/$lang"; exit 1; }
+            done
+          }
+          check iphone-69 1320 2868
+          check ipad-13 2064 2752
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: store-screenshots
+          path: ${{ runner.temp }}/store-screenshots/
+          if-no-files-found: error
+          retention-days: 7
