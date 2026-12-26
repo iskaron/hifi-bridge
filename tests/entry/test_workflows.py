@@ -208,7 +208,8 @@ def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_
     assert list(wf["on"]) == ["workflow_dispatch"] and wf["permissions"] == {"contents": "read"}
     text = (WF_DIR / "ios-store-screenshots.yml").read_text()
     job = wf["jobs"]["screenshots"]
-    assert job["if"] == "github.ref == 'refs/heads/main'" and "environment" not in job
+    assert job["if"] == "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/ios-screenshots-no-drive'"
+    assert "environment" not in job
     assert "secrets." not in text and "vars." not in text and "altool" not in text and "codesign" not in text
     assert "persist-credentials: false" in text
     # integration_test is added to a COPY; the release project (pubspec, lock file) is never edited in place
@@ -216,8 +217,17 @@ def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_
     assert text.index('cp -R app "$copy"') < text.index("pub add") and 'cd "$copy"' in text
     assert "iPhone 17 Pro Max" in text and "iPad Pro 13-inch (M5)" in text
     assert "1320 2868" in text and "2064 2752" in text
-    driver = (ROOT / "store/ios/screenshots/test_driver/integration_test.dart").read_text()
-    assert "writeAsBytes(bytes" in driver and "Process.run" not in driver
+    # no flutter drive / VM service (it hung in CI): one simulator build, simctl install + plain launch, files read from the container
+    assert "flutter drive" not in text and "--wait-for-debugger" not in text and "test_driver" not in text
+    assert "flutter build ios --simulator --debug" in text and "-t integration_test/store_screenshots_test.dart" in text
+    assert "simctl install" in text and "simctl launch --terminate-running-process" in text and "get_app_container" in text
+    assert "FLTEnableVMServicePublication bool false" in text and "IntegrationTestPlugin" in text
+    assert "bounded()" in text and "timeout-minutes" in text and "simctl io" in text and "if: always()" in text
+    assert not (ROOT / "store/ios/screenshots/test_driver").exists()
+    shots = (ROOT / "store/ios/screenshots/integration_test/store_screenshots_test.dart").read_text()
+    assert "binding.takeScreenshot" in shots or ".takeScreenshot(" in shots
+    assert "Directory.systemTemp" in shots and "/ready" in shots
+    assert "/failed" in shots and "NavigationRail" in shots and "'tab-${t.name}'" in shots
     assert 'test "$unique" -eq 5' in text
     for line in re.findall(r"uses: (\S+)", text):
         assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
