@@ -6,13 +6,14 @@ umask 077
 work="$RUNNER_TEMP/ios-signing"
 kc="$work/distribution.keychain-db"
 profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+legacy="$HOME/Library/MobileDevice/Provisioning Profiles"
 team=MX8L23ZDL2
 bundle=net.cativa.apps.hifiBridge
 archive="$work/Runner.xcarchive"
 
 prepare() {
   : "${DIST_P12:?}" "${DIST_PASSWORD:?}" "${STORE_PROFILE:?}"
-  mkdir -p "$work" "$profiles"
+  mkdir -p "$work" "$profiles" "$legacy"
   printf '%s' "$DIST_P12" | base64 -D > "$work/identity.p12"
   printf '%s' "$STORE_PROFILE" | base64 -D > "$work/store.mobileprovision"
   unset DIST_P12 STORE_PROFILE
@@ -29,16 +30,21 @@ prepare() {
   security list-keychains -d user -s "$kc" "$HOME/Library/Keychains/login.keychain-db"
   security find-identity -v -p codesigning "$kc" > "$work/identities"
   python3 tool/ios_profile.py "$work" "$team" "$bundle"
-  local uuid
+  local uuid profile_name
+  profile_name=$(cat "$work/profile-name")
   uuid=$(cat "$work/uuid")
-  cp "$work/store.mobileprovision" "$profiles/$uuid.mobileprovision"
+  # Use the Xcode user data directory and support tools using the legacy location.
+  for directory in "$profiles" "$legacy"; do
+    cp "$work/store.mobileprovision" "$directory/$uuid.mobileprovision"
+    cmp "$work/store.mobileprovision" "$directory/$uuid.mobileprovision"
+  done
   # Runner-specific settings. Do not assign a provisioning profile to all pods.
   cat >> ios/Flutter/Release.xcconfig <<EOF
 
 DEVELOPMENT_TEAM = $team
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY[sdk=iphoneos*] = Apple Distribution
-PROVISIONING_PROFILE_SPECIFIER = $uuid
+PROVISIONING_PROFILE_SPECIFIER = $profile_name
 EOF
 }
 
@@ -85,7 +91,7 @@ cleanup() {
     local uuid
     uuid=$(cat "$work/uuid")
     if [[ "$uuid" =~ ^[0-9A-Fa-f-]{36}$ ]]; then
-      rm -f "$profiles/$uuid.mobileprovision"
+      rm -f "$profiles/$uuid.mobileprovision" "$legacy/$uuid.mobileprovision"
     fi
   fi
   if test -f "$kc"; then security delete-keychain "$kc"; fi
