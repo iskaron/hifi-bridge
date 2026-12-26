@@ -6,7 +6,7 @@
 ///
 /// No `flutter drive`, no VM service, no host connection: the simulator build is installed and launched by `simctl`, takes the native
 /// iOS frame of every screen with `binding.takeScreenshot` (the plugin hands the PNG bytes back in-process) and writes them itself into
-/// the app container (`$HOME/Documents/shots/<lang>/NN-name.png`; HOME is the app's data container on iOS). Both languages run in one start. The host reads
+/// the directory the host names in the environment variable SHOT_DIR (`simctl launch` passes SIMCTL_CHILD_SHOT_DIR; it is `<app data container>/tmp/shots`, `<lang>/NN-name.png` inside). Without it the test uses `Directory.systemTemp/shots` and logs the path. HOME is NOT the app container on the simulator. Both languages run in one start. The host reads
 /// them through `simctl get_app_container`. Markers in the same directory: `progress.txt` (one line per step), then exactly one of
 /// `ready` (all ten frames written) or `failed` (the reason; a `diagnostic.png` of the last screen is attempted first).
 library;
@@ -31,10 +31,19 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('store screenshots', (tester) async {
-    final home = Platform.environment['HOME'];
+    final fromHost = Platform.environment['SHOT_DIR'];
     final root = Directory(
-      '${home != null && home.isNotEmpty ? home : Directory.systemTemp.path}/Documents/shots',
+      fromHost != null && fromHost.isNotEmpty
+          ? fromHost
+          : '${Directory.systemTemp.path}/shots',
     );
+    debugPrint(
+      'store screenshots: directory ${root.path} (SHOT_DIR=$fromHost)',
+    );
+    // only a directory that is called "shots" is ever cleared: nothing else is touched
+    if (!root.path.endsWith('/shots')) {
+      throw StateError('refusing to use ${root.path}');
+    }
     if (root.existsSync()) root.deleteSync(recursive: true);
     root.createSync(recursive: true);
     void progress(String line) => File(

@@ -226,9 +226,14 @@ def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_
     assert not (ROOT / "store/ios/screenshots/test_driver").exists()
     shots = (ROOT / "store/ios/screenshots/integration_test/store_screenshots_test.dart").read_text()
     assert "binding.takeScreenshot" in shots or ".takeScreenshot(" in shots
-    assert "Platform.environment['HOME']" in shots and "Documents/shots" in shots and "/ready" in shots
+    assert "Platform.environment['SHOT_DIR']" in shots and "Directory.systemTemp.path}/shots" in shots and "debugPrint(" in shots
+    assert "Platform.environment['HOME']" not in shots and "/ready" in shots
     assert "semanticsEnabledTestValue = false" in shots and shots.index("pumpWidget(const SizedBox())") < shots.index("/ready")
-    assert 'shots="$data/Documents/shots"' in text and "bounded 600 xcrun simctl bootstatus" in text and "bounded 180 xcrun simctl launch" in text
+    # one path: looked up after install and BEFORE the launch, handed to the app, read by the host
+    assert 'shots="$data/tmp/shots"' in text and "SIMCTL_CHILD_SHOT_DIR=\"$shots\"" in text
+    assert text.index("get_app_container") < text.index('shots="$data/tmp/shots"') < text.index("SIMCTL_CHILD_SHOT_DIR") < text.index('-e "$shots/ready"')
+    assert "Documents/shots" not in text
+    assert "bounded 600 xcrun simctl bootstatus" in text and "bounded 180 env SIMCTL_CHILD_SHOT_DIR" in text
     assert '|| rc=1' not in text and 'echo "iphone-69 FAILED"' in text and "no app container" in text and "re-verify" in text
     assert "/failed" in shots and "NavigationRail" in shots and "'tab-${t.name}'" in shots
     assert 'test "$unique" -eq 5' in text
