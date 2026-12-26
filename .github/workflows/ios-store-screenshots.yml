@@ -81,21 +81,28 @@ jobs:
               if ! bounded 180 xcrun simctl install "$udid" "$SHOT_APP"; then state="install failed"; fi
             fi
             if [ "$state" = setup ]; then
-              # plain launch: no debugger, no VM service connection, nothing waits for a host
-              if ! bounded 180 xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID"; then state="launch failed"; fi
-            fi
-            if [ "$state" = setup ]; then
-              # the container path must exist and not be empty: ask again for a while
-              for _ in $(seq 1 15); do
-                data=$(bounded 30 xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data || true)
-                if [ -n "$data" ] && [ -d "$data" ]; then break; fi
-                data=""
-                sleep 2
+              # ONE path, known before the app starts: the data container of the installed app. If the system has not created it yet, a
+              # first start (stopped at once, its output is never read) makes it; then it is looked up again.
+              for attempt in 1 2; do
+                for _ in $(seq 1 10); do
+                  data=$(bounded 30 xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data || true)
+                  if [ -n "$data" ] && [ -d "$data" ]; then break; fi
+                  data=""
+                  sleep 2
+                done
+                if [ -n "$data" ] || [ "$attempt" = 2 ]; then break; fi
+                bounded 180 xcrun simctl launch "$udid" "$BUNDLE_ID" || true
+                bounded 30 xcrun simctl terminate "$udid" "$BUNDLE_ID" || true
               done
               if [ -z "$data" ]; then state="no app container"; fi
             fi
             if [ "$state" = setup ]; then
-              shots="$data/Documents/shots"
+              shots="$data/tmp/shots"
+              mkdir -p "$shots"
+              # plain launch: no debugger, no VM service connection, nothing waits for a host. The test gets exactly this directory.
+              if ! bounded 180 env SIMCTL_CHILD_SHOT_DIR="$shots" xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID"; then state="launch failed"; fi
+            fi
+            if [ "$state" = setup ]; then
               state="wait"
               for _ in $(seq 1 240); do   # at most 8 minutes
                 if [ -e "$shots/ready" ]; then state=ready; break; fi
