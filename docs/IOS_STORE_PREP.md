@@ -13,13 +13,21 @@ Those stay with the owner.
 
 ## 2. Screenshots of the real UI
 
-The workflow copies `app/` to a throw-away directory, adds `integration_test` there and runs the unchanged app UI through
-`flutter drive` on the iPhone 17 Pro Max (1320x2868) and iPad Pro 13-inch (M5) (2064x2752) simulators. The bridge is the app's
-own test fixture (neutral names "Living room"/"Study", no network, no private device). The host driver saves the PNG bytes from each native capture after the status bar was set to 9:41 / full battery. The release project, `pubspec.yaml` and the lock file
-are not touched; the lock file of the copy only gains `integration_test` and its Flutter-SDK dependencies (checked in Docker).
+The workflow copies `app/` to a throw-away directory, adds `integration_test` there and builds that copy once
+(`flutter build ios --simulator --debug -t integration_test/store_screenshots_test.dart`). Per device (iPhone 17 Pro Max 1320x2868,
+iPad Pro 13-inch (M5) 2064x2752) it installs the app with `simctl install` and starts it with a plain `simctl launch`: no
+`flutter drive`, no debugger, no VM-service connection (an earlier `flutter drive` run hung after the Xcode build until the timeout).
+The test runs inside the app, takes each native frame with `binding.takeScreenshot` (the iOS test plugin returns the PNG in-process),
+and writes it with `dart:io` into the app container, `Documents/shots/<lang>/NN-name.png` (path from `$HOME`, checked on the host; the launch and the container lookup are retried or failed explicitly, never silently), both languages in one start, plus `progress.txt`
+and one marker `ready` or `failed` (with a `diagnostic.png`). The host polls the markers (at most 8 minutes) and copies the files out
+with `simctl get_app_container`. Every external call is bounded; on failure the job uploads a diagnostics artifact (simulator screenshot,
+the app's log, the progress file). In the copy only, `FLTEnableVMServicePublication=false` is set in `Info.plist` so the simulator shows no
+"local network" prompt. The bridge is the app's own test fixture (neutral names "Living room"/"Study", no network, no private device).
+The release project, `pubspec.yaml` and the lock file are not touched; the lock file of the copy only gains `integration_test` and its
+Flutter-SDK dependencies (checked in Docker). The iPad uses the navigation rail (tab icons), the iPhone the bottom bar keys.
 
 Screens per language and device: overview, devices, settings, system, playback target (5 each, 10 per device).
-Run: Actions -> iOS store screenshots -> main. No secrets, no environment. Look at the artifact before using it.
+Run: Actions -> iOS store screenshots -> main (the branch `fix/ios-screenshots-no-drive` may be dispatched for a test before the merge; the sync only accepts a run on main). No secrets, no environment. Look at the artifact before using it.
 Open: the simulator names must exist on the runner image (the job fails loudly if not); the pixel sizes are checked with `sips`.
 
 ## 3. Draft sync
@@ -91,4 +99,4 @@ For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is 
 * `tests/entry/test_workflows.py`: three new static tests (screenshot workflow, sync workflow, tool limits). Whole `tests/entry`
   run: 173 passed, 21 skipped (20 skipped before: git missing in the image).
 * Dart: `flutter analyze` of the screenshot test and driver in a throw-away copy: clean after removing one unused import.
-* Not run: the screenshot workflow (no macOS here), any real ASC call, a real simulator run, `flutter drive`.
+* Not run: the screenshot workflow (no macOS here), any real ASC call, a real simulator run (the new simctl-based flow is untested on macOS until the workflow runs).
