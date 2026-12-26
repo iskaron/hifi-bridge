@@ -69,15 +69,13 @@ verify() {
   test -s "$work/codesign0"
   cert=$(shasum -a 1 "$work/codesign0" | cut -d' ' -f1)
   test "$cert" = "$(cat "$work/fingerprint")"
-  codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
-  test "$(/usr/libexec/PlistBuddy -c 'Print :application-identifier' "$work/entitlements.plist")" = "$team.$bundle"
-  test "$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$work/entitlements.plist")" = false
+  echo "Signing certificate verified. Checking entitlements and embedded profile."
+  codesign --display --entitlements - --xml "$app" > "$work/entitlements.plist"
   security cms -D -i "$app/embedded.mobileprovision" > "$work/embedded.plist"
-  test "$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$work/embedded.plist")" = "$(cat "$work/uuid")"
-  test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "$bundle"
+  python3 tool/ios_profile.py "$work" "$team" "$bundle" "$app" "$(awk '$1 == "version:" {print $2}' pubspec.yaml)"
+  echo "Verified release entitlements, profile, bundle and version. Checking privacy notices."
   version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
   number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
-  test "$version+$number" = "$(awk '$1 == "version:" {print $2}' pubspec.yaml)"
   for lang in de en; do
     cmp "legal/$lang/privacy.md" "$app/Frameworks/App.framework/flutter_assets/legal/$lang/privacy.md"
   done
@@ -85,7 +83,7 @@ verify() {
   mkdir -p build/ios/verified
   cp "$ipa" "build/ios/verified/$file"
   (cd build/ios/verified && shasum -a 256 "$file" > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
-  echo "Verified $bundle $version ($number) · local App Store Connect export only" >> "$GITHUB_STEP_SUMMARY"
+  echo "Verified $bundle $version ($number) · App Store Connect export" >> "$GITHUB_STEP_SUMMARY"
 }
 
 cleanup() {
