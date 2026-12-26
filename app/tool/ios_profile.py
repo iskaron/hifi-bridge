@@ -21,12 +21,17 @@ def prepare(work, team, bundle):
             <= datetime.datetime.now(datetime.timezone.utc)):
         raise ValueError("Expected a current App Store profile for this team and bundle")
     profile_id = str(uuid.UUID(profile["UUID"])).upper()
+    # Xcode's profile specifier is inserted into Runner's xcconfig.
+    name = profile.get("Name", "")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,127}", name) or name != name.strip():
+        raise ValueError("Missing or unsafe App Store profile name")
     certificate, = profile["DeveloperCertificates"]
     # SHA-1 is the keychain identity selector reported by security find-identity.
     fingerprint = hashlib.sha1(certificate).hexdigest()
     identities = (work / "identities").read_text()
     if not re.search(r'\b' + fingerprint.upper() + r' "Apple Distribution: ', identities):
         raise ValueError("No matching Apple Distribution identity with private key")
+    (work / "profile-name").write_text(name, encoding="utf-8")
     (work / "uuid").write_text(profile_id)
     (work / "fingerprint").write_text(fingerprint)
     options = {
@@ -35,7 +40,7 @@ def prepare(work, team, bundle):
         "teamID": team,
         "signingStyle": "manual",
         "signingCertificate": fingerprint.upper(),
-        "provisioningProfiles": {bundle: profile_id},
+        "provisioningProfiles": {bundle: name},
         "manageAppVersionAndBuildNumber": False,
     }
     (work / "ExportOptions.plist").write_bytes(plistlib.dumps(options))
