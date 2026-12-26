@@ -259,3 +259,41 @@ def test_http_error_from_an_injected_opener_is_classified():
     with pytest.raises(C.SourceError) as e:
         C.list_entries("https://example.invalid/x", opener=opener)
     assert e.value.code == "not_found_or_private" and "HTTP 404" in str(e.value)
+
+
+def test_macos_release_requests_use_verified_tls_with_system_roots(monkeypatch, tmp_path):
+    import ssl
+
+    from hififlash.gui.services import Services
+
+    bundle = tmp_path / "cert.pem"
+    bundle.touch()
+    monkeypatch.setattr(C, "_MACOS_CA", str(bundle))
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
+    calls = []
+    context = ssl.create_default_context()
+    monkeypatch.setattr(C.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(context, "load_verify_locations", lambda *, cafile: calls.append(cafile))
+
+    class Capture:
+        def __init__(self, handler):
+            assert isinstance(handler, C.urllib.request.HTTPSHandler)
+
+        def open(self, request, *, timeout):
+            assert timeout == 20
+            assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+            return context
+
+    monkeypatch.setattr(C.urllib.request, "build_opener", Capture)
+    with pytest.raises(C.SourceError):
+        Services.opener("file:///etc/hosts", timeout=20)
+    assert Services.opener(C.DEFAULT_SOURCE, timeout=20) is context
+    assert calls == [str(bundle)]
+    for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        monkeypatch.setenv(name, "owner-override")
+        assert C.release_context() is context
+        monkeypatch.delenv(name)
+    bundle.unlink()
+    assert C.release_context() is context
+    assert calls == [str(bundle)]

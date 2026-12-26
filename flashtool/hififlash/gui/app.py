@@ -15,6 +15,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from .. import catalog
 from . import theme
 from .i18n import I18n, resolve
 from .services import default_services
@@ -55,6 +56,9 @@ def main(argv=None, services=None) -> int:
     win.apply_theme()
     app.styleHints().colorSchemeChanged.connect(lambda _: win.apply_theme())       # "follow the system"
     if a.self_test:
+        if sys.platform == "darwin" and not catalog.release_context().get_ca_certs():
+            print("No trusted TLS roots available for release downloads", file=sys.stderr)
+            return 1
         app.processEvents()
         print(f"self-test ok: {len(win.pages)} pages, language {win.i18n.lang}")
         return 0
