@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'src/demo/demo_banner.dart';
+import 'src/demo/demo_services.dart';
 import 'src/discovery.dart';
 import 'src/gateway.dart';
 import 'src/services.dart';
@@ -36,6 +38,25 @@ class HifiBridgeApp extends StatefulWidget {
 class _HifiBridgeAppState extends State<HifiBridgeApp> {
   Preferences _preferences = const Preferences();
 
+  /// The demo (lib/src/demo): its own in-memory services and preferences. The real ones are not touched while it runs, and it is gone
+  /// when the app restarts.
+  Services? _demo;
+  Preferences _demoPreferences = const Preferences();
+
+  Future<void> _enterDemo() async {
+    final demo = await createDemoServices();
+    if (!mounted) return;
+    setState(() {
+      _demo = demo;
+      _demoPreferences = _preferences;
+    });
+  }
+
+  void _exitDemo() => setState(() => _demo = null);
+
+  void _setDemoPreferences(Preferences p) =>
+      setState(() => _demoPreferences = p);
+
   @override
   void initState() {
     super.initState();
@@ -58,14 +79,16 @@ class _HifiBridgeAppState extends State<HifiBridgeApp> {
 
   @override
   Widget build(BuildContext context) {
-    final language = _preferences.language;
-    final spec = ThemeSpec.resolve(_preferences.family, _preferences.custom);
+    final demo = _demo;
+    final preferences = demo == null ? _preferences : _demoPreferences;
+    final language = preferences.language;
+    final spec = ThemeSpec.resolve(preferences.family, preferences.custom);
     return MaterialApp(
       title: 'Hi-Fi Bridge',
       debugShowCheckedModeBanner: false,
       theme: appTheme(Brightness.light, spec),
       darkTheme: appTheme(Brightness.dark, spec),
-      themeMode: switch (_preferences.theme) {
+      themeMode: switch (preferences.theme) {
         'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
         _ => ThemeMode.system,
@@ -74,10 +97,31 @@ class _HifiBridgeAppState extends State<HifiBridgeApp> {
       // English is first: it is the fallback for other phone languages.
       supportedLocales: const [Locale('en'), Locale('de')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => demo == null
+          ? child!
+          : Column(
+              children: [
+                DemoBanner(
+                  german:
+                      (Localizations.maybeLocaleOf(context) ??
+                              WidgetsBinding
+                                  .instance
+                                  .platformDispatcher
+                                  .locales
+                                  .first)
+                          .languageCode ==
+                      'de',
+                  onExit: _exitDemo,
+                ),
+                Expanded(child: child!),
+              ],
+            ),
       home: HomeScreen(
-        services: widget.services,
-        preferences: _preferences,
-        onPreferences: _setPreferences,
+        key: ObjectKey(demo ?? widget.services),
+        services: demo ?? widget.services,
+        preferences: preferences,
+        onPreferences: demo == null ? _setPreferences : _setDemoPreferences,
+        onDemo: demo == null ? _enterDemo : null,
       ),
     );
   }

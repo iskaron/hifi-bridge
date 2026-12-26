@@ -22,7 +22,11 @@ class HomeScreen extends StatefulWidget {
     required this.services,
     required this.preferences,
     required this.onPreferences,
+    this.onDemo,
   });
+
+  /// Starts the in-memory demo (null inside the demo itself).
+  final VoidCallback? onDemo;
   final Services services;
   final Preferences preferences;
   final ValueChanged<Preferences> onPreferences;
@@ -295,6 +299,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   icon: const Icon(Icons.add),
                   label: Text(s('bridge.add')),
                 ),
+                if (widget.onDemo != null) ...[
+                  const SizedBox(height: 16),
+                  Text(s('demo.try.text')),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('tryDemo'),
+                    onPressed: widget.onDemo,
+                    icon: const Icon(Icons.play_circle_outline),
+                    label: Text(s('demo.try')),
+                  ),
+                ],
               ],
             ),
           ),
@@ -337,6 +352,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onSelected: (v) => switch (v) {
             'bridge' => _bridgeSettings(),
             'add' => _add(),
+            'demo' => widget.onDemo?.call(),
             'remove' => _removeBridge(),
             'signout' => _signOut(),
             'privacy' => _open<void>(const PrivacyPage()),
@@ -352,6 +368,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               if (controller.signedIn)
                 PopupMenuItem(value: 'signout', child: Text(s('signout'))),
             ],
+            if (widget.onDemo != null)
+              PopupMenuItem(value: 'demo', child: Text(s('demo.try'))),
             PopupMenuItem(value: 'app', child: Text(s('settings.title'))),
             PopupMenuItem(value: 'privacy', child: Text(s('privacy'))),
           ],
