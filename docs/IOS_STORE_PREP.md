@@ -18,7 +18,7 @@ The workflow copies `app/` to a throw-away directory, adds `integration_test` th
 iPad Pro 13-inch (M5) 2064x2752) it installs the app with `simctl install` and starts it with a plain `simctl launch`: no
 `flutter drive`, no debugger, no VM-service connection (an earlier `flutter drive` run hung after the Xcode build until the timeout).
 The test runs inside the app, takes each native frame with `binding.takeScreenshot` (the iOS test plugin returns the PNG in-process),
-and writes it with `dart:io` into the app container, `tmp/shots/<lang>/NN-name.png`, both languages in one start, plus `progress.txt`
+and writes it with `dart:io` into the app container, `Documents/shots/<lang>/NN-name.png` (path from `$HOME`, checked on the host; the launch and the container lookup are retried or failed explicitly, never silently), both languages in one start, plus `progress.txt`
 and one marker `ready` or `failed` (with a `diagnostic.png`). The host polls the markers (at most 8 minutes) and copies the files out
 with `simctl get_app_container`. Every external call is bounded; on failure the job uploads a diagnostics artifact (simulator screenshot,
 the app's log, the progress file). In the copy only, `FLTEnableVMServicePublication=false` is set in `Info.plist` so the simulator shows no

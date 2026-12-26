@@ -6,7 +6,7 @@
 ///
 /// No `flutter drive`, no VM service, no host connection: the simulator build is installed and launched by `simctl`, takes the native
 /// iOS frame of every screen with `binding.takeScreenshot` (the plugin hands the PNG bytes back in-process) and writes them itself into
-/// the app container (`Directory.systemTemp/shots/<lang>/NN-name.png`). Both languages run in one start. The host reads
+/// the app container (`$HOME/Documents/shots/<lang>/NN-name.png`; HOME is the app's data container on iOS). Both languages run in one start. The host reads
 /// them through `simctl get_app_container`. Markers in the same directory: `progress.txt` (one line per step), then exactly one of
 /// `ready` (all ten frames written) or `failed` (the reason; a `diagnostic.png` of the last screen is attempted first).
 library;
@@ -31,7 +31,10 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('store screenshots', (tester) async {
-    final root = Directory('${Directory.systemTemp.path}/shots');
+    final home = Platform.environment['HOME'];
+    final root = Directory(
+      '${home != null && home.isNotEmpty ? home : Directory.systemTemp.path}/Documents/shots',
+    );
     if (root.existsSync()) root.deleteSync(recursive: true);
     root.createSync(recursive: true);
     void progress(String line) => File(
@@ -123,8 +126,32 @@ void main() {
           _expectedPerLanguage,
         );
       }
-      File('${root.path}/ready').writeAsStringSync('ok\n', flush: true);
-      progress('ready');
+      // Tear the app down first, and let go of semantics the simulator's accessibility switched on during the run: otherwise the test
+      // framework reports "A SemanticsHandle was active at the end of the test" after everything was written.
+      await tester.pumpWidget(const SizedBox());
+      tester.platformDispatcher.semanticsEnabledTestValue = false;
+      await tester.pump(const Duration(milliseconds: 100));
+      // `ready` only after the files were read back from disk
+      var total = 0;
+      for (final lang in _languages) {
+        final files = Directory('${root.path}/$lang')
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.png'))
+            .toList();
+        if (files.length != _expectedPerLanguage) {
+          throw StateError('$lang: ${files.length} frames on disk');
+        }
+        for (final f in files) {
+          final head = f.readAsBytesSync().take(4).toList();
+          if (f.lengthSync() < 1000 || head.join(',') != '137,80,78,71') {
+            throw StateError('bad file on disk: ${f.path}');
+          }
+          total++;
+        }
+      }
+      File('${root.path}/ready').writeAsStringSync('$total\n', flush: true);
+      progress('ready $total');
     } catch (e, st) {
       try {
         await write('${root.path}/diagnostic.png', 'diagnostic');
