@@ -1,0 +1,17 @@
+{
+  "_status": "Texts supplied by the owner on 2026-12-26; asc_sync.py sends only non-empty values that do not start with TODO. Empty values are never sent.",
+  "locale": "de-DE",
+  "appInfo": {
+    "name": "Hi-Fi Bridge",
+    "subtitle": "Deine Lautsprecher steuern",
+    "privacyPolicyUrl": "https://iskaron.github.io/hifi-bridge/privacy/"
+  },
+  "version": {
+    "description": "Mit Hi-Fi Bridge verwaltest du deine eigene Hi-Fi Bridge vom iPhone oder iPad aus. Du brauchst dafür eine bereits eingerichtete, erreichbare Bridge mit einem kompatiblen Wiedergabeziel.\n\nWenn Besuch Musik mitbringt, öffnest du in der App kurz die Bluetooth-Kopplung. Dein Gast verbindet sein Telefon wie mit einem Bluetooth-Lautsprecher und spielt Musik in der gewohnten App ab.\n\nIn der Übersicht siehst du, welches Telefon verbunden ist und auf welchen Lautsprechern die Musik läuft. Wenn verfügbar, erscheinen auch Titel und Interpret. Du kannst die Wiedergabe freigeben oder sperren, gekoppelte Telefone umbenennen und ihren Zugriff einzeln verwalten.\n\nDie App sucht im lokalen Netzwerk nach deiner Bridge. Du kannst auch eine Adresse eingeben und zwischen mehreren Bridges wechseln. Bei Verbindungsproblemen helfen dir die Systemübersicht und ein kurzer Testton.\n\nDu brauchst kein Konto beim Entwickler. Zur Verwaltung meldest du dich direkt an deiner Bridge an.",
+    "keywords": "bluetooth,audio,musik,multiroom,kopplung,wiedergabe,heimnetz,fernbedienung,streaming",
+    "promotionalText": "Wähle die Lautsprecher für den Abend, gib die Wiedergabe frei und kopple ein neues Telefon. Deine Gäste brauchen dafür keine App.",
+    "supportUrl": "https://iskaron.github.io/hifi-bridge/support/",
+    "marketingUrl": "",
+    "whatsNew": ""
+  }
+}

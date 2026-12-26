@@ -201,3 +201,55 @@ def test_ios_export_requires_main_and_protected_environment():
     assert script.index("shasum") < script.index("--validate-app") < script.index("--upload-app")
     assert "trap " in script and "unset ASC_KEY_BASE64" in script
     assert '"destination": "export"' in (ROOT / "app/tool/ios_profile.py").read_text()
+
+
+def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_alone():
+    wf = load(WF_DIR / "ios-store-screenshots.yml")
+    assert list(wf["on"]) == ["workflow_dispatch"] and wf["permissions"] == {"contents": "read"}
+    text = (WF_DIR / "ios-store-screenshots.yml").read_text()
+    job = wf["jobs"]["screenshots"]
+    assert job["if"] == "github.ref == 'refs/heads/main'" and "environment" not in job
+    assert "secrets." not in text and "vars." not in text and "altool" not in text and "codesign" not in text
+    assert "persist-credentials: false" in text
+    # integration_test is added to a COPY; the release project (pubspec, lock file) is never edited in place
+    assert 'cp -R app "$copy"' in text and "pub add" in text
+    assert text.index('cp -R app "$copy"') < text.index("pub add") and 'cd "$copy"' in text
+    assert "iPhone 17 Pro Max" in text and "iPad Pro 13-inch (M5)" in text
+    assert "1320 2868" in text and "2064 2752" in text
+    for line in re.findall(r"uses: (\S+)", text):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
+
+
+def test_store_draft_sync_is_protected_dry_by_default_and_never_submits():
+    wf = load(WF_DIR / "ios-store-sync.yml")
+    assert list(wf["on"]) == ["workflow_dispatch"]
+    assert wf["on"]["workflow_dispatch"]["inputs"]["apply"]["default"] is False
+    assert wf["permissions"] == {"contents": "read"}
+    job = wf["jobs"]["sync"]
+    assert job["permissions"] == {"contents": "read", "actions": "read"}      # only to read the screenshot run and artifact
+    assert job["if"] == "github.ref == 'refs/heads/main'" and job["environment"] == "ios-signing"
+    text = (WF_DIR / "ios-store-sync.yml").read_text()
+    scoped = [s for s in steps(job) if "secrets." in str(s)]
+    assert len(scoped) == 1 and set(scoped[0]["env"]) == {"ASC_KEY_BASE64", "ASC_KEY_ID", "ASC_ISSUER_ID", "APPLY"}
+    script = scoped[0]["run"]
+    assert "trap 'rm -f \"$key\"' EXIT" in script and "unset ASC_KEY_BASE64" in script and "umask 077" in script
+    assert 'if [ "$APPLY" = true ]' in script
+    # the screenshots must come from a successful screenshot run on main, not from an arbitrary artifact
+    assert "ios-store-screenshots.yml main success workflow_dispatch" in text
+    for forbidden in ("pull_request", "altool", "IOS_DISTRIBUTION", "IOS_APPSTORE_PROFILE", "reviewSubmissions", "upload-app"):
+        assert forbidden not in text, forbidden
+    for line in re.findall(r"uses: (\S+)", text):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
+
+
+def test_the_sync_tool_has_no_publish_or_delete_capability():
+    src = (ROOT / "app/tool/asc_sync.py").read_text()
+    forbidden = re.search(r"FORBIDDEN_PATHS = \((.*?)\)\n", src, re.S).group(1)
+    for fragment in ("reviewSubmission", "appStoreVersionSubmission", "betaGroup", "betaTester", "appPrice", "ageRating",
+                     "releaseRequest", "buildUpload"):
+        assert f'"{fragment}' in forbidden, fragment
+    assert 'method == "DELETE"' in src
+    # every write the tool can make goes to one of these resources and to no other
+    written = set(re.findall(r'c\.call\("(?:POST|PATCH)", f?"/v1/(\w+)', src))
+    assert written == {"appStoreVersions", "appScreenshotSets", "appScreenshots"}
+    assert set(re.findall(r'f"/v1/(\w+)/\{[^}]+\}(?:/relationships/build)?",\s*$', src, re.M)) <= {"appStoreVersions", "appScreenshots"}

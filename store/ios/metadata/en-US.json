@@ -1,0 +1,17 @@
+{
+  "_status": "Texts supplied by the owner on 2026-12-26; asc_sync.py sends only non-empty values that do not start with TODO. Empty values are never sent.",
+  "locale": "en-US",
+  "appInfo": {
+    "name": "Hi-Fi Bridge",
+    "subtitle": "Manage your home audio",
+    "privacyPolicyUrl": "https://iskaron.github.io/hifi-bridge/en/privacy/"
+  },
+  "version": {
+    "description": "Use Hi-Fi Bridge on your iPhone or iPad to manage your own Hi-Fi Bridge. You’ll need a configured bridge that your device can reach and a compatible playback destination.\n\nWhen a friend wants to share music, open the Bluetooth pairing window in the app. Your guest connects to the bridge just like a Bluetooth speaker and plays music from their phone. Guests don’t need this app.\n\nSee which phone is connected, where the music is playing and, when available, the current song and artist. Allow or pause access to your speakers, rename paired phones and manage each phone’s access separately.\n\nFind your bridge on the local network or enter its address. If you have more than one bridge, switch between them in the app. Check system health and play a short test tone to troubleshoot your setup.\n\nYou sign in directly to your bridge. No account with the developer is required.",
+    "keywords": "bluetooth,speakers,music,multiroom,pairing,playback,local,network,remote,streaming",
+    "promotionalText": "Choose where music plays, allow playback and pair a guest’s phone. Guests can keep using their favorite music apps.",
+    "supportUrl": "https://iskaron.github.io/hifi-bridge/en/support/",
+    "marketingUrl": "",
+    "whatsNew": ""
+  }
+}
