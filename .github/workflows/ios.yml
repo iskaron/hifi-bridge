@@ -1,0 +1,60 @@
+name: iOS device build
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ios.yml
+      - app/ios/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-device-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check Xcode and install pinned Flutter SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iPhoneOS SDK $sdk"
+          test "${sdk%%.*}" -ge 26
+          git clone --depth 1 --branch 3.44.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 559ffa3f75e7402d65a8def9c28389a9b2e6fe42
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+      - name: Resolve locked dependencies
+        run: |
+          flutter config --no-analytics
+          flutter precache --ios
+          flutter pub get --enforce-lockfile
+      - name: Compile release for physical iOS devices without signing
+        run: flutter build ios --release --no-codesign --no-pub
+      - name: Check app identity, architecture and privacy resources
+        run: |
+          set -euo pipefail
+          bundle=build/ios/iphoneos/Runner.app
+          plist="$bundle/Info.plist"
+          field() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+          test "$(field CFBundleIdentifier)" = net.cativa.apps.hifiBridge
+          test "$(field CFBundleShortVersionString)+$(field CFBundleVersion)" = "$(awk '$1 == "version:" {print $2}' pubspec.yaml)"
+          test "$(field NSBonjourServices:0)" = _https._tcp
+          test -n "$(field NSLocalNetworkUsageDescription)"
+          lipo "$bundle/Runner" -verify_arch arm64
+          for lang in de en; do
+            cmp "legal/$lang/privacy.md" "$bundle/Frameworks/App.framework/flutter_assets/legal/$lang/privacy.md"
+          done
+          echo "Unsigned iOS arm64 · $(field CFBundleIdentifier) · $(field CFBundleShortVersionString) ($(field CFBundleVersion)) · minimum iOS $(field MinimumOSVersion)" >> "$GITHUB_STEP_SUMMARY"
