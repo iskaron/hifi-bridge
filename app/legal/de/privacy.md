@@ -1,14 +1,14 @@
 # Datenschutzerklärung
 
-Hi-Fi Bridge · Android-Begleitapp · Stand 25. Dezember 2026
+Hi-Fi Bridge · Begleitapp für Android, iOS und iPadOS · Stand 26. Dezember 2026
 
 Verantwortlich für diese Seiten und die Bearbeitung deiner Anfragen ist Oliver Meyer. Für Datenschutz und Support erreichst du mich unter olm@cativa.net.
 
 ## Was die App mit deiner Bridge austauscht
 
-Du brauchst kein Konto beim Entwickler. Die App sucht per mDNS im lokalen Netzwerk nach Bridges oder verbindet sich mit einer von dir angegebenen Adresse. Dabei verarbeitet sie Gerätenamen, Netzwerkadressen und Verbindungsstatus. Für Bluetooth-Funktionen kann Android nach der Berechtigung für Geräte in der Nähe fragen. Die App verwendet Informationen zu gekoppelten Geräten wie Namen, Bluetooth-Adressen und Verbindungszustand.
+Du brauchst kein Konto beim Entwickler. Die App sucht per mDNS im lokalen Netzwerk nach Bridges oder verbindet sich mit einer von dir angegebenen Adresse. Dabei verarbeitet sie Gerätenamen, Netzwerkadressen und Verbindungsstatus. Auf iPhone und iPad fragt die App nach Zugriff auf das lokale Netzwerk, um Bridges zu finden und zu erreichen. Für Bluetooth-Funktionen kann Android nach der Berechtigung für Geräte in der Nähe fragen. Die App verwendet Informationen zu gekoppelten Geräten wie Namen, Bluetooth-Adressen und Verbindungszustand.
 
-Zur Anmeldung übermittelt die App dein Gerätepasswort an die Bridge. Für spätere Zugriffe speichert sie Zugriffstoken statt des Gerätepassworts. Über HTTPS sendet sie Steuerbefehle und die von dir eingegebenen Einstellungen, etwa WLAN-Zugangsdaten, MQTT-Konfiguration und Wiedergabeziele. Sie ruft außerdem Status, Titel und Interpret ab. Widgets können diese Angaben auch bei geschlossener App aktualisieren und auf dem Startbildschirm anzeigen.
+Zur Anmeldung übermittelt die App dein Gerätepasswort an die Bridge. Für spätere Zugriffe speichert sie Zugriffstoken statt des Gerätepassworts. Über HTTPS sendet sie Steuerbefehle und die von dir eingegebenen Einstellungen, etwa WLAN-Zugangsdaten, MQTT-Konfiguration und Wiedergabeziele. Sie ruft außerdem Status, Titel und Interpret ab. Android-Widgets können diese Angaben auch bei geschlossener App aktualisieren und auf dem Startbildschirm anzeigen.
 
 ## Wer Daten erhält
 
@@ -16,7 +16,7 @@ Die Verbindung führt zu der von dir gewählten Bridge, gegebenenfalls über ein
 
 ## Speicherung und Löschung
 
-Auf dem Handy bleiben unter anderem Bridge-Adressen, Namen, Zertifikatsinformationen, Einstellungen und Widget-Status gespeichert. Zugangstoken und gegebenenfalls Proxy-Zugangsdaten liegen im geschützten Speicher der App. Token können bis zum Widerruf gültig bleiben. Entferne die Bridge im App-Menü und lösche für einen vollständigen lokalen Neustart den App-Speicher in Android. Widerrufe bei Verlust des Handys den Zugriff auf der Bridge unter Einstellungen → Sicherheit. Daten auf der Bridge und in anderen Systemen werden separat verwaltet.
+Auf dem Handy bleiben unter anderem Bridge-Adressen, Namen, Zertifikatsinformationen, Einstellungen und unter Android der Widget-Status gespeichert. Zugangstoken und gegebenenfalls Proxy-Zugangsdaten liegen im geschützten Speicher der App. Token können bis zum Widerruf gültig bleiben. Auf iPhone und iPad liegen Token und Proxy-Zugangsdaten im Schlüsselbund des Geräts. Entferne jede Bridge im App-Menü, bevor du die App löschst. Schlüsselbundeinträge können eine Deinstallation überdauern. Lösche unter Android anschließend für einen vollständigen lokalen Neustart den App-Speicher. Widerrufe bei Verlust des Handys den Zugriff auf der Bridge unter Einstellungen → Sicherheit. Daten auf der Bridge und in anderen Systemen werden separat verwaltet.
 
 ## Kontakt und Website
 

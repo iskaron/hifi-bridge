@@ -1,6 +1,12 @@
 name: iOS signed IPA
 on:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload verified IPA to App Store Connect for processing only
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -59,3 +65,28 @@ jobs:
           path: app/build/ios/verified/
           if-no-files-found: error
           retention-days: 7
+      - name: Validate and upload verified IPA to App Store Connect
+        if: inputs.upload
+        env:
+          ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ vars.IOS_ASC_KEY_ID }}
+          ASC_ISSUER: ${{ vars.IOS_ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_BASE64:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER:?}"
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$ASC_ISSUER" =~ ^[0-9A-Fa-f-]{36}$ ]]
+          cd build/ios/verified
+          shasum -a 256 -c SHA256SUMS
+          set -- ./*.ipa
+          test "$#" -eq 1 && test -f "$1"
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          key="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          test ! -e "$key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_BASE64" | base64 -D > "$key"
+          unset ASC_KEY_BASE64
+          args=(-f "$1" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER")
+          xcrun altool --validate-app "${args[@]}"
+          xcrun altool --upload-app "${args[@]}"

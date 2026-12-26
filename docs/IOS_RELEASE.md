@@ -22,8 +22,7 @@ installable IPA. Do not distribute the unsigned output.
 3. Use the protected signing environment described below. Keep all private
    material outside git and out of pull requests.
 4. Review the iOS privacy text and app privacy declarations, SDK manifests,
-   encryption questions and support information. Current notices describe
-   Android. Check the Apple app record for an unused build number.
+   encryption questions and support information. Check the Apple app record for an unused build number.
 5. Verify the signed app on iPhone and iPad. Test first launch, local network
    allowance and denial, discovery and manual entry, certificate confirmation,
    sign-in, Keychain persistence across restarts, access revocation, navigation
@@ -32,7 +31,7 @@ installable IPA. Do not distribute the unsigned output.
    TestFlight upload, external testing and App Review submission are separate
    release decisions.
 
-## Signed IPA (export only)
+## Signed IPA (export by default)
 
 In Settings → Environments create `ios-signing`. Restrict it to the main
 branch, require owner review, and disable administrator bypass. For a sole
@@ -56,4 +55,18 @@ embedded profile, identity, release entitlements, app version and privacy
 assets, then removes signing material. The seven-day artifact contains the
 App Store IPA and SHA256SUMS. Artifacts of this public repository can be
 downloaded by signed-in users with read access. An App Store IPA is not for
-direct installation. No App Store Connect API credentials or upload are used.
+direct installation. Leave the upload box unchecked for export only.
+
+## Optional App Store Connect upload
+
+Use a team API key with upload access (Developer role suffices). Save its
+base64-encoded .p8 file as IOS_ASC_KEY_P8_BASE64 in ios-signing, and use
+environment variables IOS_ASC_KEY_ID and IOS_ASC_ISSUER_ID for the key
+and issuer identifiers. Never commit the file or send it in chat.
+
+Check that the version and build number are unused, select upload at manual
+dispatch on main, then review the commit and inputs before approval. After
+verification, signing cleanup and artifact storage, the job validates the
+IPA with Apple and uploads it for processing. The temporary key is removed
+on exit. Check processing in App Store Connect before retrying. This job
+does not assign tester groups, submit for review or release the app.

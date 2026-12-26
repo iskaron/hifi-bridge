@@ -188,10 +188,16 @@ def test_ios_export_requires_main_and_protected_environment():
     assert job["environment"] == "ios-signing"
     assert "permissions" not in job
     scoped = [step for step in steps(job) if "secrets." in str(step)]
-    assert len(scoped) == 1
+    assert workflow["on"]["workflow_dispatch"]["inputs"]["upload"]["default"] is False
+    assert len(scoped) == 2
     assert scoped[0]["run"] == "bash tool/ios_sign.sh prepare"
     assert set(scoped[0]["env"]) == {"DIST_P12", "DIST_PASSWORD", "STORE_PROFILE"}
     assert any(step.get("if") == "always()" and step.get("run") == "bash tool/ios_sign.sh cleanup"
                for step in steps(job))
-    assert steps(job)[-1]["with"]["path"] == "app/build/ios/verified/"
+    assert steps(job)[-2]["with"]["path"] == "app/build/ios/verified/"
+    assert scoped[1] == steps(job)[-1] and scoped[1]["if"] == "inputs.upload"
+    assert set(scoped[1]["env"]) == {"ASC_KEY_BASE64", "ASC_KEY_ID", "ASC_ISSUER"}
+    script = scoped[1]["run"]
+    assert script.index("shasum") < script.index("--validate-app") < script.index("--upload-app")
+    assert "trap " in script and "unset ASC_KEY_BASE64" in script
     assert '"destination": "export"' in (ROOT / "app/tool/ios_profile.py").read_text()
