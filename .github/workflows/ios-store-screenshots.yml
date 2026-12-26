@@ -87,7 +87,8 @@ jobs:
               bounded 60 xcrun simctl io "$udid" screenshot "$diag/$folder-screen.png" || true
               bounded 120 xcrun simctl spawn "$udid" log show --last 10m --style compact \
                 --predicate 'process == "Runner"' > "$diag/$folder-runner.log" 2>&1 || true
-              mkdir -p "$diag/$folder" && cp -R "$shots/." "$diag/$folder/" 2>/dev/null || true
+              mkdir -p "$diag/$folder"
+              cp -R "$shots/." "$diag/$folder/" 2>/dev/null || true
               cat "$shots/progress.txt" "$shots/failed" 2>/dev/null || true
             fi
             if [ "$state" = ready ]; then
