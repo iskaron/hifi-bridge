@@ -64,8 +64,10 @@ verify() {
   ditto -x -k "$ipa" "$work/unpacked"
   app="$work/unpacked/Payload/Runner.app"
   codesign --verify --deep --strict --verbose=2 "$app"
-  codesign -d --extract-certificates "$work/leaf" "$app"
-  cert=$(shasum -a 1 "$work/leaf0" | cut -d' ' -f1)
+  # With no optional prefix, codesign writes the signing leaf to codesign0.
+  (cd "$work" && codesign -d --extract-certificates "$app")
+  test -s "$work/codesign0"
+  cert=$(shasum -a 1 "$work/codesign0" | cut -d' ' -f1)
   test "$cert" = "$(cat "$work/fingerprint")"
   codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
   test "$(/usr/libexec/PlistBuddy -c 'Print :application-identifier' "$work/entitlements.plist")" = "$team.$bundle"
