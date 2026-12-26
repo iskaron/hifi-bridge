@@ -174,3 +174,24 @@ def test_google_play_first_bundle_cannot_publish():
     script = (ROOT / "app/tool/play.sh").read_text()
     assert "/tracks/internal" in script and "production" not in script
     assert "generatedUniversalApk" in script and "apksigner" in script
+
+
+def test_ios_export_requires_main_and_protected_environment():
+    unsigned = load(WF_DIR / "ios.yml")
+    assert "secrets." not in str(unsigned)
+    assert "--no-codesign" in str(unsigned)
+    workflow = load(WF_DIR / "ios-appstore.yml")
+    assert list(workflow["on"]) == ["workflow_dispatch"]
+    assert list(workflow["jobs"]) == ["sign"]
+    job = workflow["jobs"]["sign"]
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["environment"] == "ios-signing"
+    assert "permissions" not in job
+    scoped = [step for step in steps(job) if "secrets." in str(step)]
+    assert len(scoped) == 1
+    assert scoped[0]["run"] == "bash tool/ios_sign.sh prepare"
+    assert set(scoped[0]["env"]) == {"DIST_P12", "DIST_PASSWORD", "STORE_PROFILE"}
+    assert any(step.get("if") == "always()" and step.get("run") == "bash tool/ios_sign.sh cleanup"
+               for step in steps(job))
+    assert steps(job)[-1]["with"]["path"] == "app/build/ios/verified/"
+    assert '"destination": "export"' in (ROOT / "app/tool/ios_profile.py").read_text()
