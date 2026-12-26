@@ -63,7 +63,7 @@ jobs:
           mkdir -p "$out" "$diag"
           # every external call is bounded: macOS has no timeout(1), perl's alarm does the same
           bounded() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
-          # errexit does not apply inside a function that is called as `capture ... || rc=1`, so every step is checked by hand
+          # errexit does not apply inside a function that is called in an if or or-list, so every step is checked by hand
           capture() {
             local folder=$1 model=$2 udid="" data="" shots="" state=setup i
             udid=$(xcrun simctl list devices available -j |
