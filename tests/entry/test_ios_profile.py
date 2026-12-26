@@ -20,6 +20,7 @@ FINGERPRINT = hashlib.sha1(CERT).hexdigest().upper()
 def profile(tmp_path):
     (tmp_path / "identities").write_text(f'  1) {FINGERPRINT} "Apple Distribution: Test ({TEAM})"')
     return {
+        "Name": "Hi-Fi Bridge App Store",
         "UUID": str(uuid.uuid4()).upper(),
         "TeamIdentifier": [TEAM],
         "Platform": ["iOS"],
@@ -36,7 +37,9 @@ def test_export_preserves_version_and_selects_only_matching_identity(tmp_path, p
     assert options["method"] == "app-store-connect"
     assert options["destination"] == "export"
     assert options["manageAppVersionAndBuildNumber"] is False
-    assert options["provisioningProfiles"] == {BUNDLE: profile["UUID"]}
+    assert options["provisioningProfiles"] == {BUNDLE: profile["Name"]}
+    assert (tmp_path / "profile-name").read_text() == profile["Name"]
+    assert (tmp_path / "uuid").read_text() == profile["UUID"]
     assert options["signingCertificate"] == FINGERPRINT
 
 
@@ -50,6 +53,9 @@ def test_export_preserves_version_and_selects_only_matching_identity(tmp_path, p
     {"ProvisionsAllDevices": True},
     {"Platform": ["OSX"]},
     {"UUID": "../bad"},
+    {"Name": ""},
+    {"Name": "Profile\nOTHER_CFLAGS = bad"},
+    {"Name": "$(TEAM_ID)"},
 ])
 def test_reject_wrong_profile_before_install(tmp_path, profile, change):
     profile.update(change)
