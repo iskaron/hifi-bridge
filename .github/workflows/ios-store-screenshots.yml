@@ -65,7 +65,7 @@ jobs:
           bounded() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
           # errexit does not apply inside a function that is called in an if or or-list, so every step is checked by hand
           capture() {
-            local folder=$1 model=$2 udid="" data="" shots="" state=setup i
+            local folder=$1 model=$2 udid="" data="" shots="" state=setup
             udid=$(xcrun simctl list devices available -j |
               jq -r --arg m "$model" '[.devices[][] | select(.name == $m) | .udid][0] // empty')
             if [ -z "$udid" ]; then
@@ -86,7 +86,7 @@ jobs:
             fi
             if [ "$state" = setup ]; then
               # the container path must exist and not be empty: ask again for a while
-              for i in $(seq 1 15); do
+              for _ in $(seq 1 15); do
                 data=$(bounded 30 xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data || true)
                 if [ -n "$data" ] && [ -d "$data" ]; then break; fi
                 data=""
@@ -96,8 +96,8 @@ jobs:
             fi
             if [ "$state" = setup ]; then
               shots="$data/Documents/shots"
-              state=wait
-              for i in $(seq 1 240); do   # at most 8 minutes
+              state="wait"
+              for _ in $(seq 1 240); do   # at most 8 minutes
                 if [ -e "$shots/ready" ]; then state=ready; break; fi
                 if [ -e "$shots/failed" ]; then state=failed; break; fi
                 sleep 2
