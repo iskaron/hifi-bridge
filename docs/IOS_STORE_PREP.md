@@ -101,6 +101,9 @@ Actions -> **iOS App Store draft completion** -> branch `main`, `apply` off firs
 any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMISSION` or the build differs.
 
 * primary category Music, only if none is set;
+* copyright `2026 Oliver Meyer` (approved by the owner, without the sign), only if the field is empty; an equal text is left as it
+  is, a different one is reported as a conflict. It is the only field the tool can write on the version, and only on the draft that
+  passed the checks above;
 * review information: notes from `store/ios/review/notes_en.txt`, `demoAccountRequired` false, and the contact (name, e-mail,
   phone) from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`).
   The contact is sent only when both secrets are present and well formed; otherwise all contact fields stay untouched and the notes
@@ -108,8 +111,8 @@ any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMI
 * price free (base territory DEU, the single 0 EUR price point), only if the app has no price schedule at all. If Apple already
   returns a schedule, even without prices, it is left alone and reported: set the price in App Store Connect then.
 
-Every write is read back. No values are printed. Not touched: privacy answers, content rights, export compliance, age rating,
-copyright, availability, submission. The request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**
+Every write is read back. No remote or contact values are printed. Not touched: privacy answers, content rights, export
+compliance, age rating, availability, submission. The request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**
 (tests use an in-memory fake).
 
 ## 4. Export compliance facts (no declaration made)

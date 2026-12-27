@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fill a few MISSING items of one App Store Connect draft: primary category, review information, free price.
+"""Fill a few MISSING items of one App Store Connect draft: primary category, copyright, review information, free price.
 
 Fixed scope: net.cativa.apps.hifiBridge, iOS, the editable draft 0.4.1 with build 14. Dry run by default (GET only);
 `--apply` writes, reads every write back and never overwrites or deletes existing data. Nothing about privacy, content rights,
-export compliance, age rating, copyright, availability or submission is touched: the client cannot send those requests.
+export compliance, age rating, availability or submission is touched: the client cannot send those requests. On the version
+itself the only possible write is the approved copyright text of the draft that passed the preconditions.
 
 No remote text, contact value, identifier, response body or key material is printed, also not on errors.
 
@@ -29,6 +30,7 @@ from asc_sync import HOST, make_jwt  # noqa: E402
 BUNDLE_ID, VERSION, BUILD = "net.cativa.apps.hifiBridge", "0.4.1", "14"
 EDITABLE, CATEGORY, TERRITORY, CURRENCY = "PREPARE_FOR_SUBMISSION", "MUSIC", "DEU", "EUR"
 CONTACT_NAME = {"contactFirstName": "Oliver", "contactLastName": "Meyer"}
+COPYRIGHT = "2026 Oliver Meyer"  # approved by the owner, without the (c) sign
 MAX_PRICE_PAGES = 10
 
 POINTS = rf"/v1/apps/{ID}/appPricePoints\?filter\[territory\]={TERRITORY}&include=territory&limit=200"
@@ -39,6 +41,7 @@ ALLOWED = {
         rf"/v1/apps/{ID}/appInfos",
         rf"/v1/apps/{ID}/appPriceSchedule",
         rf"/v1/builds\?filter\[app\]={ID}&filter\[version\]={BUILD}&filter\[preReleaseVersion\.version\]=0\.4\.1&limit=5",
+        rf"/v1/appStoreVersions/{ID}",
         rf"/v1/appStoreVersions/{ID}/relationships/build",
         rf"/v1/appStoreVersions/{ID}/appStoreReviewDetail",
         rf"/v1/appInfos/{ID}/primaryCategory",
@@ -47,7 +50,7 @@ ALLOWED = {
         POINTS + r"(&cursor=[A-Za-z0-9._~%-]+)?",
     ),
     "POST": (r"/v1/appStoreReviewDetails", r"/v1/appPriceSchedules"),
-    "PATCH": (rf"/v1/appStoreReviewDetails/{ID}", rf"/v1/appInfos/{ID}"),
+    "PATCH": (rf"/v1/appStoreReviewDetails/{ID}", rf"/v1/appInfos/{ID}", rf"/v1/appStoreVersions/{ID}"),
 }
 
 
@@ -76,6 +79,7 @@ def transport(method: str, url: str, headers: dict, body: bytes | None):
 class Client:
     def __init__(self, token: str, send=transport, apply: bool = False):
         self._token, self._send, self.apply = token, send, apply
+        self.draft_id = None  # set by preconditions(): the only version that may be written
 
     def _request(self, method: str, path: str, body=None):
         if not any(re.fullmatch(p, path) for p in ALLOWED.get(method, ())):
@@ -107,7 +111,13 @@ class Client:
             raise Unreadable("Antwort mehrseitig, nicht vollständig geprüft")
         return body["data"]
 
+    def copyright_body(self) -> dict:
+        return {"data": {"type": "appStoreVersions", "id": self.draft_id, "attributes": {"copyright": COPYRIGHT}}}
+
     def write(self, method: str, path: str, body: dict):
+        if path.startswith("/v1/appStoreVersions") and (
+                not self.draft_id or path != f"/v1/appStoreVersions/{self.draft_id}" or body != self.copyright_body()):
+            raise CheckError("an der Version darf nur das Copyright des geprüften Entwurfs geschrieben werden")
         status, _ = self._request(method, path, body)
         if status not in (200, 201, 204):
             raise CheckError(f"Schreiben fehlgeschlagen (HTTP {status})")
@@ -141,6 +151,7 @@ def preconditions(c: Client):
     selected = c.get(f"/v1/appStoreVersions/{vid}/relationships/build", missing_ok=True)
     if len(valid) != 1 or not selected or selected["id"] != valid[0]["id"]:
         raise CheckError(f"Build {BUILD} ist nicht gültig und in der Version ausgewählt")
+    c.draft_id = vid
     return app_id, vid
 
 
@@ -168,6 +179,29 @@ def step_category(c: Client, out: Report, app_id: str):
         if current() != CATEGORY:
             raise CheckError("Gegenlesen stimmt nicht")
         out.add("GESETZT", "Kategorie: Musik (gegengelesen)")
+
+
+def step_copyright(c: Client, out: Report, vid: str):
+    path = f"/v1/appStoreVersions/{vid}"
+
+    def current():
+        a = c.get(path)["attributes"]
+        if a.get("versionString") != VERSION or a.get("appStoreState") != EDITABLE:
+            raise CheckError("Version ist nicht mehr der bearbeitbare Entwurf")
+        return (a.get("copyright") or "").strip()
+
+    have = current()
+    if have == COPYRIGHT:
+        out.add("OK", "Copyright: ist bereits gesetzt")
+    elif have:
+        out.add("KONFLIKT", "Copyright: ein anderer Text ist gesetzt, nicht überschrieben")
+    elif not c.apply:
+        out.add("GEPLANT", f"Copyright: „{COPYRIGHT}“ setzen")
+    else:
+        c.write("PATCH", path, c.copyright_body())
+        if current() != COPYRIGHT:
+            raise CheckError("Gegenlesen stimmt nicht")
+        out.add("GESETZT", "Copyright (gegengelesen)")
 
 
 def contact_values(out: Report, env) -> dict:
@@ -293,6 +327,7 @@ def run(c: Client, notes: str, env) -> Report:
     out = Report()
     app_id, vid = preconditions(c)
     for label, step, args in (("Kategorie", step_category, (app_id,)),
+                              ("Copyright", step_copyright, (vid,)),
                               ("Review-Informationen", step_review, (vid, notes, env)),
                               ("Preis", step_price, (app_id,))):
         try:
@@ -308,7 +343,7 @@ def summary(out: Report, apply: bool) -> str:
     lines = [f"## App-Store-Entwurf {VERSION} ({BUILD}) ergänzen: "
              + ("SCHREIBEN" if apply else "Probelauf, nichts geändert"), ""]
     lines += [f"- {kind}: {text}" for kind, text in out.lines]
-    lines += ["", "Nicht angefasst: Datenschutz, Inhaltsrechte, Verschlüsselung, Altersfreigabe, Copyright, Verfügbarkeit, "
+    lines += ["", "Nicht angefasst: Datenschutz, Inhaltsrechte, Verschlüsselung, Altersfreigabe, Verfügbarkeit, "
                   "Einreichung."]
     return "\n".join(lines) + "\n"
 

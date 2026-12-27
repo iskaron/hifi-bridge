@@ -1,5 +1,5 @@
 name: iOS App Store draft completion
-# Fills MISSING items of the 0.4.1 (14) draft only: primary category, review information, free price (app/tool/asc_complete.py).
+# Fills MISSING items of the 0.4.1 (14) draft only: primary category, copyright, review information, free price (app/tool/asc_complete.py).
 # Dry run by default (read only). It never overwrites, deletes or submits and touches no legal declaration or availability.
 # Manual, only on main, in the protected environment ios-store; its secrets are not available to pull requests.
 on:

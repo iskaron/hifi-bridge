@@ -29,7 +29,8 @@ def res(i, **attrs):
 class Fake:
     """A tiny stateful store: writes change what later GETs return, unless `lose_writes` is set."""
 
-    def __init__(self, detail=None, category=None, schedule=False, status=None, lose_writes=False):
+    def __init__(self, detail=None, category=None, schedule=False, status=None, lose_writes=False, copyright=None):
+        self.copyright = copyright
         self.detail, self.category, self.schedule = detail, category, schedule
         self.status, self.lose, self.calls, self.writes = status or {}, lose_writes, [], []
         self.versions = [res("ver", versionString="0.4.1", appStoreState="PREPARE_FOR_SUBMISSION")]
@@ -49,7 +50,9 @@ class Fake:
             data = json.loads(body)
             self.writes.append((method, path, data))
             if not self.lose:
-                if path.startswith("/v1/appInfos/"):
+                if path == "/v1/appStoreVersions/ver":
+                    self.copyright = data["data"]["attributes"]["copyright"]
+                elif path.startswith("/v1/appInfos/"):
                     self.category = data["data"]["relationships"]["primaryCategory"]["data"]["id"]
                 elif path.startswith("/v1/appStoreReviewDetails"):
                     self.detail = {**(self.detail or {}), **data["data"]["attributes"]}
@@ -63,6 +66,8 @@ class Fake:
             "/v1/apps/app/appStoreVersions?filter[platform]=IOS&limit=50": self.versions,
             "/v1/builds?filter[app]=app&filter[version]=14&filter[preReleaseVersion.version]=0.4.1&limit=5":
                 [res("b14", processingState="VALID", expired=False)],
+            "/v1/appStoreVersions/ver": res("ver", versionString="0.4.1", appStoreState="PREPARE_FOR_SUBMISSION",
+                                            copyright=self.copyright),
             "/v1/appStoreVersions/ver/relationships/build": self.build,
             "/v1/apps/app/appInfos": [res("info", state="PREPARE_FOR_SUBMISSION")],
             "/v1/appInfos/info/primaryCategory": {"id": self.category} if self.category else None,
@@ -86,20 +91,23 @@ def lines(out, kind):
 def test_dry_run_is_the_default_and_only_reads():
     fake = Fake()
     out = run(fake)
-    assert {m for m, _ in fake.calls} == {"GET"} and len(lines(out, "GEPLANT")) == 3
+    assert {m for m, _ in fake.calls} == {"GET"} and len(lines(out, "GEPLANT")) == 4
     assert not lines(out, "FEHLER") and MAIL not in tool.summary(out, False) and PHONE not in tool.summary(out, False)
 
 
-def test_apply_writes_only_the_three_items_and_reads_them_back():
+def test_apply_writes_only_the_four_items_and_reads_them_back():
     fake = Fake()
     out = run(fake, apply=True)
     assert [(m, p) for m, p, _ in fake.writes] == [
-        ("PATCH", "/v1/appInfos/info"), ("POST", "/v1/appStoreReviewDetails"), ("POST", "/v1/appPriceSchedules")]
-    assert len(lines(out, "GESETZT")) == 3 and not lines(out, "FEHLER") and not lines(out, "KONFLIKT")
-    assert fake.writes[1][2]["data"]["attributes"] == {
+        ("PATCH", "/v1/appInfos/info"), ("PATCH", "/v1/appStoreVersions/ver"), ("POST", "/v1/appStoreReviewDetails"),
+        ("POST", "/v1/appPriceSchedules")]
+    assert fake.writes[1][2] == {"data": {"type": "appStoreVersions", "id": "ver",
+                                          "attributes": {"copyright": "2026 Oliver Meyer"}}}
+    assert len(lines(out, "GESETZT")) == 4 and not lines(out, "FEHLER") and not lines(out, "KONFLIKT")
+    assert fake.writes[2][2]["data"]["attributes"] == {
         "contactFirstName": "Oliver", "contactLastName": "Meyer", "contactEmail": MAIL, "contactPhone": PHONE,
         "notes": NOTES, "demoAccountRequired": False}
-    price = fake.writes[2][2]
+    price = fake.writes[3][2]
     assert price["data"]["relationships"]["baseTerritory"]["data"]["id"] == "DEU"
     assert price["included"][0]["relationships"]["appPricePoint"]["data"]["id"] == "p0"
     text = tool.summary(out, True)
@@ -115,11 +123,12 @@ def test_a_second_apply_changes_nothing_new():
 
 
 def test_existing_values_are_never_overwritten():
-    fake = Fake(detail={"contactEmail": SECRET, "notes": SECRET, "demoAccountRequired": True}, category="GAMES", schedule=True)
+    fake = Fake(detail={"contactEmail": SECRET, "notes": SECRET, "demoAccountRequired": True}, category="GAMES", schedule=True,
+                copyright=SECRET)
     out = run(fake, apply=True)
     assert [(m, p) for m, p, _ in fake.writes] == [("PATCH", "/v1/appStoreReviewDetails/rd")]
     assert set(fake.writes[0][2]["data"]["attributes"]) == {"contactFirstName", "contactLastName", "contactPhone"}
-    assert len(lines(out, "KONFLIKT")) == 4 and any("Preisplan" in t for t in lines(out, "ÜBERSPRUNGEN"))
+    assert len(lines(out, "KONFLIKT")) == 5 and any("Preisplan" in t for t in lines(out, "ÜBERSPRUNGEN"))
     assert SECRET not in tool.summary(out, True)
 
 
@@ -167,23 +176,24 @@ def test_no_price_without_exactly_one_zero_eur_point(points, currency):
 
 @pytest.mark.parametrize("key,status", [
     (("GET", "/v1/apps/app/appPriceSchedule"), 403), (("GET", "/v1/appStoreVersions/ver/appStoreReviewDetail"), 500),
-    (("PATCH", "/v1/appInfos/info"), 409), (("POST", "/v1/appStoreReviewDetails"), 422)])
+    (("PATCH", "/v1/appInfos/info"), 409), (("PATCH", "/v1/appStoreVersions/ver"), 409),
+    (("GET", "/v1/appStoreVersions/ver"), 403), (("POST", "/v1/appStoreReviewDetails"), 422)])
 def test_errors_are_reported_by_status_only_and_block_only_their_step(key, status):
     fake = Fake(status={key: status})
     out = run(fake, apply=True)
     assert len(lines(out, "FEHLER")) == 1 and f"HTTP {status}" in lines(out, "FEHLER")[0]
-    assert len(lines(out, "GESETZT")) == 2 and SECRET not in tool.summary(out, True)
+    assert len(lines(out, "GESETZT")) == 3 and SECRET not in tool.summary(out, True)
 
 
 def test_a_write_that_does_not_read_back_is_an_error():
     out = run(Fake(lose_writes=True), apply=True)
-    assert len(lines(out, "FEHLER")) == 3 and not lines(out, "GESETZT")
+    assert len(lines(out, "FEHLER")) == 4 and not lines(out, "GESETZT")
 
 
 def test_client_cannot_touch_declarations_submission_availability_or_write_in_a_dry_run():
     client = tool.Client("t", Fake(), apply=True)
     for method, path in (("POST", "/v1/reviewSubmissions"), ("PATCH", "/v1/ageRatingDeclarations/x"),
-                         ("PATCH", "/v1/apps/app"), ("PATCH", "/v1/appStoreVersions/ver"), ("PATCH", "/v1/builds/b14"),
+                         ("PATCH", "/v1/apps/app"), ("PATCH", "/v1/appStoreVersions/ver"), ("POST", "/v1/appStoreVersions"), ("PATCH", "/v1/builds/b14"),
                          ("POST", "/v2/appAvailabilities"), ("DELETE", "/v1/appInfos/info"),
                          ("PATCH", "/v1/appStoreReviewDetails/../users")):
         with pytest.raises(tool.CheckError):
@@ -191,6 +201,37 @@ def test_client_cannot_touch_declarations_submission_availability_or_write_in_a_
     dry = tool.Client("t", Fake())
     with pytest.raises(tool.CheckError):
         dry.write("PATCH", "/v1/appInfos/info", {})
+
+
+@pytest.mark.parametrize("have,kind", [(None, "GESETZT"), ("", "GESETZT"), ("  ", "GESETZT"), ("2026 Oliver Meyer", "OK"),
+                                       ("© 2026 Oliver Meyer", "KONFLIKT"), (SECRET, "KONFLIKT")])
+def test_copyright_is_written_only_into_an_empty_field(have, kind):
+    fake = Fake(copyright=have)
+    out = run(fake, apply=True)
+    written = [p for _, p, _ in fake.writes if p == "/v1/appStoreVersions/ver"]
+    assert len(written) == (1 if kind == "GESETZT" else 0)
+    assert any(t.startswith("Copyright") for t in lines(out, kind)) and SECRET not in tool.summary(out, True)
+    assert fake.copyright == ("2026 Oliver Meyer" if kind == "GESETZT" else have)
+
+
+def test_the_only_possible_version_write_is_the_copyright_of_the_checked_draft():
+    fake = Fake()
+    client = tool.Client("t", fake, apply=True)
+    good = {"data": {"type": "appStoreVersions", "id": "ver", "attributes": {"copyright": "2026 Oliver Meyer"}}}
+    with pytest.raises(tool.CheckError):
+        client.write("PATCH", "/v1/appStoreVersions/ver", good)  # not yet verified
+    tool.preconditions(client)
+    extra = json.loads(json.dumps(good))
+    extra["data"]["attributes"]["versionString"] = "9.9.9"
+    related = json.loads(json.dumps(good))
+    related["data"]["relationships"] = {"build": {"data": None}}
+    for path, body in (("/v1/appStoreVersions/ver", extra), ("/v1/appStoreVersions/ver", related),
+                       ("/v1/appStoreVersions/other", good)):
+        with pytest.raises(tool.CheckError):
+            client.write("PATCH", path, body)
+    assert fake.writes == []
+    client.write("PATCH", "/v1/appStoreVersions/ver", good)
+    assert len(fake.writes) == 1
 
 
 def test_transport_follows_no_redirect_and_drops_error_bodies(monkeypatch):
