@@ -248,12 +248,19 @@ def test_store_draft_sync_is_protected_dry_by_default_and_never_submits():
     assert wf["permissions"] == {"contents": "read"}
     job = wf["jobs"]["sync"]
     assert job["permissions"] == {"contents": "read", "actions": "read"}      # only to read the screenshot run and artifact
-    assert job["if"] == "github.ref == 'refs/heads/main'" and job["environment"] == "ios-signing"
+    assert job["if"] == "github.ref == 'refs/heads/main'" and job["environment"] == "ios-store"
     text = (WF_DIR / "ios-store-sync.yml").read_text()
     scoped = [s for s in steps(job) if "secrets." in str(s)]
     assert len(scoped) == 1 and set(scoped[0]["env"]) == {"ASC_KEY_BASE64", "ASC_KEY_ID", "ASC_ISSUER_ID", "APPLY"}
+    assert scoped[0]["env"]["ASC_KEY_BASE64"] == "${{ secrets.IOS_ASC_KEY_P8_BASE64 }}"
+    assert scoped[0]["env"]["ASC_KEY_ID"] == "${{ vars.IOS_ASC_KEY_ID }}" and scoped[0]["env"]["ASC_ISSUER_ID"] == "${{ vars.IOS_ASC_ISSUER_ID }}"
     script = scoped[0]["run"]
     assert "trap 'rm -f \"$key\"' EXIT" in script and "unset ASC_KEY_BASE64" in script and "umask 077" in script
+    # same decode and temp-key safety as the IPA workflow: base64 secret, decoded to a 0600 temp file, unset right after, no tracing
+    assert "printf '%s' \"$ASC_KEY_BASE64\" | base64 -d > \"$key\"" in script and "set -x" not in text
+    assert script.index("base64 -d") < script.index("unset ASC_KEY_BASE64") < script.index("asc_sync.py")
+    # the draft sync names its own environment and not the signing one
+    assert "ios-signing" not in text
     assert 'if [ "$APPLY" = true ]' in script
     # the screenshots must come from a successful screenshot run on main, not from an arbitrary artifact
     assert "ios-store-screenshots.yml main success workflow_dispatch" in text
@@ -274,3 +281,11 @@ def test_the_sync_tool_has_no_publish_or_delete_capability():
     written = set(re.findall(r'c\.call\("(?:POST|PATCH)", f?"/v1/(\w+)', src))
     assert written == {"appStoreVersions", "appScreenshotSets", "appScreenshots"}
     assert set(re.findall(r'f"/v1/(\w+)/\{[^}]+\}(?:/relationships/build)?",\s*$', src, re.M)) <= {"appStoreVersions", "appScreenshots"}
+
+
+def test_ipa_workflow_keeps_the_signing_environment_and_the_draft_sync_uses_its_own():
+    ipa = (WF_DIR / "ios-appstore.yml").read_text()
+    assert "environment: ios-signing" in ipa and "IOS_ASC_KEY_P8_BASE64" in ipa and "ios-store" not in ipa
+    sync = load(WF_DIR / "ios-store-sync.yml")
+    assert sync["jobs"]["sync"]["environment"] == "ios-store"
+    assert list(sync["on"]) == ["workflow_dispatch"]  # no pull_request trigger: a PR cannot reach the environment secrets

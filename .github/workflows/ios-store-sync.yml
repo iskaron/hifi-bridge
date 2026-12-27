@@ -1,7 +1,8 @@
 name: iOS App Store Connect draft
 # Prepares the App Store DRAFT only: version, localizations, build selection, screenshots. Dry run by default (read only).
 # It never submits for review, never publishes, assigns no testers, uploads no IPA and does not overwrite existing text.
-# Runs only on main, in the protected environment that holds the App Store Connect key; the key is not available to pull requests.
+# Runs only on main, in the protected environment ios-store, which holds only the App Manager key for this job (no signing
+# material); the key is not available to pull requests.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   sync:
     if: github.ref == 'refs/heads/main'
-    environment: ios-signing
+    environment: ios-store
     runs-on: ubuntu-24.04
     permissions:
       contents: read

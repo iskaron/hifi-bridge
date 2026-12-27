@@ -32,12 +32,12 @@ Open: the simulator names must exist on the runner image (the job fails loudly i
 
 ## 3. Draft sync
 
-`ios-store-sync.yml` (environment `ios-signing`, main only, owner approval) runs `asc_sync.py`. Default is a read-only dry run that
+`ios-store-sync.yml` (environment `ios-store`, main only, owner approval) runs `asc_sync.py`. Default is a read-only dry run that
 prints the plan. With `apply` it writes only into an editable draft (state PREPARE_FOR_SUBMISSION):
 
 * creates the 0.4.1 draft only if no draft exists; another draft or a version in another state stops the run;
 * creates missing localizations (en-US, de-DE) and fills only EMPTY remote fields; a differing remote text is a conflict and is kept;
-* selects build 13 only if exactly one VALID build exists and none is selected yet;
+* selects the uploaded build (14 for 0.4.1) only if exactly one VALID build exists and none is selected yet;
 * uploads screenshots only into an empty set; sets with screenshots are left alone.
 
 Refused by the client itself (tested): DELETE, review submissions, beta groups/testers, prices, age rating, availability, release
@@ -45,11 +45,24 @@ requests, builds. No IPA is uploaded. The screenshots must come from a successfu
 API). The key is written to a 0600 temp file, signed with `openssl` (never an argument), removed on exit; only a 10-minute JWT is sent
 to `api.appstoreconnect.apple.com`; screenshot bytes go to Apple's upload URLs without the Authorization header.
 
-**Access that exists** (names only, nothing read): environment `ios-signing` holds the secret `IOS_ASC_KEY_P8_BASE64` and the
-variables `IOS_ASC_KEY_ID`, `IOS_ASC_ISSUER_ID`. The key can only be used inside an approved workflow job; there is no host access
-(no `xcrun`, `asc`, `fastlane` on this machine). **Unknown:** the role of that key. docs/IOS_RELEASE.md says Developer suffices for
-the upload; editing metadata, selecting a build and uploading screenshots normally needs App Manager. The dry run will show it
-(HTTP 403 with the missing right). **Screenshot types, checked against Apple's published OpenAPI specification 4.6.1** (downloaded read-only, no account): the enum
+**Access (separate environment, decided by the owner):** the draft sync runs in its own environment `ios-store` with a
+dedicated team API key of role **App Manager**. The existing `ios-signing` environment (Developer key, signing material, IPA
+workflow `ios-appstore.yml`) is not changed and not referenced by the sync. The environment holds the secret `IOS_ASC_KEY_P8_BASE64` (the
+base64-encoded .p8 file, same format as in `ios-signing`) and the variables `IOS_ASC_KEY_ID`, `IOS_ASC_ISSUER_ID`. The job decodes the secret
+with `base64 -d` into a 0600 temp file, unsets the variable right after, and deletes the file on exit. Nothing is echoed; the job
+fails closed if any of the three values is empty. No host access (no `xcrun`, `asc`, `fastlane` on this machine).
+
+**Owner steps (GitHub UI, once):**
+1. Apple: App Store Connect -> Users and Access -> Integrations -> Team Keys: create a key with role App Manager; download the .p8 once.
+2. GitHub: Settings -> Environments -> New environment `ios-store`.
+3. Required reviewers: the owner. Deployment branches: selected branches, only `main`. Leave "prevent self-review" off if the owner is the only reviewer.
+4. Environment variables: `IOS_ASC_KEY_ID` (key id), `IOS_ASC_ISSUER_ID` (issuer id).
+5. Environment secret `IOS_ASC_KEY_P8_BASE64`: the base64 of the .p8 file (same encoding as the existing secret in `ios-signing`).
+6. Do not change the secrets in `ios-signing`. Run the sync first as a dry run (`apply` off), then with `apply`.
+Pull requests cannot reach the key: the workflow has only a `workflow_dispatch` trigger, the job requires `refs/heads/main`, and the
+environment allows only `main` with owner approval. Store writes happen only with `apply` set to true.
+
+**Screenshot types, checked against Apple's published OpenAPI specification 4.6.1** (downloaded read-only, no account): the enum
 `ScreenshotDisplayType` has `APP_IPHONE_67` and `APP_IPAD_PRO_3GEN_129` and no separate 6.9" type, so the 6.9" pictures (1320x2868)
 go into `APP_IPHONE_67` and the 13" iPad pictures (2064x2752) into `APP_IPAD_PRO_3GEN_129`. The attribute names used for
 localizations (`description`, `keywords`, `promotionalText`, `supportUrl`, `marketingUrl`, `whatsNew`; `name`, `subtitle`,
@@ -64,8 +77,7 @@ drafts, or a version in another state with the target string, stop the run.
 **URLs:** support and privacy URLs go into `supportUrl` (version localization) and `privacyPolicyUrl` (app info localization); they
 must be https. The four URLs of the texts answered HTTP 200 on 2026-12-26.
 
-Owner decision: the sync uses `ios-signing` because it already holds the key. A separate environment holding only the ASC key would
-keep the signing certificate out of reach of this job (the job references only the ASC secrets, but the environment owns more).
+Owner decision (made): separate environment `ios-store` with its own App Manager key; the signing certificate stays out of reach of this job.
 
 ## 4. Export compliance facts (no declaration made)
 
