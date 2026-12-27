@@ -77,12 +77,14 @@ def transport(method: str, url: str, headers: dict, body: bytes | None):
 
 
 class Client:
+    allowed = ALLOWED  # a tool with another scope subclasses this with its own list
+
     def __init__(self, token: str, send=transport, apply: bool = False):
         self._token, self._send, self.apply = token, send, apply
         self.draft_id = None  # set by preconditions(): the only version that may be written
 
     def _request(self, method: str, path: str, body=None):
-        if not any(re.fullmatch(p, path) for p in ALLOWED.get(method, ())):
+        if not any(re.fullmatch(p, path) for p in self.allowed.get(method, ())):
             raise CheckError("nicht erlaubte Anfrage")
         if method != "GET" and not self.apply:
             raise CheckError("Schreibzugriff im Probelauf")
