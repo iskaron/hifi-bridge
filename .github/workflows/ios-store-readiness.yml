@@ -1,0 +1,39 @@
+name: iOS App Store readiness check
+# READ ONLY: app/tool/asc_ready.py can only send GET requests. Nothing is written, uploaded, submitted or published.
+# Manual, only on main, in the protected environment ios-store; the key is not available to pull requests.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-store-readiness
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    environment: ios-store
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read-only readiness check
+        env:
+          ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ vars.IOS_ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.IOS_ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_BASE64:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
+          key=$(mktemp "$RUNNER_TEMP/asc.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_BASE64" | base64 -d > "$key"
+          unset ASC_KEY_BASE64
+          ASC_KEY_FILE="$key" python3 app/tool/asc_ready.py --bundle-id net.cativa.apps.hifiBridge --pubspec app/pubspec.yaml
