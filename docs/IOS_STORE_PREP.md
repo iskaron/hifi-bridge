@@ -79,6 +79,21 @@ must be https. The four URLs of the texts answered HTTP 200 on 2026-12-26.
 
 Owner decision (made): separate environment `ios-store` with its own App Manager key; the signing certificate stays out of reach of this job.
 
+## 3a. Readiness check (read only)
+
+Actions -> **iOS App Store readiness check** -> branch `main` -> Run, then approve `ios-store`. It takes version and build from
+`app/pubspec.yaml`, can only send GET requests to fixed paths on `api.appstoreconnect.apple.com` (`app/tool/asc_ready.py`) and
+writes a German step summary. Each point is `OK`, `FEHLT`, `UNGEPRÜFT` (no permission, HTTP error, unexpected or multi-page
+answer, screenshots still processing) or `MANUELL`. The job fails on `FEHLT` or `UNGEPRÜFT`. A green run is **not** a promise that
+the app can be submitted: the privacy questionnaire ("App Privacy"), agreements/tax/banking, DSA trader status and the truth of
+texts and screenshots are always manual. Remote texts, personal data and responses are never printed.
+
+Checked: app for the bundle ID, content rights, version as editable draft, copyright, build valid and selected, encryption answer,
+DE/EN description, keywords, support URL, name, privacy URL, processed iPhone 6.9" and iPad 13" screenshots, review contact and
+demo instructions, age rating, primary category, price, territories. **Not verified against Apple:** the endpoint and attribute
+names were written from knowledge of the API and tested only against an in-memory fake; a wrong one shows up as `UNGEPRÜFT` or
+`FEHLT` in the first real run.
+
 ## 4. Export compliance facts (no declaration made)
 
 For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is **not set** in `app/ios/Runner/Info.plist`.
