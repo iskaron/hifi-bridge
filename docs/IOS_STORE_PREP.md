@@ -101,9 +101,10 @@ Actions -> **iOS App Store draft completion** -> branch `main`, `apply` off firs
 any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMISSION` or the build differs.
 
 * primary category Music, only if none is set;
-* review information: notes from `store/ios/review/notes_en.txt`, `demoAccountRequired` false, contact name, and e-mail and phone
-  from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`). Each
-  missing secret is skipped on its own. Only empty fields are filled;
+* review information: notes from `store/ios/review/notes_en.txt`, `demoAccountRequired` false, and the contact (name, e-mail,
+  phone) from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`).
+  The contact is sent only when both secrets are present and well formed; otherwise all contact fields stay untouched and the notes
+  are still written. Only empty fields are filled;
 * price free (base territory DEU, the single 0 EUR price point), only if the app has no price schedule at all. If Apple already
   returns a schedule, even without prices, it is left alone and reported: set the price in App Store Connect then.
 

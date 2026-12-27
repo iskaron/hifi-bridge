@@ -1,4 +1,4 @@
-Hi-Fi Bridge is the companion app of a Bluetooth audio appliance (a Raspberry Pi). You do not need the device, an account or a network to review it: the app has a complete offline demo mode. No sign-in or developer account exists, so no demo account is provided.
+Hi-Fi Bridge is the companion app of a Bluetooth audio appliance (a Raspberry Pi). Tap "Try without a bridge" to explore the app offline with simulated devices. The demo needs no login. In normal use, owners authenticate directly to their own hardware. There is no developer-hosted user account service.
 
 How to review:
 1. Open the app. The start screen says "No bridge yet".
@@ -11,4 +11,4 @@ How to review:
 - System: simulated load, temperature, memory and uptime.
 5. Tap "Exit demo" in the banner at any time.
 
-Everything in the demo is simulated and held in memory. It performs no network access or device discovery, stores nothing, asks for no permission and accepts no password; password fields are disabled. Please do not enter a real password. Real operation needs a real Hi-Fi Bridge device on the local network.
+Everything in the demo is simulated and held in memory. The demo does no real Bluetooth pairing, no real audio playback and no real firmware installation. It performs no network access or device discovery, stores nothing, asks for no permission and accepts no password; password fields are disabled. Please do not enter a real password. Real operation needs a real Hi-Fi Bridge device on the local network.

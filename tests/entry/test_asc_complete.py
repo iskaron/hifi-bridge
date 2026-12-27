@@ -123,14 +123,21 @@ def test_existing_values_are_never_overwritten():
     assert SECRET not in tool.summary(out, True)
 
 
-@pytest.mark.parametrize("env,field", [({"IOS_REVIEW_PHONE": PHONE}, "contactEmail"),
-                                       ({"IOS_REVIEW_EMAIL": MAIL}, "contactPhone"), ({}, "contactEmail")])
-def test_each_missing_contact_is_skipped_on_its_own(env, field):
-    fake = Fake()
+@pytest.mark.parametrize("env", [{}, {"IOS_REVIEW_PHONE": PHONE}, {"IOS_REVIEW_EMAIL": MAIL},
+                                 {"IOS_REVIEW_EMAIL": "  ", "IOS_REVIEW_PHONE": ""},
+                                 {"IOS_REVIEW_EMAIL": MAIL, "IOS_REVIEW_PHONE": "000"}])
+@pytest.mark.parametrize("detail", [None, {"contactFirstName": SECRET}])
+def test_without_both_contact_secrets_no_contact_field_is_sent_but_notes_are(env, detail):
+    fake = Fake(detail=detail)
     out = run(fake, apply=True, env=env)
-    sent = fake.writes[1][2]["data"]["attributes"]
-    assert field not in sent and sent["notes"] == NOTES
-    assert lines(out, "ÜBERSPRUNGEN") and not lines(out, "FEHLER")
+    sent = next(d for _, p, d in fake.writes if p.startswith("/v1/appStoreReviewDetails"))["data"]["attributes"]
+    assert sent == {"notes": NOTES, "demoAccountRequired": False}
+    assert any("unvollständig" in t for t in lines(out, "ÜBERSPRUNGEN")) and not lines(out, "FEHLER")
+
+
+def test_dry_run_without_contact_secrets_plans_only_notes_and_demo_flag():
+    out = run(Fake(), env={})
+    assert "Review-Informationen ergänzen: demoAccountRequired, notes" in lines(out, "GEPLANT")
 
 
 @pytest.mark.parametrize("change", [
@@ -220,6 +227,15 @@ def test_main_exit_codes_and_no_leak(tmp_path, monkeypatch, capsys):
     seen = capsys.readouterr()
     everything = seen.out + seen.err + (tmp_path / "s.md").read_text()
     assert SECRET not in everything and MAIL not in everything and PHONE not in everything
+
+
+def test_review_notes_state_login_and_demo_limits_correctly():
+    for sentence in ('Tap "Try without a bridge" to explore the app offline with simulated devices.', "The demo needs no login.",
+                     "In normal use, owners authenticate directly to their own hardware.",
+                     "There is no developer-hosted user account service.",
+                     "no real Bluetooth pairing, no real audio playback and no real firmware installation"):
+        assert sentence in NOTES, sentence
+    assert "No sign-in" not in NOTES and "complete offline demo" not in NOTES
 
 
 def test_review_notes_describe_the_demo_and_hold_no_personal_data():

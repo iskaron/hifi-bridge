@@ -171,17 +171,23 @@ def step_category(c: Client, out: Report, app_id: str):
 
 
 def contact_values(out: Report, env) -> dict:
-    values = dict(CONTACT_NAME)
+    """The whole contact (name, e-mail, phone) or nothing: a partial contact is never sent."""
+    values, complete = dict(CONTACT_NAME), True
     for var, field, label, pattern in (
             ("IOS_REVIEW_EMAIL", "contactEmail", "E-Mail", r"[^@\s]+@[^@\s]+\.[^@\s]+"),
             ("IOS_REVIEW_PHONE", "contactPhone", "Telefon", r"\+[0-9][0-9 ()-]{5,30}")):
         value = env.get(var, "").strip()
         if not value:
             out.add("ÜBERSPRUNGEN", f"Review-Kontakt {label}: {var} nicht hinterlegt")
+            complete = False
         elif not re.fullmatch(pattern, value):
-            out.add("KONFLIKT", f"Review-Kontakt {label}: {var} hat eine ungültige Form, nicht gesendet")
+            out.add("KONFLIKT", f"Review-Kontakt {label}: {var} hat eine ungültige Form")
+            complete = False
         else:
             values[field] = value
+    if not complete:
+        out.add("ÜBERSPRUNGEN", "Review-Kontakt: unvollständig, Name, E-Mail und Telefon bleiben unverändert")
+        return {}
     return values
 
 
