@@ -94,6 +94,23 @@ demo instructions, age rating, primary category, price, territories. **Not verif
 names were written from knowledge of the API and tested only against an in-memory fake; a wrong one shows up as `UNGEPRÜFT` or
 `FEHLT` in the first real run.
 
+## 3b. Draft completion (dry run by default)
+
+Actions -> **iOS App Store draft completion** -> branch `main`, `apply` off first, then approve `ios-store`
+(`app/tool/asc_complete.py`). Fixed scope: `net.cativa.apps.hifiBridge`, iOS draft 0.4.1 with build 14 selected. It stops before
+any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMISSION` or the build differs.
+
+* primary category Music, only if none is set;
+* review information: notes from `store/ios/review/notes_en.txt`, `demoAccountRequired` false, contact name, and e-mail and phone
+  from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`). Each
+  missing secret is skipped on its own. Only empty fields are filled;
+* price free (base territory DEU, the single 0 EUR price point), only if the app has no price schedule at all. If Apple already
+  returns a schedule, even without prices, it is left alone and reported: set the price in App Store Connect then.
+
+Every write is read back. No values are printed. Not touched: privacy answers, content rights, export compliance, age rating,
+copyright, availability, submission. The request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**
+(tests use an in-memory fake).
+
 ## 4. Export compliance facts (no declaration made)
 
 For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is **not set** in `app/ios/Runner/Info.plist`.
