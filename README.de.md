@@ -13,7 +13,7 @@
 **develop** [![CI auf develop](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml?query=branch%3Adevelop)
 
 [![Lizenz AGPL-3.0-only](https://img.shields.io/badge/lizenz-AGPL--3.0--only-blue)](LICENSE)
-[![Plattform Raspberry Pi 3 B+ und Android](https://img.shields.io/badge/plattform-Raspberry%20Pi%203%20B%2B%20%C2%B7%20Android-lightgrey)](#hardware)
+[![Plattform Raspberry Pi 3 B+](https://img.shields.io/badge/plattform-Raspberry%20Pi%203%20B%2B-lightgrey)](#hardware)
 [![Status Beta](https://img.shields.io/badge/status-beta-orange)](#stand)
 
 </div>
@@ -27,7 +27,7 @@
 
 Ein Gast schaltet Bluetooth am Handy ein, wählt Ihre Bridge, verbindet sich und drückt Play. Für den Gast ist die Bridge ein gewöhnlicher
 Bluetooth-Lautsprecher. Dahinter macht sie aus dem Ton einen Live-Stream und spielt ihn auf **einem** Ziel ab, einem Player oder einer
-Sync-Gruppe auf Ihrem [Lyrion Music Server](https://lyrion.org/) oder einem UPnP/DLNA-Renderer. Über Weboberfläche und Android-App
+Sync-Gruppe auf Ihrem [Lyrion Music Server](https://lyrion.org/) oder einem UPnP/DLNA-Renderer. Über die Weboberfläche oder die optionale Begleit-App
 bestimmen Sie, wer abspielen darf, welche Handys gekoppelt sind und welches Ziel gilt.
 
 ## Galerie
@@ -74,12 +74,13 @@ aufgenommen ([Einzelheiten](docs/gallery/README.md)). Die Web-Screenshots sind d
 |---|---|---|
 | Image für Raspberry Pi 3 B+ | Echtes Gerät, ein Exemplar. Geflasht, eingerichtet, mehrfach aktualisiert, MP3 minutenlang gehört | Rollback, Stromausfall, WLAN und Hotspot, Werksreset, Langzeitbetrieb |
 | Pi Zero 2 W und Pi 4 | Images gebaut | Nie gestartet |
-| Handy als Tonquelle | Ein Android-Pixel, mehrere Minuten Musik | Andere Android-Handys, iPhone ohne Ergebnis |
+| Handy als Tonquelle | Ein Android-Pixel, mehrere Minuten Musik | Andere Android-Geräte und iPhones noch nicht verifiziert |
 | Lyrion-Server und Player | Server 9.1.2 und Squeezelite in Docker, echter Server mit zwei Squeezelite-ESP32-Playern in einer Sync-Gruppe | WAV spielte auf den ESP32-Playern nicht, Ursache unbekannt. Andere Player ungetestet |
 | Multiroom, strenger Gleichlauf | | Im früheren Test auf Raspberry Pi OS nicht bestanden, Sync-Gruppen konnten sekundenlang verstummen |
 | UPnP/DLNA-Renderer | Simulierter Renderer in Docker | Kein echter Renderer ausprobiert |
 | Home Assistant und MQTT | Home Assistant in Docker | Eine echte Installation |
-| Android-App 0.4.1 | Flutter-Tests mit simulierter Bridge, Widgets der App 0.3.x auf einem echten Pixel (vom Projektinhaber gemeldet) | 0.4.1 auf einem echten Handy, iOS nie kompiliert |
+| Android-App 0.4.1 | Flutter-Tests mit simulierter Bridge, Widgets der App 0.3.x auf einem echten Pixel (vom Projektinhaber gemeldet) | 0.4.1 auf einem echten Handy |
+| iOS-App 0.4.1 | Build 14 in App Store Connect hochgeladen | Praxistest mit iPhone und echter Bridge |
 | Weboberfläche | Chromium und WebKit ohne Fenster | Firefox, Safari, echte mobile Browser |
 | Flash-Tool | Linux, Windows und beide Mac-Architekturen mit simulierten Karten | Schreibtest der Beta auf echten Karten |
 
@@ -87,13 +88,15 @@ Mehr in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md) und [docs/HARDWARE_GATE_CHECK
 
 ## Hardware
 
-Referenzplatine ist der **Raspberry Pi 3 B+** mit Netzteil, microSD-Karte (empfohlen 16 GB) und Ethernet für den ersten Start. Dazu kommen
-ein Lyrion Media Server mit mindestens einem Player oder ein UPnP/DLNA-Renderer im selben Netzwerk, ein Handy mit Bluetooth als Tonquelle
-(bisher nur Android) und für die App ein Android-Handy.
+* **Bridge** – Raspberry Pi 3 B+ mit Netzteil, microSD-Karte (empfohlen 16 GB) und Ethernet für den ersten Start.
+* **Wiedergabe** – Im selben Netzwerk wie die Bridge brauchen Sie entweder einen Lyrion Media Server mit mindestens einem Player oder einen UPnP/DLNA-Renderer.
+* **Tonquelle** – Ein Smartphone, das Musik über Bluetooth (A2DP) sendet. Gäste koppeln es wie mit einem Bluetooth-Lautsprecher und spielen Musik in ihrer gewohnten App ab.
+
+Für die Einrichtung und Verwaltung genügt die Weboberfläche. Ein Android-Handy ist dafür nicht erforderlich.
 
 ## Schnellstart
 
-[Installation auf dem Raspberry Pi 3 B+](#installation) · Die Android-App ist optional.
+[Installation auf dem Raspberry Pi 3 B+](#installation) · [Optionale Android-App bei Google Play](https://play.google.com/store/apps/details?id=net.cativa.apps.hifi_bridge)
 
 ### Auf dem eigenen Rechner ausprobieren
 
@@ -156,7 +159,7 @@ Home Assistant.
 * Vier Reiter (Übersicht, Telefone, Einstellungen, System), mehrere Bridges, Deutsch und Englisch, hell und dunkel.
 * **Widgets** für die Wiedergabe-Freigabe, den Status, den laufenden Titel und eine Bluetooth-Taste für dieses Handy. Sie aktualisieren
   sich beim Antippen und höchstens alle 30 Minuten. Die Bluetooth-Taste braucht Android 17 oder neuer.
-* Die App ist im internen Test bei Google Play. [Build-Anleitung](app/README.md) (Englisch).
+* [Android-App bei Google Play herunterladen](https://play.google.com/store/apps/details?id=net.cativa.apps.hifi_bridge). [Build-Anleitung](app/README.md) (Englisch).
 
 ## Sicherheit und Datenschutz
 
