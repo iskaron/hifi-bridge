@@ -1,3 +1,4 @@
+import '../demo/demo_mode.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -387,6 +388,7 @@ class _BridgeSettingsScreenState extends State<BridgeSettingsScreen> {
                     key: const Key('proxyPassword'),
                     controller: _password,
                     obscureText: true,
+                    enabled: !DemoMode.active,
                     autocorrect: false,
                     enableSuggestions: false,
                     decoration: InputDecoration(

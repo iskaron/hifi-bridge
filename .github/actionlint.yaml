@@ -1,5 +1,6 @@
-# actionlint 1.7.7 (scripts/run_static.sh) predates the GitHub-hosted label `macos-15-intel` (listed in actions/runner-images, 2026-11).
-# Declaring it here only silences the unknown-label check; it is NOT a self-hosted runner (none may ever be attached, ci.yml header).
+# actionlint 1.7.7 (scripts/run_static.sh) predates the GitHub-hosted labels `macos-15-intel` and `macos-26` (listed in actions/runner-images, 2026-11).
+# These are GitHub-hosted labels, NOT self-hosted runners (none may ever be attached, ci.yml header).
 self-hosted-runner:
   labels:
     - macos-15-intel
+    - macos-26

@@ -11,6 +11,7 @@ class Services {
     required this.gateway,
     required this.widgets,
     this.now = DateTime.now,
+    this.demo = false,
   });
 
   final BridgeStore store;
@@ -18,4 +19,7 @@ class Services {
   final BridgeGateway gateway;
   final WidgetSync widgets;
   final DateTime Function() now;
+
+  /// True only for the in-memory demo (lib/src/demo): the screens then show that nothing is real.
+  final bool demo;
 }

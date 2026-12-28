@@ -145,3 +145,147 @@ def test_android_apk_release_is_manual_and_separates_signing_from_publication():
     assert "--prerelease --latest=false" in str(jobs["publish"])
     gradle = (ROOT / "app/android/app/build.gradle.kts").read_text()
     assert "signingConfig = null" in gradle and 'signingConfig = signingConfigs.getByName("debug")' not in gradle
+
+
+def test_google_play_first_bundle_cannot_publish():
+    doc = load(WF_DIR / "google-play.yml")
+    assert set(doc["on"]) == {"workflow_dispatch"}
+    mode = doc["on"]["workflow_dispatch"]["inputs"]["mode"]
+    assert mode["default"] == "bundle" and mode["options"] == ["bundle", "internal", "download"]
+    jobs = doc["jobs"]
+    assert set(jobs) == {"build", "sign", "play"}
+    assert all("github.ref == 'refs/heads/main'" in job["if"] for job in jobs.values())
+    assert "secrets." not in str(jobs["build"]) and "environment" not in jobs["build"]
+    assert "flutter build appbundle --release" in str(jobs["build"])
+    sign = jobs["sign"]
+    assert sign["needs"] == "build" and sign["environment"] == "google-play"
+    assert "inputs.mode == 'bundle'" in sign["if"]
+    assert "actions/checkout" not in str(sign) and "--network none" in str(sign)
+    assert "jarsigner -verify -strict" in str(sign)
+    for job in (jobs["build"], sign):
+        assert "permissions" not in job
+        assert "google-github-actions" not in str(job) and "play.sh" not in str(job)
+    play = jobs["play"]
+    assert play["environment"] == "google-play"
+    assert play["permissions"] == {"contents": "read", "actions": "read", "id-token": "write"}
+    assert "secrets." not in str(play)
+    assert "bundle" not in play["if"] and "inputs.mode == 'internal' && needs.sign.result == 'success'" in play["if"]
+    assert "inputs.mode == 'download' && needs.sign.result == 'skipped'" in play["if"]
+    script = (ROOT / "app/tool/play.sh").read_text()
+    assert "/tracks/internal" in script and "production" not in script
+    assert "generatedUniversalApk" in script and "apksigner" in script
+
+
+def test_ios_export_requires_main_and_protected_environment():
+    unsigned = load(WF_DIR / "ios.yml")
+    assert "secrets." not in str(unsigned)
+    assert "--no-codesign" in str(unsigned)
+    workflow = load(WF_DIR / "ios-appstore.yml")
+    assert list(workflow["on"]) == ["workflow_dispatch"]
+    assert list(workflow["jobs"]) == ["sign"]
+    job = workflow["jobs"]["sign"]
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert job["environment"] == "ios-signing"
+    assert "permissions" not in job
+    scoped = [step for step in steps(job) if "secrets." in str(step)]
+    assert workflow["on"]["workflow_dispatch"]["inputs"]["upload"]["default"] is False
+    assert len(scoped) == 2
+    assert scoped[0]["run"] == "bash tool/ios_sign.sh prepare"
+    assert set(scoped[0]["env"]) == {"DIST_P12", "DIST_PASSWORD", "STORE_PROFILE"}
+    assert any(step.get("if") == "always()" and step.get("run") == "bash tool/ios_sign.sh cleanup"
+               for step in steps(job))
+    assert steps(job)[-2]["with"]["path"] == "app/build/ios/verified/"
+    assert scoped[1] == steps(job)[-1] and scoped[1]["if"] == "inputs.upload"
+    assert set(scoped[1]["env"]) == {"ASC_KEY_BASE64", "ASC_KEY_ID", "ASC_ISSUER"}
+    script = scoped[1]["run"]
+    assert script.index("shasum") < script.index("--validate-app") < script.index("--upload-app")
+    assert "trap " in script and "unset ASC_KEY_BASE64" in script
+    assert '"destination": "export"' in (ROOT / "app/tool/ios_profile.py").read_text()
+
+
+def test_store_screenshots_are_secret_free_manual_and_leave_the_release_project_alone():
+    wf = load(WF_DIR / "ios-store-screenshots.yml")
+    assert list(wf["on"]) == ["workflow_dispatch"] and wf["permissions"] == {"contents": "read"}
+    text = (WF_DIR / "ios-store-screenshots.yml").read_text()
+    job = wf["jobs"]["screenshots"]
+    assert job["if"] == "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/ios-screenshots-no-drive'"
+    assert "environment" not in job
+    assert "secrets." not in text and "vars." not in text and "altool" not in text and "codesign" not in text
+    assert "persist-credentials: false" in text
+    # integration_test is added to a COPY; the release project (pubspec, lock file) is never edited in place
+    assert 'cp -R app "$copy"' in text and "pub add" in text
+    assert text.index('cp -R app "$copy"') < text.index("pub add") and 'cd "$copy"' in text
+    assert "iPhone 17 Pro Max" in text and "iPad Pro 13-inch (M5)" in text
+    assert "1320 2868" in text and "2064 2752" in text
+    # no flutter drive / VM service (it hung in CI): one simulator build, simctl install + plain launch, files read from the container
+    assert "flutter drive" not in text and "--wait-for-debugger" not in text and "test_driver" not in text
+    assert "flutter build ios --simulator --debug" in text and "-t integration_test/store_screenshots_test.dart" in text
+    assert "simctl install" in text and "simctl launch --terminate-running-process" in text and "get_app_container" in text
+    assert "FLTEnableVMServicePublication bool false" in text and "IntegrationTestPlugin" in text
+    assert "bounded()" in text and "timeout-minutes" in text and "simctl io" in text and "if: always()" in text
+    assert not (ROOT / "store/ios/screenshots/test_driver").exists()
+    shots = (ROOT / "store/ios/screenshots/integration_test/store_screenshots_test.dart").read_text()
+    assert "binding.takeScreenshot" in shots or ".takeScreenshot(" in shots
+    assert "Platform.environment['SHOT_DIR']" in shots and "Directory.systemTemp.path}/shots" in shots and "debugPrint(" in shots
+    assert "Platform.environment['HOME']" not in shots and "/ready" in shots
+    assert "semanticsEnabledTestValue = false" in shots and shots.index("pumpWidget(const SizedBox())") < shots.index("/ready")
+    # one path: looked up after install and BEFORE the launch, handed to the app, read by the host
+    assert 'shots="$data/tmp/shots"' in text and "SIMCTL_CHILD_SHOT_DIR=\"$shots\"" in text
+    assert text.index("get_app_container") < text.index('shots="$data/tmp/shots"') < text.index("SIMCTL_CHILD_SHOT_DIR") < text.index('-e "$shots/ready"')
+    assert "Documents/shots" not in text
+    assert "bounded 600 xcrun simctl bootstatus" in text and "bounded 180 env SIMCTL_CHILD_SHOT_DIR" in text
+    assert '|| rc=1' not in text and 'echo "iphone-69 FAILED"' in text and "no app container" in text and "re-verify" in text
+    assert "/failed" in shots and "NavigationRail" in shots and "'tab-${t.name}'" in shots
+    assert 'test "$unique" -eq 5' in text
+    for line in re.findall(r"uses: (\S+)", text):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
+
+
+def test_store_draft_sync_is_protected_dry_by_default_and_never_submits():
+    wf = load(WF_DIR / "ios-store-sync.yml")
+    assert list(wf["on"]) == ["workflow_dispatch"]
+    assert wf["on"]["workflow_dispatch"]["inputs"]["apply"]["default"] is False
+    assert wf["permissions"] == {"contents": "read"}
+    job = wf["jobs"]["sync"]
+    assert job["permissions"] == {"contents": "read", "actions": "read"}      # only to read the screenshot run and artifact
+    assert job["if"] == "github.ref == 'refs/heads/main'" and job["environment"] == "ios-store"
+    text = (WF_DIR / "ios-store-sync.yml").read_text()
+    scoped = [s for s in steps(job) if "secrets." in str(s)]
+    assert len(scoped) == 1 and set(scoped[0]["env"]) == {"ASC_KEY_BASE64", "ASC_KEY_ID", "ASC_ISSUER_ID", "APPLY"}
+    assert scoped[0]["env"]["ASC_KEY_BASE64"] == "${{ secrets.IOS_ASC_KEY_P8_BASE64 }}"
+    assert scoped[0]["env"]["ASC_KEY_ID"] == "${{ vars.IOS_ASC_KEY_ID }}" and scoped[0]["env"]["ASC_ISSUER_ID"] == "${{ vars.IOS_ASC_ISSUER_ID }}"
+    script = scoped[0]["run"]
+    assert "trap 'rm -f \"$key\"' EXIT" in script and "unset ASC_KEY_BASE64" in script and "umask 077" in script
+    # same decode and temp-key safety as the IPA workflow: base64 secret, decoded to a 0600 temp file, unset right after, no tracing
+    assert "printf '%s' \"$ASC_KEY_BASE64\" | base64 -d > \"$key\"" in script and "set -x" not in text
+    assert script.index("base64 -d") < script.index("unset ASC_KEY_BASE64") < script.index("asc_sync.py")
+    # the draft sync names its own environment and not the signing one
+    assert "ios-signing" not in text
+    assert 'if [ "$APPLY" = true ]' in script
+    # the screenshots must come from a successful screenshot run on main, not from an arbitrary artifact
+    assert "ios-store-screenshots.yml main success workflow_dispatch" in text
+    for forbidden in ("pull_request", "altool", "IOS_DISTRIBUTION", "IOS_APPSTORE_PROFILE", "reviewSubmissions", "upload-app"):
+        assert forbidden not in text, forbidden
+    for line in re.findall(r"uses: (\S+)", text):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
+
+
+def test_the_sync_tool_has_no_publish_or_delete_capability():
+    src = (ROOT / "app/tool/asc_sync.py").read_text()
+    forbidden = re.search(r"FORBIDDEN_PATHS = \((.*?)\)\n", src, re.S).group(1)
+    for fragment in ("reviewSubmission", "appStoreVersionSubmission", "betaGroup", "betaTester", "appPrice", "ageRating",
+                     "releaseRequest", "buildUpload"):
+        assert f'"{fragment}' in forbidden, fragment
+    assert 'method == "DELETE"' in src
+    # every write the tool can make goes to one of these resources and to no other
+    written = set(re.findall(r'c\.call\("(?:POST|PATCH)", f?"/v1/(\w+)', src))
+    assert written == {"appStoreVersions", "appScreenshotSets", "appScreenshots"}
+    assert set(re.findall(r'f"/v1/(\w+)/\{[^}]+\}(?:/relationships/build)?",\s*$', src, re.M)) <= {"appStoreVersions", "appScreenshots"}
+
+
+def test_ipa_workflow_keeps_the_signing_environment_and_the_draft_sync_uses_its_own():
+    ipa = (WF_DIR / "ios-appstore.yml").read_text()
+    assert "environment: ios-signing" in ipa and "IOS_ASC_KEY_P8_BASE64" in ipa and "ios-store" not in ipa
+    sync = load(WF_DIR / "ios-store-sync.yml")
+    assert sync["jobs"]["sync"]["environment"] == "ios-store"
+    assert list(sync["on"]) == ["workflow_dispatch"]  # no pull_request trigger: a PR cannot reach the environment secrets

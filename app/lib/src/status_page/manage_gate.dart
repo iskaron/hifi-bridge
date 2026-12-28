@@ -3,6 +3,7 @@
 /// The password is only typed here: it is sent once to the pinned bridge, never stored, never logged, and the field is cleared.
 library;
 
+import '../demo/demo_mode.dart';
 import 'package:flutter/material.dart';
 
 import '../target/manage_api.dart';
@@ -51,7 +52,8 @@ class _ManageGateState extends State<ManageGate> {
   }
 
   Future<void> _unlock(WebLook look) async {
-    final typed = _password.text;
+    // The demo asks for nothing: a fixed placeholder goes to the simulated gateway, which ignores it.
+    final typed = DemoMode.active ? 'demo' : _password.text;
     if (typed.isEmpty || _busy) return;
     // The password only proves who asks; the owner decides separately that this phone may manage the bridge.
     if (!await askConfirm(context, look.l('manage.confirm'))) return;
@@ -82,13 +84,16 @@ class _ManageGateState extends State<ManageGate> {
           look.l(widget.compact ? 'manage.hint' : 'manage.text'),
           style: look.help,
         ),
-        WebField(
-          key: const ValueKey('manage-password'),
-          label: look.l('manage.password'),
-          controller: _password,
-          secret: true,
-          onChanged: (_) => setState(() {}),
-        ),
+        if (DemoMode.active)
+          CssText(look.l('demo.manage'), style: look.help)
+        else
+          WebField(
+            key: const ValueKey('manage-password'),
+            label: look.l('manage.password'),
+            controller: _password,
+            secret: true,
+            onChanged: (_) => setState(() {}),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: .5 * rem),
@@ -108,7 +113,9 @@ class _ManageGateState extends State<ManageGate> {
             key: const ValueKey('manage-unlock'),
             kind: WebButtonKind.primary,
             label: _busy ? look.l('manage.working') : look.l('manage.button'),
-            onTap: _busy || _password.text.isEmpty ? null : () => _unlock(look),
+            onTap: _busy || (_password.text.isEmpty && !DemoMode.active)
+                ? null
+                : () => _unlock(look),
           ),
         ),
       ],

@@ -53,6 +53,9 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Exempt encryption only (TLS). Reassess when crypto code, dependencies or sales territories change: docs/IOS_STORE_PREP.md 4. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

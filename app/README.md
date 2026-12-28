@@ -4,7 +4,11 @@ Flutter app (Android, iOS) for the **owner** of one or more bridges, with Androi
 home screen widgets. It talks to each bridge over HTTPS: no cloud, no Home
 Assistant. Guests never need it. German and English, light and dark.
 
-Version 0.3.3 (not yet built; 0.3.2 is the last one tried). The owner confirmed on a real Pixel (Android 17) that the
+Version 0.4.1 (build 13). Open **⋮ → Privacy policy** before or after pairing.
+The English and German policy files in `legal/` ship with the app and also
+supply GitHub Pages. Website updates reach installed apps with the next build.
+
+The owner confirmed on a real Pixel (Android 17) that the
 Bluetooth setup now offers the bridge and that the widgets work; everything else
 under "Not verified" is still open.
 
@@ -159,7 +163,31 @@ Keystore keys, widgets and app tokens are separate. The app has no deep links.
 The 0.1.0 and 0.2.0 debug APKs used the production ID; the dev app does not
 update them, so add bridges again and remove the old app when done.
 
+## Google Play
+
+Run **Actions → Google Play → Run workflow** on `main`. All modes read the version and
+integer version code from `app/pubspec.yaml`. Review the commit before approving access
+to the protected `google-play` environment. No mode creates a GitHub Release.
+
+| Mode | Result |
+|---|---|
+| `bundle` (default) | Build and sign an AAB. No Google API call. Download the **play-bundle** workflow artifact within seven days, extract it, verify the AAB against SHA256SUMS and check upload-cert.sha256 against the SHA-256 digest of your DER upload certificate. For the first release upload just the signed .aab manually in Play Console. |
+| `internal` | After the first manual release, increment the version code and wait for green push CI. This mode signs a new AAB and commits a release to **all internal testers**. Avoid concurrent Play Console edits. Signing and Play access may require separate approvals. |
+| `download` | Fetch the current version code's universal APK after Play processing. Verify the Play certificate, package and version before offering a workflow artifact with checksums. Missing or ambiguous APKs fail the job. |
+
+Restrict the environment to main and require owner review. Set secrets `PLAY_UPLOAD_KEYSTORE_BASE64`
+(PKCS12) and `PLAY_UPLOAD_PASSWORD` (same password for key and store), plus variables
+`PLAY_UPLOAD_ALIAS` (`hifi-bridge`), `GCP_WORKLOAD_IDENTITY_PROVIDER` (full resource name) and
+`GCP_SERVICE_ACCOUNT` (email). Limit the OIDC provider to this repository, owner, workflow,
+branch and environment. Grant the service account read and testing release access to this app only.
+The upload certificate identifies uploads to Google. Play signs the APK installed by users.
+On Play signing key rotation review the public certificate pin in `tool/play.sh` before downloading again.
+
 ## Android APK releases
+
+**For Play-compatible updates use Google Play → download above. Never configure the Play
+upload key as the direct distribution key in the separate Android APK workflow.**
+
 
 Run **Actions → Android APK → Run workflow** on `main`. Leave **publish** off to test a
 universal release APK using a disposable key. This test never uploads an APK, uses the
@@ -265,8 +293,9 @@ Needs a bridge with firmware 0.3.9-dev or newer.
   phones are untried.
 * Not specifically checked on a device: the app-to-widget channel, the real
   Keystore, mDNS, battery behaviour.
-* iOS has **never been compiled** (needs macOS, Xcode and an Apple developer
-  team). There are no iOS widgets.
+* The [iOS workflow](../.github/workflows/ios.yml) checks an unsigned arm64
+  release build. Physical device behavior, TestFlight and App Review require
+  separate verification. There are no iOS widgets.
 * No test against a physical bridge or a real reverse proxy.
 * The test tone is not available in the app (the bridge offers it to the web session only; no token scope may play it): the app
   says so and names the classic web interface. The shared pages in the web build were run in Chromium only (desktop and mobile

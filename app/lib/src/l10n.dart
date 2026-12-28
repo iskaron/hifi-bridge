@@ -51,6 +51,16 @@ const Map<String, (String, String)> texts = {
     'Fügen Sie Ihre Hi-Fi Bridge hinzu. Das Telefon muss im selben Netzwerk sein.',
   ),
   'bridge.add': ('Add bridge', 'Bridge hinzufügen'),
+  'demo.try': ('Try without a bridge', 'Ohne Bridge ausprobieren'),
+  'demo.try.text': (
+    'See how the app works with a simulated bridge. Nothing is connected, sent or saved.',
+    'Sieh dir die App mit einer simulierten Bridge an. Nichts wird verbunden, gesendet oder gespeichert.',
+  ),
+  'demo.banner': (
+    'Demo mode: simulated bridge, nothing real is connected, sent or saved.',
+    'Demo-Modus: simulierte Bridge, nichts Echtes wird verbunden, gesendet oder gespeichert.',
+  ),
+  'demo.exit': ('Exit demo', 'Demo beenden'),
   'bridge.select': ('Choose bridge', 'Bridge wählen'),
   'bridge.settings': ('Edit connection', 'Verbindung bearbeiten'),
   'storage.error': (
@@ -328,6 +338,11 @@ const Map<String, (String, String)> texts = {
   'system.trust.leaf': ('Pinned certificate', 'Gepinntes Zertifikat'),
   'system.trust.system': ('Public certificate', 'Öffentliches Zertifikat'),
 
+  'privacy': ('Privacy policy', 'Datenschutzerklärung'),
+  'privacy.failed': (
+    'Could not open the privacy policy.',
+    'Die Datenschutzerklärung konnte nicht geöffnet werden.',
+  ),
   'settings.title': ('App settings', 'App-Einstellungen'),
   'settings.theme': ('Light or dark', 'Hell oder dunkel'),
   'settings.family': ('Theme', 'Design'),

@@ -1,0 +1,48 @@
+name: iOS App Store declarations
+# Enters the owner-approved content rights, export compliance and age rating answers only (app/tool/asc_declarations.py). Dry run by default.
+# Manual, only on main, in the protected environment ios-store; its secrets are not available to pull requests.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Write the approved answers (off = read-only dry run)
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-store-sync
+  cancel-in-progress: false
+
+jobs:
+  declare:
+    if: github.ref == 'refs/heads/main'
+    environment: ios-store
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Dry run or enter declarations
+        env:
+          ASC_KEY_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ vars.IOS_ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.IOS_ASC_ISSUER_ID }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ASC_KEY_BASE64:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}"
+          key=$(mktemp "$RUNNER_TEMP/asc.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_BASE64" | base64 -d > "$key"
+          unset ASC_KEY_BASE64
+          args=(--pubspec app/pubspec.yaml)
+          if [ "$APPLY" = true ]; then args+=(--apply); fi
+          ASC_KEY_FILE="$key" python3 app/tool/asc_declarations.py "${args[@]}"
