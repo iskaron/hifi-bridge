@@ -121,8 +121,8 @@ Die [Firmware für den Pi](https://github.com/iskaron/hifi-bridge/releases/tag/v
 | Rechner | Download | Installation |
 |---|---|---|
 | Windows 10/11 x64 | [`windows-x64-setup.exe`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-windows-x64-setup.exe) | Installer öffnen und dem Assistenten folgen. Die Windows-Beta ist unsigniert. SmartScreen kann warnen oder den Start blockieren. |
-| macOS 14.4+ mit Apple-Chip | [`macos-arm64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-arm64.dmg) | DMG öffnen und die App in „Programme“ ziehen. |
-| macOS 14.4+ mit Intel-Prozessor | [`macos-x86_64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-x86_64.dmg) | DMG öffnen und die App in „Programme“ ziehen. |
+| macOS 26+ mit Apple-Chip | [`macos-arm64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-arm64.dmg) | DMG öffnen und die App in „Programme“ ziehen. |
+| macOS 26+ mit Intel-Prozessor | [`macos-x86_64.dmg`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-macos-x86_64.dmg) | DMG öffnen und die App in „Programme“ ziehen. |
 | Linux x86_64 mit glibc ab 2.39 und `pkexec` | [`linux-x86_64.tar.gz`](https://github.com/iskaron/hifi-bridge/releases/download/flashtool-v0.1.0-beta.1/hifi-bridge-flash-0.1.0-beta.1-linux-x86_64.tar.gz) | Archiv entpacken, im entpackten Ordner `sudo sh install.sh` ausführen und anschließend `hifi-bridge-flash` ohne sudo starten. |
 
 **Vor der Installation** den SHA-256-Wert mit der Prüfsumme im selben Release vergleichen. Ersetzen Sie `DATEI` durch den Paketnamen.

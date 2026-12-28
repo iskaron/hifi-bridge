@@ -9,6 +9,10 @@ Entries name the commit that introduced them; the complete log is `git log`. Har
 
 ## [Unreleased]
 
+### Changed
+- Flash Tool: the minimum macOS version is 26.0 on Apple silicon and Intel (before: stated as 14.4). The PySide6 bindings in the
+  official wheels are built for macOS 26.0; no older Qt is used instead.
+
 ### Fixed
 - Flash Tool 0.1.0-beta.2: the macOS app verifies release downloads against the Mac's own system CA bundle, instead of failing with a
   missing local issuer certificate. TLS and manifest signature verification stay on.

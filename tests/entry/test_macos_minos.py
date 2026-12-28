@@ -37,3 +37,10 @@ def test_nothing_readable_is_a_failure(tmp_path):
 
 def test_the_build_script_runs_the_check_with_the_declared_minimum():
     assert 'check_minos.py" "$APP" "$HAVE"' in (MACOS / "build.sh").read_text()
+
+
+def test_the_declared_minimum_is_macos_26_in_the_bundle_and_in_both_readmes():
+    assert '"LSMinimumSystemVersion": "26.0"' in (ROOT / "flashtool/packaging/hifi-bridge-flash.spec").read_text()
+    for name, word in (("README.md", "on"), ("README.de.md", "mit")):
+        rows = [line for line in (ROOT / name).read_text(encoding="utf-8").splitlines() if line.startswith("| macOS ")]
+        assert len(rows) == 2 and all(line.startswith(f"| macOS 26+ {word} ") for line in rows)
