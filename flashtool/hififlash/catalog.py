@@ -3,8 +3,8 @@
 Official images are published as GitHub Release assets of ``iskaron/hifi-bridge``: for every image ``<base>`` (``hifi-bridge-<compatible>-
 <version>.img``) a release carries ``<base>`` or ``<base>.xz``/``<base>.gz``, ``<base>.manifest.json`` and ``<base>.manifest.json.sig``.
 The **source is transport only**: trust comes from the manifest signature (``keystore``), never from where the bytes came from. The source
-URL is configurable (a mirror or a test server speaking the same GitHub Releases JSON); the repository is private today, so the default
-source answers 404 and the GUI says so clearly (``SourceError.code``).
+URL is configurable (a mirror or a test server speaking the same GitHub Releases JSON); the default source is the public
+GitHub Releases API.
 
 Downloads stream into a cache directory as ``<name>.part`` and resume with an HTTP ``Range`` request (``If-Range`` with the ETag, so a
 changed file restarts from zero). Cancel keeps the partial file for a later resume. Everything that comes from the network is untrusted:
@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -32,6 +34,22 @@ IMAGE_SUFFIXES = ("", ".xz", ".gz")
 USER_AGENT = "hifi-bridge-flash"
 
 Opener = Callable[..., object]
+_MACOS_CA = "/etc/ssl/cert.pem" if sys.platform == "darwin" else None
+
+
+def release_context() -> ssl.SSLContext:
+    """Frozen Python may point at the build runner's OpenSSL directory instead of the user's Mac."""
+    context = ssl.create_default_context()
+    if _MACOS_CA and not (os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")) and os.path.isfile(_MACOS_CA):
+        context.load_verify_locations(cafile=_MACOS_CA)
+    return context
+
+
+def open_release(request, *, timeout):
+    """Use one TLS policy for the catalogue, manifests, signatures and streamed images, including redirects."""
+    check_url(request.full_url if isinstance(request, urllib.request.Request) else request)
+    handlers = [urllib.request.HTTPSHandler(context=release_context())] if _MACOS_CA else []
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
 
 
 class SourceError(Exception):
@@ -90,7 +108,7 @@ def _get(url: str, opener: Opener, timeout: float, limit: int, headers: dict | N
     return body
 
 
-def list_entries(source: str = DEFAULT_SOURCE, opener: Opener = urllib.request.urlopen, timeout: float = 20) -> list[Entry]:
+def list_entries(source: str = DEFAULT_SOURCE, opener: Opener = open_release, timeout: float = 20) -> list[Entry]:
     raw = _get(source, opener, timeout, MAX_JSON, {"Accept": "application/vnd.github+json"})
     try:
         releases = json.loads(raw)
@@ -119,7 +137,7 @@ def list_entries(source: str = DEFAULT_SOURCE, opener: Opener = urllib.request.u
         raise SourceError("bad_response", str(e)) from None
 
 
-def fetch_manifest(entry: Entry, opener: Opener = urllib.request.urlopen, timeout: float = 20) -> tuple[bytes, bytes | None]:
+def fetch_manifest(entry: Entry, opener: Opener = open_release, timeout: float = 20) -> tuple[bytes, bytes | None]:
     """(manifest bytes, signature bytes or None) - small documents, size-limited."""
     raw = _get(entry.manifest.url, opener, timeout, MAX_MANIFEST)
     sig = _get(entry.signature.url, opener, timeout, MAX_SIG) if entry.signature else None
@@ -136,7 +154,7 @@ def _read_meta(path: str) -> dict:
 
 
 class Downloader:
-    def __init__(self, cache_dir: str, opener: Opener = urllib.request.urlopen, timeout: float = 30):
+    def __init__(self, cache_dir: str, opener: Opener = open_release, timeout: float = 30):
         self.cache_dir, self.opener, self.timeout = cache_dir, opener, timeout
 
     def path_for(self, name: str) -> str:
