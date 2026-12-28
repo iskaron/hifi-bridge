@@ -20,6 +20,17 @@ def res(i, **attrs):
     return {"id": i, "attributes": attrs}
 
 
+MANUAL_PRICES = "/v1/appPriceSchedules/ps/manualPrices?include=appPricePoint,territory&limit=200"
+AUTO_PRICES = "/v1/appPriceSchedules/ps/automaticPrices?include=appPricePoint,territory&limit=200"
+POINTS = [{"type": "appPricePoints", "id": "pp0", "attributes": {"customerPrice": "0.0"}},
+          {"type": "appPricePoints", "id": "pp1", "attributes": {"customerPrice": "0.99"}}]
+
+
+def price(point, start=None, end=None):
+    return {"id": f"{point}-{start}", "attributes": {"startDate": start, "endDate": end},
+            "relationships": {"appPricePoint": {"data": {"id": point}}}}
+
+
 def complete_app():
     r = {
         "/v1/apps?filter[bundleId]=x.y&limit=2": [res("app", contentRightsDeclaration="DOES_NOT_USE_THIRD_PARTY_CONTENT")],
@@ -38,7 +49,9 @@ def complete_app():
         "/v1/appInfos/info/appInfoLocalizations":
             [res(f"i-{l}", locale=l, name=SECRET, privacyPolicyUrl=SECRET) for l in ("en-US", "de-DE")],
         "/v1/apps/app/appPriceSchedule": {"id": "ps"},
-        "/v1/appPriceSchedules/ps/manualPrices?limit=1": [{"id": "p"}],
+        "/v1/appPriceSchedules/ps/manualPrices?include=appPricePoint,territory&limit=200": [price("pp0")],
+        "/v1/appPriceSchedules/ps/automaticPrices?include=appPricePoint,territory&limit=200": [price("pp0")],
+        "/v1/appPriceSchedules/ps/baseTerritory": {"id": "DEU"},
         "/v1/apps/app/appAvailabilityV2": {"id": "av"},
         "/v2/appAvailabilities/av/territoryAvailabilities?limit=200": [res("t1", available=True), res("t2", available=False)],
     }
@@ -62,7 +75,7 @@ class Fake:
             return self.status[path], {"errors": [{"detail": SECRET, "title": SECRET}]}
         if path not in self.routes:
             return 404, {"errors": [{"detail": SECRET}]}
-        return 200, {"data": self.routes[path]}
+        return 200, {"data": self.routes[path], "included": POINTS}
 
 
 def run(fake):
@@ -86,7 +99,7 @@ def test_complete_app_has_no_gap_but_still_lists_manual_points_and_promises_noth
     ("/v1/appStoreVersions/ver/appStoreReviewDetail", None, "Review-Kontakt"),
     ("/v1/appScreenshotSets/de-DE-pad/appScreenshots", [], "de-DE: Screenshots ipad-13"),
     ("/v1/appInfos/info/primaryCategory", None, "Primäre Kategorie"),
-    ("/v1/apps/app/appPriceSchedule", None, "Preis festgelegt"),
+    ("/v1/apps/app/appPriceSchedule", None, "Preis: kein Preisplan"),
     ("/v2/appAvailabilities/av/territoryAvailabilities?limit=200", [], "mindestens ein Land"),
     ("/v1/apps/app/appInfos", [res("info", state="PREPARE_FOR_SUBMISSION")], "Altersfreigabe"),
 ])
@@ -190,3 +203,38 @@ def test_workflow_is_manual_protected_read_only_and_handles_the_key_like_the_syn
     head = other["run"].split("[[ ")[0]
     assert step["run"].startswith(head) and "set -x" not in step["run"]
     assert "asc_ready.py" in step["run"] and "asc_sync" not in step["run"]
+
+
+@pytest.mark.parametrize("manual,automatic,status,needle", [
+    ([], [], ready.MISSING, "keiner hinterlegt (manuell 0, automatisch 0, Basisland DEU)"),
+    ([price("pp0")], [], ready.OK, "kostenlos, aktiv"),
+    ([], [price("pp0")], ready.OK, "kostenlos, aktiv (manuell 0, automatisch 1"),
+    ([price("pp0")], [price("pp1")], ready.OK, "kostenpflichtig, aktiv"),
+    ([price("pp0"), price("pp1", start="2999-01-01")], [], ready.MANUAL, "künftige Kostenpflicht"),
+    ([price("pp0", start="2999-01-01")], [], ready.MANUAL, "nur künftige Preise"),
+    ([price("pp1", end="2000-01-01")], [], ready.MISSING, "kein aktiver Preis"),
+    ([price("unknown-point")], [], ready.UNVERIFIED, "Preis"),
+])
+def test_price_states_are_told_apart(manual, automatic, status, needle):
+    routes = complete_app()
+    routes[MANUAL_PRICES], routes[AUTO_PRICES] = manual, automatic
+    assert any(needle in t for t in by_status(run(Fake(routes)), status))
+
+
+@pytest.mark.parametrize("path,status", [(MANUAL_PRICES, 404), (AUTO_PRICES, 404), (AUTO_PRICES, 403)])
+def test_an_unreadable_price_list_is_unknown_and_never_absent(path, status):
+    results = run(Fake(complete_app(), {path: status}))
+    assert any(t.startswith("Preis") for t in by_status(results, ready.UNVERIFIED))
+    assert not any(t.startswith("Preis") for t in by_status(results, ready.MISSING) + by_status(results, ready.OK))
+
+
+@pytest.mark.parametrize("value,status,needle", [
+    ("FOUR_PLUS", ready.OK, "Altersfreigabe (von Apple berechnet): FOUR_PLUS"),
+    (None, ready.MISSING, "Altersfreigabe"),
+    (SECRET, ready.UNVERIFIED, "Altersfreigabe: unbekannter Wert"),
+])
+def test_only_allowlisted_age_ratings_are_shown(value, status, needle):
+    routes = complete_app()
+    routes["/v1/apps/app/appInfos"] = [res("info", appStoreState="PREPARE_FOR_SUBMISSION", appStoreAgeRating=value)]
+    results = run(Fake(routes))
+    assert needle in by_status(results, status) and SECRET not in ready.summary(results, "0.4.1", "14")
