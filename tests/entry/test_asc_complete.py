@@ -22,6 +22,7 @@ POINTS = "/v1/apps/app/appPricePoints?filter[territory]=DEU&include=territory&li
 MANUAL = "/v1/appPriceSchedules/app/manualPrices?include=appPricePoint,territory&limit=200"
 AUTO = "/v1/appPriceSchedules/app/automaticPrices?include=appPricePoint,territory&limit=200"
 BASE = "/v1/appPriceSchedules/app/baseTerritory"
+USA_POINTS = POINTS.replace("=DEU", "=USA")
 
 
 def price(point, start=None):
@@ -46,7 +47,9 @@ class Fake:
         self.points = {POINTS: {"data": [res("p1", customerPrice="0.99")], "links": {"next": "https://evil.invalid/x?cursor=AB"}},
                        POINTS + "&cursor=AB": {"data": [res("p0", customerPrice="0.0")],
                                                "included": [{"type": "territories", "id": "DEU",
-                                                             "attributes": {"currency": "EUR"}}]}}
+                                                             "attributes": {"currency": "EUR"}}]},
+                       USA_POINTS: {"data": [res("u0", customerPrice="0.0")],
+                                    "included": [{"type": "territories", "id": "USA", "attributes": {"currency": "USD"}}]}}
 
     def __call__(self, method, url, headers, body):
         assert url.startswith(HOST)
@@ -65,7 +68,9 @@ class Fake:
                 elif path.startswith("/v1/appStoreReviewDetails"):
                     self.detail = {**(self.detail or {}), **data["data"]["attributes"]}
                 else:
-                    self.schedule, self.manual, self.base = True, [price("p0")], {"id": "DEU"}
+                    point = data["included"][0]["relationships"]["appPricePoint"]["data"]["id"]
+                    self.schedule, self.manual = True, [price(point)]
+                    self.base = data["data"]["relationships"]["baseTerritory"]["data"]
             return (201 if method == "POST" else 200), {"data": {}}
         if path in self.points:
             return 200, self.points[path]
@@ -88,7 +93,8 @@ class Fake:
         assert path in routes, path
         return 200, {"data": routes[path], "included": [
             {"type": "appPricePoints", "id": "p0", "attributes": {"customerPrice": "0.0"}},
-            {"type": "appPricePoints", "id": "p1", "attributes": {"customerPrice": "0.99"}}]}
+            {"type": "appPricePoints", "id": "p1", "attributes": {"customerPrice": "0.99"}},
+            {"type": "appPricePoints", "id": "u0", "attributes": {"customerPrice": "0.0"}}]}
 
 
 def run(fake, apply=False, env=ENV):
@@ -219,7 +225,8 @@ def test_a_provably_empty_schedule_is_filled_with_the_free_price(base):
     (lambda f: setattr(f, "automatic", [price("p1")]), "ÜBERSPRUNGEN"),
     (lambda f: setattr(f, "manual", [price("p1", start="2999-01-01")]), "ÜBERSPRUNGEN"),
     (lambda f: setattr(f, "automatic", [price("p0")]), "OK"),
-    (lambda f: setattr(f, "base", {"id": "USA"}), "KONFLIKT"),
+    (lambda f: setattr(f, "base", {"id": "FRA"}), "KONFLIKT"),
+    (lambda f: setattr(f, "base", {"id": "usa"}), "KONFLIKT"),
     (lambda f: f.status.update({("GET", BASE): 404}), "KONFLIKT"),
     (lambda f: f.status.update({("GET", MANUAL): 404}), "FEHLER"),
     (lambda f: f.status.update({("GET", AUTO): 404}), "FEHLER"),
@@ -232,6 +239,87 @@ def test_any_price_or_doubt_means_no_price_write(change, kind):
     out = run(fake, apply=True)
     assert not any(p == "/v1/appPriceSchedules" for _, p, _ in fake.writes)
     assert any(t.startswith("Preis") for t in lines(out, kind))
+
+
+def usa_schedule(**kw):
+    fake = Fake(schedule=True, **kw)
+    fake.base = {"id": "USA"}
+    return fake
+
+
+def price_writes(fake):
+    return [body for _, path, body in fake.writes if path == "/v1/appPriceSchedules"]
+
+
+def test_an_empty_usa_schedule_keeps_its_base_and_gets_the_0_usd_point():
+    fake = usa_schedule()
+    out = run(fake)
+    assert any("0 USD, Basisland USA" in t for t in lines(out, "GEPLANT")) and fake.writes == []
+    out = run(fake, apply=True)
+    [body] = price_writes(fake)
+    assert body["data"]["relationships"]["baseTerritory"]["data"]["id"] == "USA"
+    assert body["included"][0]["relationships"]["appPricePoint"]["data"]["id"] == "u0"
+    assert any("0 USD, Basisland USA, gegengelesen" in t for t in lines(out, "GESETZT"))
+    assert ("GET", POINTS) not in fake.calls
+    out = run(fake, apply=True)
+    assert len(price_writes(fake)) == 1 and any("bereits kostenlos" in t for t in lines(out, "OK"))
+
+
+@pytest.mark.parametrize("values,currency,territory", [
+    (["0.0"], "EUR", "USA"), (["0.0"], "USD", "DEU"), (["0.99"], "USD", "USA"), (["0.0", "0"], "USD", "USA")])
+def test_usa_needs_exactly_one_zero_point_in_usd_for_usa(values, currency, territory):
+    fake = usa_schedule()
+    fake.points = {USA_POINTS: {"data": [res(f"u{i}", customerPrice=v) for i, v in enumerate(values)],
+                                "included": [{"type": "territories", "id": territory,
+                                              "attributes": {"currency": currency}}]}}
+    out = run(fake, apply=True)
+    assert price_writes(fake) == [] and any(t.startswith("Preis") for t in lines(out, "FEHLER"))
+
+
+@pytest.mark.parametrize("change,kind", [
+    (lambda f: setattr(f, "manual", [price("p1")]), "ÜBERSPRUNGEN"),
+    (lambda f: setattr(f, "automatic", [price("p1")]), "ÜBERSPRUNGEN"),
+    (lambda f: f.status.update({("GET", MANUAL): 404}), "FEHLER"),
+    (lambda f: f.status.update({("GET", AUTO): 403}), "FEHLER"),
+    (lambda f: f.status.update({("GET", BASE): 500}), "KONFLIKT"),
+    (lambda f: f.status.update({("GET", USA_POINTS): 403}), "FEHLER"),
+])
+def test_usa_base_with_any_price_or_doubt_means_no_price_write(change, kind):
+    fake = usa_schedule()
+    change(fake)
+    out = run(fake, apply=True)
+    assert price_writes(fake) == [] and any(t.startswith("Preis") for t in lines(out, kind))
+
+
+def test_a_base_territory_changing_before_the_write_stops_it():
+    fake, reads = usa_schedule(), []
+
+    def racing(method, url, headers, body):
+        if url.endswith(BASE):
+            reads.append(1)
+            if len(reads) == 2:
+                fake.base = {"id": "DEU"}
+        return fake(method, url, headers, body)
+
+    out = tool.run(tool.Client("t", racing, apply=True), NOTES, ENV, sleep=lambda s: None)
+    assert price_writes(fake) == [] and any("vor dem Schreiben geändert" in t for t in lines(out, "FEHLER"))
+
+
+def test_a_usa_write_that_reads_back_another_base_is_an_error():
+    fake = usa_schedule(lose_writes=True)
+
+    def sleep(seconds):
+        fake.manual, fake.base = [price("u0")], {"id": "DEU"}
+
+    out = tool.run(tool.Client("t", fake, apply=True), NOTES, ENV, sleep=sleep)
+    assert any("Gegenlesen" in t for t in lines(out, "FEHLER"))
+    assert not any(t.startswith("Preis") for t in lines(out, "GESETZT"))
+
+
+def test_only_deu_and_usa_price_points_may_be_requested():
+    client = tool.Client("t", Fake())
+    with pytest.raises(tool.CheckError, match="nicht erlaubte"):
+        client.get_body(POINTS.replace("=DEU", "=FRA"))
 
 
 def test_a_price_appearing_right_before_the_write_stops_it():

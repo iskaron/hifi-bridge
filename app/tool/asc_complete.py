@@ -30,13 +30,16 @@ from asc_ready import (ID, PRICE_QUERY, CheckError, Unreadable, classify_price, 
 from asc_sync import HOST, make_jwt  # noqa: E402
 
 BUNDLE_ID, VERSION, BUILD = "net.cativa.apps.hifiBridge", "0.4.1", "14"
-EDITABLE, CATEGORY, TERRITORY, CURRENCY = "PREPARE_FOR_SUBMISSION", "MUSIC", "DEU", "EUR"
+EDITABLE, CATEGORY = "PREPARE_FOR_SUBMISSION", "MUSIC"
+# the only base territories the price step may write, with the currency each must have
+CURRENCIES = {"DEU": "EUR", "USA": "USD"}
+DEFAULT_TERRITORY = "DEU"  # no price schedule, or one without a base territory
 CONTACT_NAME = {"contactFirstName": "Oliver", "contactLastName": "Meyer"}
 COPYRIGHT = "2026 Oliver Meyer"  # approved by the owner, without the (c) sign
 MAX_PRICE_PAGES = 10
 READBACK_TRIES, READBACK_WAIT = 5, 6
 
-POINTS = rf"/v1/apps/{ID}/appPricePoints\?filter\[territory\]={TERRITORY}&include=territory&limit=200"
+POINTS = rf"/v1/apps/{ID}/appPricePoints\?filter\[territory\]=(?:{'|'.join(CURRENCIES)})&include=territory&limit=200"
 ALLOWED = {
     "GET": (
         rf"/v1/apps\?filter\[bundleId\]={re.escape(BUNDLE_ID)}&limit=2",
@@ -272,8 +275,8 @@ def step_review(c: Client, out: Report, vid: str, notes: str, env):
     out.add("GESETZT", f"Review-Informationen (gegengelesen): {names}")
 
 
-def free_point(c: Client, app_id: str) -> str:
-    base = f"/v1/apps/{app_id}/appPricePoints?filter[territory]={TERRITORY}&include=territory&limit=200"
+def free_point(c: Client, app_id: str, territory: str) -> str:
+    base = f"/v1/apps/{app_id}/appPricePoints?filter[territory]={territory}&include=territory&limit=200"
     path, free, currency = base, [], set()
     for _ in range(MAX_PRICE_PAGES):
         body = c.get_body(path)
@@ -281,7 +284,7 @@ def free_point(c: Client, app_id: str) -> str:
             if float(p["attributes"]["customerPrice"]) == 0:
                 free.append(p["id"])
         currency |= {t["attributes"].get("currency") for t in body.get("included", [])
-                     if t.get("type") == "territories" and t.get("id") == TERRITORY}
+                     if t.get("type") == "territories" and t.get("id") == territory}
         nxt = (body.get("links") or {}).get("next")
         if not nxt:
             break
@@ -292,13 +295,14 @@ def free_point(c: Client, app_id: str) -> str:
         path = f"{base}&cursor={urllib.parse.quote(cursor, safe='')}"
     else:
         raise CheckError("Preisstufen: zu viele Seiten")
-    if len(free) != 1 or currency != {CURRENCY}:
-        raise CheckError(f"Preisstufen: keine eindeutige Stufe 0 {CURRENCY} für {TERRITORY}")
+    if len(free) != 1 or currency != {CURRENCIES[territory]}:
+        raise CheckError(f"Preisstufen: keine eindeutige Stufe 0 {CURRENCIES[territory]} für {territory}")
     return free[0]
 
 
 def step_price(c: Client, out: Report, app_id: str, sleep=time.sleep):
-    """Set the price to free only when there is provably no price at all. POST replaces a schedule, hence the strictness."""
+    """Set the price to free only when there is provably no price at all. POST replaces a schedule, hence the strictness.
+    An existing base territory is kept (DEU or USA), never changed."""
     before = read_price(c.get_body, app_id)
     if before is not None:
         if before["manual"] or before["automatic"]:
@@ -307,13 +311,16 @@ def step_price(c: Client, out: Report, app_id: str, sleep=time.sleep):
             else:
                 out.add("ÜBERSPRUNGEN", "Preis: es gibt bereits Preise (nicht eindeutig kostenlos), nicht verändert")
             return
-        if before["base"] not in (None, TERRITORY):
-            out.add("KONFLIKT", "Preis: Basisland des leeren Preisplans weicht ab oder ist nicht lesbar, nicht verändert")
+        if before["base"] is not None and before["base"] not in CURRENCIES:
+            out.add("KONFLIKT", "Preis: Basisland des leeren Preisplans wird nicht unterstützt oder ist nicht lesbar, "
+                                "nicht verändert")
             return
     what = "kein Preisplan" if before is None else "Preisplan nachweislich leer"
-    point = free_point(c, app_id)
+    territory = (before or {}).get("base") or DEFAULT_TERRITORY
+    price = f"kostenlos (0 {CURRENCIES[territory]}, Basisland {territory}"
+    point = free_point(c, app_id, territory)
     if not c.apply:
-        out.add("GEPLANT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY}); Stand: {what}")
+        out.add("GEPLANT", f"Preis: {price}); Stand: {what}")
         return
     # look again right before the write: the same draft, and still not a single price
     if preconditions(c)[0] != app_id or read_price(c.get_body, app_id) != before:
@@ -321,7 +328,7 @@ def step_price(c: Client, out: Report, app_id: str, sleep=time.sleep):
     c.write("POST", "/v1/appPriceSchedules", {
         "data": {"type": "appPriceSchedules", "relationships": {
             "app": {"data": {"type": "apps", "id": app_id}},
-            "baseTerritory": {"data": {"type": "territories", "id": TERRITORY}},
+            "baseTerritory": {"data": {"type": "territories", "id": territory}},
             "manualPrices": {"data": [{"type": "appPrices", "id": "${free}"}]}}},
         "included": [{"type": "appPrices", "id": "${free}",
                       "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": point}}}}]})
@@ -330,9 +337,9 @@ def step_price(c: Client, out: Report, app_id: str, sleep=time.sleep):
             after = read_price(c.get_body, app_id)
         except Unreadable:
             after = None
-        if (after and [p[3] for p in after["manual"]] == [point] and after["base"] == TERRITORY
+        if (after and [p[3] for p in after["manual"]] == [point] and after["base"] == territory
                 and classify_price(after) == "free"):
-            out.add("GESETZT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY}, gegengelesen)")
+            out.add("GESETZT", f"Preis: {price}, gegengelesen)")
             return
         if attempt < READBACK_TRIES - 1:
             sleep(READBACK_WAIT)
