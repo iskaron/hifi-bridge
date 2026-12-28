@@ -115,6 +115,18 @@ Every write is read back. No remote or contact values are printed. Not touched: 
 compliance, age rating, availability, submission. The request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**
 (tests use an in-memory fake).
 
+## 3c. Exclude France (dry run by default)
+
+Owner decision: France is excluded from distribution of the iOS app for now. Actions -> **iOS App Store exclude France** ->
+branch `main`, `apply` off first, then approve `ios-store` (`app/tool/asc_territory.py`). Same target checks as 3b. It reads the
+existing availability with all territory rows and sends at most one request: `available: false` on the France (`FRA`) row. It
+stops before writing on a partial list, a missing or duplicate row, an unexpected value or an active pre-order, and never creates
+or replaces an availability. The readback requires France off and every other row unchanged. "New territories automatically" is
+reported and not changed. Request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**.
+
+This changes only App Store availability. It is not an export-compliance answer, and does not by itself affect TestFlight. To
+undo it, enable France again in App Store Connect.
+
 ## 4. Export compliance facts (no declaration made)
 
 For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is **not set** in `app/ios/Runner/Info.plist`.
