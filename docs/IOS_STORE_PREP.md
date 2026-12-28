@@ -127,9 +127,28 @@ reported and not changed. Request shapes follow Apple's OpenAPI specification 4.
 This changes only App Store availability. It is not an export-compliance answer, and does not by itself affect TestFlight. To
 undo it, enable France again in App Store Connect.
 
-## 4. Export compliance facts (no declaration made)
+## 3d. Approved declarations (dry run by default)
 
-For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is **not set** in `app/ios/Runner/Info.plist`.
+Actions -> **iOS App Store declarations** -> branch `main`, `apply` off first, then approve `ios-store`
+(`app/tool/asc_declarations.py`). Same target checks as 3b, and France must already be excluded. Owner decisions of 2026-12-28:
+content rights `DOES_NOT_USE_THIRD_PARTY_CONTENT`; build 14 `usesNonExemptEncryption` false; age rating "no"/"none" for parental
+controls, age assurance, ads, unrestricted web access, user-generated content, messaging, contests, gambling and loot boxes,
+medical/wellness, violence and weapons, adult/sexual content, profanity/horror, alcohol/tobacco/drugs, dating and
+relationships, shared location, social media. No Made for Kids, no
+override; Apple computes the rating.
+
+All values are read first. A different existing answer, a set override or a field missing from Apple's answer means nothing is
+written. Only unanswered fields are sent and each write is read back. `socialMediaAgeRestricted` is a
+follow-up question of social media: it is **not sent** (no evidence that Apple expects it when social media is "no"; specification
+4.6.1 states no rule), and an existing "yes" there is a conflict that stops all writes. If Apple later demands it, that needs a
+new decision. Field names and
+values follow Apple's OpenAPI specification 4.6.1; **never run against Apple**.
+
+## 4. Export compliance facts
+
+**Owner decision (2026-12-28):** exempt; `ITSAppUsesNonExemptEncryption` is `false` in `app/ios/Runner/Info.plist` (effective from
+the next build; build 14 is answered through the workflow of 3d). **Reassess before every release that adds or changes crypto
+code or dependencies, or changes the sales territories** (France is currently excluded).
 
 * Transport: HTTPS/TLS to the user's own bridge via Dart `SecureSocket` (BoringSSL inside the Dart/Flutter engine, not Apple's
   Network framework or URLSession). Trust is a pinned bridge CA; a custom check in `cert_signature.dart` verifies an ECDSA P-256 /
@@ -137,8 +156,7 @@ For the owner's answer in App Store Connect; `ITSAppUsesNonExemptEncryption` is 
 * Storage: tokens in the iOS Keychain through `flutter_secure_storage`.
 * Discovery: Bonjour `_https._tcp` through the `nsd` plugin; no encryption of its own.
 * No own cipher implementation beyond the ECDSA verify; no VPN, no end-to-end messaging, no data of third parties.
-* Whether this is exempt, qualifies under a mass-market/self-classification path, or needs a French declaration is a legal answer
-  for the owner. Setting the plist key later is an app change and needs a new build.
+* The facts above are the basis of the owner's decision; the tool does not make a legal assessment.
 
 ## 5. Reviewer access, demo options, blockers
 
