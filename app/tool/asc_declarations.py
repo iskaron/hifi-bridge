@@ -29,7 +29,8 @@ from asc_territory import TERRITORY, TerritoryClient, read_availability  # noqa:
 CONTENT_RIGHTS = "DOES_NOT_USE_THIRD_PARTY_CONTENT"
 NON_EXEMPT_ENCRYPTION = False  # the app uses TLS to the owner's bridge; declared exempt
 AGE_FALSE = ("parentalControls", "ageAssurance", "advertising", "unrestrictedWebAccess", "userGeneratedContent",
-             "messagingAndChat", "gambling", "lootBox", "healthOrWellnessTopics")
+             "messagingAndChat", "gambling", "lootBox", "healthOrWellnessTopics", "datingAndRelationships", "sharedLocation",
+             "socialMedia")
 AGE_NONE = ("contests", "gamblingSimulated", "medicalOrTreatmentInformation", "violenceCartoonOrFantasy", "violenceRealistic",
             "violenceRealisticProlongedGraphicOrSadistic", "gunsOrOtherWeapons", "sexualContentGraphicAndNudity",
             "sexualContentOrNudity", "matureOrSuggestiveThemes", "profanityOrCrudeHumor", "horrorOrFearThemes",
@@ -37,8 +38,9 @@ AGE_NONE = ("contests", "gamblingSimulated", "medicalOrTreatmentInformation", "v
 AGE_ANSWERS = {**{k: False for k in AGE_FALSE}, **{k: "NONE" for k in AGE_NONE}}
 # never sent; a value other than "none" already there contradicts "no Made for Kids, no override"
 MUST_BE_UNSET = ("kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride")
-# fields of Apple's specification that the owner has not decided; never sent
-NOT_APPROVED = ("datingAndRelationships", "sharedLocation", "socialMedia", "socialMediaAgeRestricted")
+# Follow-up question of socialMedia. Never sent: nothing shows that Apple expects it when socialMedia is false (specification 4.6.1
+# has no such rule). May be absent or unanswered; an existing affirmative answer contradicts socialMedia=false.
+CONDITIONAL = "socialMediaAgeRestricted"
 
 
 class DeclarationClient(Client):
@@ -108,6 +110,8 @@ def evaluate(state: dict, lines: list):
             open_fields.append(key)
         elif not matches(age[key], want):
             conflicts.append(f"Altersfreigabe {key}")
+    if not (age.get(CONDITIONAL) is None or age.get(CONDITIONAL) is False):
+        conflicts.append(f"Altersfreigabe {CONDITIONAL}")
     conflicts += [f"Altersfreigabe {k} (muss leer sein)" for k in MUST_BE_UNSET if age[k] not in (None, "NONE")]
     for value, word in ((False, "Nein"), ("NONE", "Keine")):
         keys = [k for k in open_fields if AGE_ANSWERS[k] == value and type(AGE_ANSWERS[k]) is type(value)]
@@ -116,9 +120,10 @@ def evaluate(state: dict, lines: list):
     done = len(AGE_ANSWERS) - len(open_fields)
     if done:
         lines.append(f"Altersfreigabe: {done} von {len(AGE_ANSWERS)} Antworten sind bereits eingetragen")
-    unanswered = [k for k in NOT_APPROVED if age.get(k) is None]
-    if unanswered:
-        lines.append(f"OFFEN, nicht freigegeben und nicht gesendet: {', '.join(unanswered)}")
+    if age.get(CONDITIONAL) is False and type(age[CONDITIONAL]) is bool:
+        lines.append(f"OK: {CONDITIONAL} ist bereits „Nein“")
+    elif age.get(CONDITIONAL) is None:
+        lines.append(f"NICHT GESENDET: {CONDITIONAL} (Folgefrage zu socialMedia=Nein; kein Beleg, dass Apple sie verlangt)")
     lines.append("Nicht gesendet: Made for Kids, Alters-Override. Die Einstufung berechnet Apple.")
     return conflicts, open_fields
 

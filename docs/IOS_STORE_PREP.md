@@ -133,12 +133,15 @@ Actions -> **iOS App Store declarations** -> branch `main`, `apply` off first, t
 (`app/tool/asc_declarations.py`). Same target checks as 3b, and France must already be excluded. Owner decisions of 2026-12-28:
 content rights `DOES_NOT_USE_THIRD_PARTY_CONTENT`; build 14 `usesNonExemptEncryption` false; age rating "no"/"none" for parental
 controls, age assurance, ads, unrestricted web access, user-generated content, messaging, contests, gambling and loot boxes,
-medical/wellness, violence and weapons, adult/sexual content, profanity/horror, alcohol/tobacco/drugs. No Made for Kids, no
+medical/wellness, violence and weapons, adult/sexual content, profanity/horror, alcohol/tobacco/drugs, dating and
+relationships, shared location, social media. No Made for Kids, no
 override; Apple computes the rating.
 
 All values are read first. A different existing answer, a set override or a field missing from Apple's answer means nothing is
-written. Only unanswered fields are sent and each write is read back. **Not decided and not sent:** `datingAndRelationships`,
-`sharedLocation`, `socialMedia`, `socialMediaAgeRestricted`; Apple may require them before the rating is complete. Field names and
+written. Only unanswered fields are sent and each write is read back. `socialMediaAgeRestricted` is a
+follow-up question of social media: it is **not sent** (no evidence that Apple expects it when social media is "no"; specification
+4.6.1 states no rule), and an existing "yes" there is a conflict that stops all writes. If Apple later demands it, that needs a
+new decision. Field names and
 values follow Apple's OpenAPI specification 4.6.1; **never run against Apple**.
 
 ## 4. Export compliance facts

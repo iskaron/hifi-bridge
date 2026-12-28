@@ -17,7 +17,7 @@ HOST = "https://api.appstoreconnect.apple.com"
 BUNDLE = "net.cativa.apps.hifiBridge"
 SECRET = "SENTINEL-remote"
 RIGHTS = "DOES_NOT_USE_THIRD_PARTY_CONTENT"
-ALL_AGE = (*tool.AGE_ANSWERS, *tool.MUST_BE_UNSET, *tool.NOT_APPROVED)
+ALL_AGE = (*tool.AGE_ANSWERS, *tool.MUST_BE_UNSET, tool.CONDITIONAL)
 
 
 def res(i, **attrs):
@@ -72,8 +72,9 @@ def run(fake, apply=False):
 
 def test_the_approved_answers_are_exactly_these():
     assert tool.CONTENT_RIGHTS == RIGHTS and tool.NON_EXEMPT_ENCRYPTION is False
-    assert len(tool.AGE_FALSE) == 9 and len(tool.AGE_NONE) == 13
-    assert not set(tool.AGE_ANSWERS) & (set(tool.NOT_APPROVED) | set(tool.MUST_BE_UNSET))
+    assert len(tool.AGE_FALSE) == 12 and len(tool.AGE_NONE) == 13
+    assert all(tool.AGE_ANSWERS[k] is False for k in ("datingAndRelationships", "sharedLocation", "socialMedia"))
+    assert not set(tool.AGE_ANSWERS) & ({tool.CONDITIONAL} | set(tool.MUST_BE_UNSET))
 
 
 def test_dry_run_reads_only_and_names_every_planned_answer():
@@ -81,7 +82,7 @@ def test_dry_run_reads_only_and_names_every_planned_answer():
     code, text = run(fake)
     assert code == 0 and {m for m, _ in fake.calls} == {"GET"}
     assert "Inhaltsrechte" in text and "Verschlüsselung" in text and all(k in text for k in tool.AGE_ANSWERS)
-    assert "OFFEN, nicht freigegeben" in text and "GESETZT" not in text
+    assert "NICHT GESENDET: socialMediaAgeRestricted" in text and "GESETZT" not in text
 
 
 def test_apply_writes_three_scoped_patches_reads_back_and_is_idempotent():
@@ -98,7 +99,7 @@ def test_apply_writes_three_scoped_patches_reads_back_and_is_idempotent():
 
 def test_only_unanswered_age_fields_are_sent():
     fake = Fake()
-    fake.age.update(gambling=False, contests="NONE", ageRatingOverride="NONE", socialMedia=True)
+    fake.age.update(gambling=False, contests="NONE", ageRatingOverride="NONE", socialMediaAgeRestricted=False)
     run(fake, apply=True)
     sent = fake.writes[-1][2]
     assert set(sent) == set(tool.AGE_ANSWERS) - {"gambling", "contests"}
@@ -108,6 +109,11 @@ def test_only_unanswered_age_fields_are_sent():
     lambda f: setattr(f, "rights", "USES_THIRD_PARTY_CONTENT"),
     lambda f: setattr(f, "encryption", True),
     lambda f: f.age.update(advertising=True),
+    lambda f: f.age.update(datingAndRelationships=True),
+    lambda f: f.age.update(sharedLocation=True),
+    lambda f: f.age.update(socialMedia=True),
+    lambda f: f.age.update(socialMediaAgeRestricted=True),
+    lambda f: f.age.update(socialMediaAgeRestricted=0),
     lambda f: f.age.update(contests="INFREQUENT"),
     lambda f: f.age.update(gambling=0),
     lambda f: f.age.update(kidsAgeBand="FIVE_AND_UNDER"),
@@ -139,6 +145,15 @@ def test_a_failed_write_stops_the_following_ones(fake, needle):
     code, text = run(fake, apply=True)
     assert code == 1 and needle in text and "GESETZT" not in text and SECRET not in text
     assert all(p == "/v1/apps/app" for _, p, _ in fake.writes)
+
+
+@pytest.mark.parametrize("prepare", [lambda a: None, lambda a: a.pop("socialMediaAgeRestricted"),
+                                     lambda a: a.update(socialMediaAgeRestricted=False)])
+def test_the_conditional_follow_up_field_is_never_sent_and_may_be_absent(prepare):
+    fake = Fake()
+    prepare(fake.age)
+    code, _ = run(fake, apply=True)
+    assert code == 0 and tool.CONDITIONAL not in fake.writes[-1][2]
 
 
 def test_the_client_can_send_no_other_write():
