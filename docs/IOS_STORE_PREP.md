@@ -90,7 +90,8 @@ texts and screenshots are always manual. Remote texts, personal data and respons
 
 Checked: app for the bundle ID, content rights, version as editable draft, copyright, build valid and selected, encryption answer,
 DE/EN description, keywords, support URL, name, privacy URL, processed iPhone 6.9" and iPad 13" screenshots, review contact and
-demo instructions, age rating, primary category, price, territories. **Not verified against Apple:** the endpoint and attribute
+demo instructions, age rating (the computed value, only known enum values are shown), primary category, price (none, free,
+paid, future or unknown; manual and automatic prices, base territory), territories. **Not verified against Apple:** the endpoint and attribute
 names were written from knowledge of the API and tested only against an in-memory fake; a wrong one shows up as `UNGEPRÜFT` or
 `FEHLT` in the first real run.
 
@@ -108,8 +109,11 @@ any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMI
   phone) from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`).
   The contact is sent only when both secrets are present and well formed; otherwise all contact fields stay untouched and the notes
   are still written. Only empty fields are filled;
-* price free (base territory DEU, the single 0 EUR price point), only if the app has no price schedule at all. If Apple already
-  returns a schedule, even without prices, it is left alone and reported: set the price in App Store Connect then.
+* price free (base territory DEU, the single 0 EUR price point), only if there is **provably no price**: no schedule, or an
+  existing one whose manual and automatic price lists both answer successfully, complete (one page) and empty, with base
+  territory empty or DEU. Any price (also a future one), a 404 on a list or on the base territory, missing permission or a
+  partial answer means nothing is written. Everything is read again right before the write, and the readback is retried for about
+  24 s because Apple can lag behind its own write. The request replaces the schedule and cannot be made atomic with the check.
 
 Every write is read back. No remote or contact values are printed. Not touched: privacy answers, content rights, export
 compliance, age rating, availability, submission. The request shapes follow Apple's OpenAPI specification 4.6.1; **never run against Apple**

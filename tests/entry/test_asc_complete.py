@@ -20,6 +20,13 @@ MAIL, PHONE, SECRET = "person@example.invalid", "+49 000 1234567", "SENTINEL-rem
 ENV = {"IOS_REVIEW_EMAIL": MAIL, "IOS_REVIEW_PHONE": PHONE}
 POINTS = "/v1/apps/app/appPricePoints?filter[territory]=DEU&include=territory&limit=200"
 MANUAL = "/v1/appPriceSchedules/app/manualPrices?include=appPricePoint,territory&limit=200"
+AUTO = "/v1/appPriceSchedules/app/automaticPrices?include=appPricePoint,territory&limit=200"
+BASE = "/v1/appPriceSchedules/app/baseTerritory"
+
+
+def price(point, start=None):
+    return {"id": "x" + point, "attributes": {"startDate": start},
+            "relationships": {"appPricePoint": {"data": {"id": point}}}}
 
 
 def res(i, **attrs):
@@ -31,6 +38,7 @@ class Fake:
 
     def __init__(self, detail=None, category=None, schedule=False, status=None, lose_writes=False, copyright=None):
         self.copyright = copyright
+        self.manual, self.automatic, self.base = [], [], {"id": "DEU"} if schedule else None
         self.detail, self.category, self.schedule = detail, category, schedule
         self.status, self.lose, self.calls, self.writes = status or {}, lose_writes, [], []
         self.versions = [res("ver", versionString="0.4.1", appStoreState="PREPARE_FOR_SUBMISSION")]
@@ -57,7 +65,7 @@ class Fake:
                 elif path.startswith("/v1/appStoreReviewDetails"):
                     self.detail = {**(self.detail or {}), **data["data"]["attributes"]}
                 else:
-                    self.schedule = True
+                    self.schedule, self.manual, self.base = True, [price("p0")], {"id": "DEU"}
             return (201 if method == "POST" else 200), {"data": {}}
         if path in self.points:
             return 200, self.points[path]
@@ -73,15 +81,18 @@ class Fake:
             "/v1/appInfos/info/primaryCategory": {"id": self.category} if self.category else None,
             "/v1/appStoreVersions/ver/appStoreReviewDetail": res("rd", **self.detail) if self.detail is not None else None,
             "/v1/apps/app/appPriceSchedule": {"id": "app"} if self.schedule else None,
-            "/v1/appPriceSchedules/app/baseTerritory": {"id": "DEU"},
-            MANUAL: [{"id": "x", "relationships": {"appPricePoint": {"data": {"id": "p0"}}}}],
+            BASE: self.base,
+            MANUAL: self.manual,
+            AUTO: self.automatic,
         }
         assert path in routes, path
-        return 200, {"data": routes[path]}
+        return 200, {"data": routes[path], "included": [
+            {"type": "appPricePoints", "id": "p0", "attributes": {"customerPrice": "0.0"}},
+            {"type": "appPricePoints", "id": "p1", "attributes": {"customerPrice": "0.99"}}]}
 
 
 def run(fake, apply=False, env=ENV):
-    return tool.run(tool.Client("token", fake, apply=apply), NOTES, env)
+    return tool.run(tool.Client("token", fake, apply=apply), NOTES, env, sleep=lambda s: None)
 
 
 def lines(out, kind):
@@ -125,10 +136,11 @@ def test_a_second_apply_changes_nothing_new():
 def test_existing_values_are_never_overwritten():
     fake = Fake(detail={"contactEmail": SECRET, "notes": SECRET, "demoAccountRequired": True}, category="GAMES", schedule=True,
                 copyright=SECRET)
+    fake.manual = [price("p1")]
     out = run(fake, apply=True)
     assert [(m, p) for m, p, _ in fake.writes] == [("PATCH", "/v1/appStoreReviewDetails/rd")]
     assert set(fake.writes[0][2]["data"]["attributes"]) == {"contactFirstName", "contactLastName", "contactPhone"}
-    assert len(lines(out, "KONFLIKT")) == 5 and any("Preisplan" in t for t in lines(out, "ÜBERSPRUNGEN"))
+    assert len(lines(out, "KONFLIKT")) == 5 and any("bereits Preise" in t for t in lines(out, "ÜBERSPRUNGEN"))
     assert SECRET not in tool.summary(out, True)
 
 
@@ -186,8 +198,68 @@ def test_errors_are_reported_by_status_only_and_block_only_their_step(key, statu
 
 
 def test_a_write_that_does_not_read_back_is_an_error():
+    # (run() passes a no-op sleep)
     out = run(Fake(lose_writes=True), apply=True)
     assert len(lines(out, "FEHLER")) == 4 and not lines(out, "GESETZT")
+
+
+@pytest.mark.parametrize("base", [None, {"id": "DEU"}])
+def test_a_provably_empty_schedule_is_filled_with_the_free_price(base):
+    fake = Fake(schedule=True)
+    fake.base = base
+    out = run(fake)
+    assert any("nachweislich leer" in t for t in lines(out, "GEPLANT")) and fake.writes == []
+    out = run(fake, apply=True)
+    assert any(p == "/v1/appPriceSchedules" for _, p, _ in fake.writes)
+    assert any(t.startswith("Preis") for t in lines(out, "GESETZT"))
+
+
+@pytest.mark.parametrize("change,kind", [
+    (lambda f: setattr(f, "manual", [price("p1")]), "ÜBERSPRUNGEN"),
+    (lambda f: setattr(f, "automatic", [price("p1")]), "ÜBERSPRUNGEN"),
+    (lambda f: setattr(f, "manual", [price("p1", start="2999-01-01")]), "ÜBERSPRUNGEN"),
+    (lambda f: setattr(f, "automatic", [price("p0")]), "OK"),
+    (lambda f: setattr(f, "base", {"id": "USA"}), "KONFLIKT"),
+    (lambda f: f.status.update({("GET", BASE): 404}), "KONFLIKT"),
+    (lambda f: f.status.update({("GET", MANUAL): 404}), "FEHLER"),
+    (lambda f: f.status.update({("GET", AUTO): 404}), "FEHLER"),
+    (lambda f: f.status.update({("GET", AUTO): 403}), "FEHLER"),
+    (lambda f: setattr(f, "manual", [price("nowhere")]), "FEHLER"),
+])
+def test_any_price_or_doubt_means_no_price_write(change, kind):
+    fake = Fake(schedule=True)
+    change(fake)
+    out = run(fake, apply=True)
+    assert not any(p == "/v1/appPriceSchedules" for _, p, _ in fake.writes)
+    assert any(t.startswith("Preis") for t in lines(out, kind))
+
+
+def test_a_price_appearing_right_before_the_write_stops_it():
+    fake = Fake(schedule=True)
+    real, reads = fake.__call__, []
+
+    def racing(method, url, headers, body):
+        if url.endswith(MANUAL):
+            reads.append(1)
+            if len(reads) == 2:
+                fake.manual = [price("p1")]
+        return real(method, url, headers, body)
+
+    out = tool.run(tool.Client("t", racing, apply=True), NOTES, ENV, sleep=lambda s: None)
+    assert not any(p == "/v1/appPriceSchedules" for _, p, _ in fake.writes)
+    assert any("vor dem Schreiben geändert" in t for t in lines(out, "FEHLER"))
+
+
+def test_readback_waits_for_apple_to_catch_up():
+    fake = Fake(schedule=True, lose_writes=True)
+    waited = []
+
+    def sleep(seconds):
+        waited.append(seconds)
+        fake.manual, fake.base = [price("p0")], {"id": "DEU"}
+
+    out = tool.run(tool.Client("t", fake, apply=True), NOTES, ENV, sleep=sleep)
+    assert waited == [6] and any(t.startswith("Preis") for t in lines(out, "GESETZT"))
 
 
 def test_client_cannot_touch_declarations_submission_availability_or_write_in_a_dry_run():
@@ -256,7 +328,7 @@ def test_main_exit_codes_and_no_leak(tmp_path, monkeypatch, capsys):
         monkeypatch.setenv(k, v)
     args = ["--pubspec", str(pub), "--notes", str(ROOT / "store/ios/review/notes_en.txt")]
     fake = Fake()
-    assert tool.main(args, fake, lambda *a: "token") == 0 and fake.writes == []
+    assert tool.main(args, fake, lambda *a: "token") == 0 and fake.writes == []  # dry run: no waiting either
     assert tool.main(args + ["--apply"], Fake(category="GAMES"), lambda *a: "token") == 1
 
     def boom(*a):

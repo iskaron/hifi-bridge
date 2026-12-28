@@ -19,12 +19,14 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from asc_ready import ID, CheckError, Unreadable, filled, read_pubspec  # noqa: E402
+from asc_ready import (ID, PRICE_QUERY, CheckError, Unreadable, classify_price, filled, read_price,  # noqa: E402
+                       read_pubspec)
 from asc_sync import HOST, make_jwt  # noqa: E402
 
 BUNDLE_ID, VERSION, BUILD = "net.cativa.apps.hifiBridge", "0.4.1", "14"
@@ -32,6 +34,7 @@ EDITABLE, CATEGORY, TERRITORY, CURRENCY = "PREPARE_FOR_SUBMISSION", "MUSIC", "DE
 CONTACT_NAME = {"contactFirstName": "Oliver", "contactLastName": "Meyer"}
 COPYRIGHT = "2026 Oliver Meyer"  # approved by the owner, without the (c) sign
 MAX_PRICE_PAGES = 10
+READBACK_TRIES, READBACK_WAIT = 5, 6
 
 POINTS = rf"/v1/apps/{ID}/appPricePoints\?filter\[territory\]={TERRITORY}&include=territory&limit=200"
 ALLOWED = {
@@ -47,6 +50,7 @@ ALLOWED = {
         rf"/v1/appInfos/{ID}/primaryCategory",
         rf"/v1/appPriceSchedules/{ID}/baseTerritory",
         rf"/v1/appPriceSchedules/{ID}/manualPrices\?include=appPricePoint,territory&limit=200",
+        rf"/v1/appPriceSchedules/{ID}/automaticPrices\?include=appPricePoint,territory&limit=200",
         POINTS + r"(&cursor=[A-Za-z0-9._~%-]+)?",
     ),
     "POST": (r"/v1/appStoreReviewDetails", r"/v1/appPriceSchedules"),
@@ -293,22 +297,27 @@ def free_point(c: Client, app_id: str) -> str:
     return free[0]
 
 
-def step_price(c: Client, out: Report, app_id: str):
-    path = f"/v1/apps/{app_id}/appPriceSchedule"
-
-    def manual(schedule_id):
-        return c.get(f"/v1/appPriceSchedules/{schedule_id}/manualPrices?include=appPricePoint,territory&limit=200",
-                     missing_ok=True) or []
-
-    schedule = c.get(path, missing_ok=True)
-    if schedule:
-        seen = "mit manuellen Preisen" if manual(schedule["id"]) else "ohne sichtbare manuelle Preise"
-        out.add("ÜBERSPRUNGEN", f"Preis: es gibt bereits einen Preisplan ({seen}), nicht verändert")
-        return
+def step_price(c: Client, out: Report, app_id: str, sleep=time.sleep):
+    """Set the price to free only when there is provably no price at all. POST replaces a schedule, hence the strictness."""
+    before = read_price(c.get_body, app_id)
+    if before is not None:
+        if before["manual"] or before["automatic"]:
+            if classify_price(before) == "free":
+                out.add("OK", "Preis: ist bereits kostenlos")
+            else:
+                out.add("ÜBERSPRUNGEN", "Preis: es gibt bereits Preise (nicht eindeutig kostenlos), nicht verändert")
+            return
+        if before["base"] not in (None, TERRITORY):
+            out.add("KONFLIKT", "Preis: Basisland des leeren Preisplans weicht ab oder ist nicht lesbar, nicht verändert")
+            return
+    what = "kein Preisplan" if before is None else "Preisplan nachweislich leer"
     point = free_point(c, app_id)
     if not c.apply:
-        out.add("GEPLANT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY})")
+        out.add("GEPLANT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY}); Stand: {what}")
         return
+    # look again right before the write: the same draft, and still not a single price
+    if preconditions(c)[0] != app_id or read_price(c.get_body, app_id) != before:
+        raise CheckError("Stand hat sich vor dem Schreiben geändert, nichts geschrieben")
     c.write("POST", "/v1/appPriceSchedules", {
         "data": {"type": "appPriceSchedules", "relationships": {
             "app": {"data": {"type": "apps", "id": app_id}},
@@ -316,22 +325,27 @@ def step_price(c: Client, out: Report, app_id: str):
             "manualPrices": {"data": [{"type": "appPrices", "id": "${free}"}]}}},
         "included": [{"type": "appPrices", "id": "${free}",
                       "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": point}}}}]})
-    schedule = c.get(path, missing_ok=True)
-    prices = manual(schedule["id"]) if schedule else []
-    points = [((p.get("relationships") or {}).get("appPricePoint") or {}).get("data", {}).get("id") for p in prices]
-    base = c.get(f"/v1/appPriceSchedules/{schedule['id']}/baseTerritory") if schedule else None
-    if points != [point] or not base or base["id"] != TERRITORY:
-        raise CheckError("Gegenlesen stimmt nicht")
-    out.add("GESETZT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY}, gegengelesen)")
+    for attempt in range(READBACK_TRIES):  # Apple can lag behind its own write
+        try:
+            after = read_price(c.get_body, app_id)
+        except Unreadable:
+            after = None
+        if (after and [p[3] for p in after["manual"]] == [point] and after["base"] == TERRITORY
+                and classify_price(after) == "free"):
+            out.add("GESETZT", f"Preis: kostenlos (0 {CURRENCY}, Basisland {TERRITORY}, gegengelesen)")
+            return
+        if attempt < READBACK_TRIES - 1:
+            sleep(READBACK_WAIT)
+    raise CheckError("Gegenlesen stimmt nicht; Stand in App Store Connect prüfen")
 
 
-def run(c: Client, notes: str, env) -> Report:
+def run(c: Client, notes: str, env, sleep=time.sleep) -> Report:
     out = Report()
     app_id, vid = preconditions(c)
     for label, step, args in (("Kategorie", step_category, (app_id,)),
                               ("Copyright", step_copyright, (vid,)),
                               ("Review-Informationen", step_review, (vid, notes, env)),
-                              ("Preis", step_price, (app_id,))):
+                              ("Preis", step_price, (app_id, sleep))):
         try:
             step(c, out, *args)
         except CheckError as e:

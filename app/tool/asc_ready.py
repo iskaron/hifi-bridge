@@ -17,6 +17,7 @@ Environment: ASC_KEY_FILE, ASC_KEY_ID, ASC_ISSUER_ID. Exit: 0 nothing missing or
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
 import re
 import sys
@@ -28,6 +29,11 @@ from asc_sync import DEVICES, HOST, LOCALES, make_jwt  # noqa: E402  (same signi
 
 OK, MISSING, UNVERIFIED, MANUAL = "OK", "FEHLT", "UNGEPRÜFT", "MANUELL"
 ID = r"[A-Za-z0-9._-]{1,200}"
+# AppStoreAgeRating of Apple's specification 4.6.1: the only values ever printed
+AGE_RATINGS = frozenset("""L ALL ZERO_ZERO ONE_PLUS TWO_PLUS THREE_PLUS FOUR_PLUS FIVE_PLUS SIX_PLUS SEVEN_PLUS EIGHT_PLUS
+NINE_PLUS TEN_PLUS ELEVEN_PLUS TWELVE_PLUS THIRTEEN_PLUS FOURTEEN_PLUS FIFTEEN_PLUS SIXTEEN_PLUS SEVENTEEN_PLUS EIGHTEEN_PLUS
+NINETEEN_PLUS TWENTY_PLUS TWENTY_ONE_PLUS UNRATED""".split())
+PRICE_QUERY = "include=appPricePoint,territory&limit=200"
 # The only requests this tool can make.
 ALLOWED = tuple(re.compile(p) for p in (
     rf"/v1/apps\?filter\[bundleId\]={ID}&limit=2",
@@ -43,7 +49,9 @@ ALLOWED = tuple(re.compile(p) for p in (
     rf"/v1/appScreenshotSets/{ID}/appScreenshots",
     rf"/v1/appInfos/{ID}/appInfoLocalizations",
     rf"/v1/appInfos/{ID}/primaryCategory",
-    rf"/v1/appPriceSchedules/{ID}/manualPrices\?limit=1",
+    rf"/v1/appPriceSchedules/{ID}/manualPrices\?include=appPricePoint,territory&limit=200",
+    rf"/v1/appPriceSchedules/{ID}/automaticPrices\?include=appPricePoint,territory&limit=200",
+    rf"/v1/appPriceSchedules/{ID}/baseTerritory",
     rf"/v2/appAvailabilities/{ID}/territoryAvailabilities\?limit=200",
 ))
 
@@ -84,8 +92,8 @@ class Reader:
     def __init__(self, token: str, transport=get_only_transport):
         self._token, self._transport = token, transport
 
-    def get(self, path: str, missing_ok: bool = False):
-        """The `data` member. None when `missing_ok` and Apple answers 404 (no such related resource)."""
+    def get_body(self, path: str, missing_ok: bool = False):
+        """The whole answer. None when `missing_ok` and Apple answers 404 (no such related resource)."""
         if not any(p.fullmatch(path) for p in ALLOWED):
             raise CheckError("nicht erlaubter Anfragepfad")
         status, body = self._transport(f"https://{HOST}{path}",
@@ -96,8 +104,15 @@ class Reader:
             raise Unreadable(f"keine Berechtigung (HTTP {status})")
         if status != 200 or not isinstance(body, dict) or "data" not in body:
             raise Unreadable(f"nicht lesbar (HTTP {status})")
+        return body
+
+    def get(self, path: str, missing_ok: bool = False):
+        """The `data` member of a complete (single page) answer."""
+        body = self.get_body(path, missing_ok)
+        if body is None:
+            return None
         links = body.get("links")
-        if isinstance(links, dict) and links.get("next") and "limit=1" not in path.split("?")[-1].split("&"):
+        if isinstance(links, dict) and links.get("next"):
             raise Unreadable("Antwort mehrseitig, nicht vollständig geprüft")
         return body["data"]
 
@@ -188,7 +203,13 @@ def check_app_info(r: Reader, app_id: str):
     if len(infos) != 1:
         return [(UNVERIFIED, "App-Informationen: kein eindeutiger bearbeitbarer Datensatz")]
     iid = infos[0]["id"]
-    out = [present("Altersfreigabe", filled(infos[0]["attributes"].get("appStoreAgeRating")))]
+    rating = infos[0]["attributes"].get("appStoreAgeRating")
+    if rating is None or rating == "":
+        out = [(MISSING, "Altersfreigabe")]
+    elif isinstance(rating, str) and rating in AGE_RATINGS:
+        out = [(OK, f"Altersfreigabe (von Apple berechnet): {rating}")]
+    else:
+        out = [(UNVERIFIED, "Altersfreigabe: unbekannter Wert")]
 
     def category():
         return [present("Primäre Kategorie", bool(r.get(f"/v1/appInfos/{iid}/primaryCategory", missing_ok=True)))]
@@ -201,10 +222,75 @@ def check_app_info(r: Reader, app_id: str):
     return out + guarded("Primäre Kategorie", category) + guarded("App-Name und Datenschutz-URL", texts)
 
 
+# ---------------------------------------------------------------- price (also used by asc_complete.py)
+
+def price_list(get_body, path: str) -> list:
+    """[(amount, start, end, price point id)] of one complete price list. A 404 is NOT an empty list."""
+    body = get_body(path)
+    data = body["data"]
+    total = ((body.get("meta") or {}).get("paging") or {}).get("total")
+    if not isinstance(data, list) or (body.get("links") or {}).get("next") or (total is not None and total != len(data)):
+        raise Unreadable("Preisliste unvollständig")
+    amounts = {x["id"]: float(x["attributes"]["customerPrice"])
+               for x in body.get("included") or [] if x.get("type") == "appPricePoints"}
+    out = []
+    for item in data:
+        a = item.get("attributes") or {}
+        start, end = a.get("startDate"), a.get("endDate")
+        point = (((item.get("relationships") or {}).get("appPricePoint") or {}).get("data") or {}).get("id")
+        if point not in amounts or any(d is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d)) for d in (start, end)):
+            raise Unreadable("Preiseintrag nicht auswertbar")
+        out.append((amounts[point], start, end, point))
+    return out
+
+
+def read_price(get_body, app_id: str) -> dict | None:
+    """None without a price schedule. `base` is a territory code, None (no base set) or "?" (not readable)."""
+    body = get_body(f"/v1/apps/{app_id}/appPriceSchedule", missing_ok=True)
+    if body is None or body["data"] is None:
+        return None
+    sid = body["data"]["id"]
+    out = {"id": sid, "manual": price_list(get_body, f"/v1/appPriceSchedules/{sid}/manualPrices?{PRICE_QUERY}"),
+           "automatic": price_list(get_body, f"/v1/appPriceSchedules/{sid}/automaticPrices?{PRICE_QUERY}")}
+    try:
+        base = get_body(f"/v1/appPriceSchedules/{sid}/baseTerritory")["data"]
+        code = None if base is None else base["id"]
+        out["base"] = code if code is None or re.fullmatch(r"[A-Z]{3}", code) else "?"
+    except (CheckError, KeyError, TypeError):
+        out["base"] = "?"
+    return out
+
+
+def classify_price(price: dict, today: str | None = None) -> str:
+    """absent, free, paid, free_then_paid, future (nothing in force yet) or expired."""
+    today = today or datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    entries = price["manual"] + price["automatic"]
+    if not entries:
+        return "absent"
+    live = [a for a, start, end, _ in entries if (start is None or start <= today) and (end is None or end > today)]
+    later = [a for a, start, _, _ in entries if start is not None and start > today]
+    if not live:
+        return "future" if later else "expired"
+    if any(live):
+        return "paid"
+    return "free_then_paid" if any(later) else "free"
+
+
 def check_price(r: Reader, app_id: str):
-    schedule = r.get(f"/v1/apps/{app_id}/appPriceSchedule", missing_ok=True)
-    prices = r.get(f"/v1/appPriceSchedules/{schedule['id']}/manualPrices?limit=1", missing_ok=True) if schedule else None
-    return [present("Preis festgelegt", bool(prices))]
+    price = read_price(r.get_body, app_id)
+    if price is None:
+        return [(MISSING, "Preis: kein Preisplan")]
+    base = {None: "keins", "?": "unbekannt"}.get(price["base"], price["base"])
+    detail = f"(manuell {len(price['manual'])}, automatisch {len(price['automatic'])}, Basisland {base})"
+    status, text = {
+        "absent": (MISSING, "keiner hinterlegt"),
+        "expired": (MISSING, "kein aktiver Preis"),
+        "free": (OK, "kostenlos, aktiv"),
+        "paid": (OK, "kostenpflichtig, aktiv"),
+        "free_then_paid": (MANUAL, "derzeit kostenlos, künftige Kostenpflicht geplant"),
+        "future": (MANUAL, "nur künftige Preise, noch keiner aktiv"),
+    }[classify_price(price)]
+    return [(status, f"Preis: {text} {detail}")]
 
 
 def check_territories(r: Reader, app_id: str):
