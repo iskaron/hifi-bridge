@@ -13,7 +13,7 @@ English · [Deutsch](README.de.md)
 **develop** [![CI on develop](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/iskaron/hifi-bridge/actions/workflows/ci.yml?query=branch%3Adevelop)
 
 [![License AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
-[![Platform Raspberry Pi 3 B+ and Android](https://img.shields.io/badge/platform-Raspberry%20Pi%203%20B%2B%20%C2%B7%20Android-lightgrey)](#hardware)
+[![Platform Raspberry Pi 3 B+](https://img.shields.io/badge/platform-Raspberry%20Pi%203%20B%2B-lightgrey)](#hardware)
 [![Status Beta](https://img.shields.io/badge/status-beta-orange)](#status)
 
 </div>
@@ -27,7 +27,7 @@ English · [Deutsch](README.de.md)
 
 A guest turns on Bluetooth on their phone, picks your bridge, connects and presses Play. To the guest the bridge is an ordinary Bluetooth
 speaker. Behind it, the bridge turns the audio into a live stream and plays it on **one** target, either a player or a sync group on your
-[Lyrion Music Server](https://lyrion.org/) or a UPnP/DLNA renderer. A web interface and an Android app let you decide who may play, which
+[Lyrion Music Server](https://lyrion.org/) or a UPnP/DLNA renderer. The web interface and optional companion app let you decide who may play, which
 phones are paired and which target is used.
 
 ## Gallery
@@ -73,12 +73,13 @@ The images show the real interface, rendered from **simulated bridges with made-
 |---|---|---|
 | Raspberry Pi 3 B+ image | Real device, one unit. Flashed, set up, updated several times, MP3 heard for minutes | Rollback, power cut, Wi-Fi and hotspot, factory reset, long runs |
 | Pi Zero 2 W and Pi 4 | Images built | Never booted |
-| Phone as audio source | One Android Pixel, minutes of music | Other Android phones, iPhone has no result |
+| Phone as audio source | One Android Pixel, minutes of music | Other Android phones and iPhones remain unverified |
 | Lyrion server and players | Server 9.1.2 and Squeezelite in Docker, a real server with two Squeezelite-ESP32 players in a sync group | WAV did not play on the ESP32 players, cause unknown. Other players untested |
 | Multi-room, strict sync | | Not passed in the earlier test on Raspberry Pi OS, sync groups could fall silent for seconds |
 | UPnP/DLNA renderer | Simulated renderer in Docker | No real renderer tried |
 | Home Assistant and MQTT | Home Assistant in Docker | A real installation |
-| Android app 0.4.1 | Flutter tests with a simulated bridge, widgets of app 0.3.x on a real Pixel (reported by the project owner) | 0.4.1 on a real phone, iOS never compiled |
+| Android app 0.4.1 | Flutter tests with a simulated bridge, widgets of app 0.3.x on a real Pixel (reported by the project owner) | 0.4.1 on a real phone |
+| iOS app 0.4.1 | Build 14 uploaded to App Store Connect | End-to-end test with an iPhone and a physical bridge |
 | Web interface | Chromium and WebKit headless | Firefox, Safari, real mobile browsers |
 | Flash tool | Linux, Windows and both Mac architectures with simulated cards | Writing real cards with this beta |
 
@@ -86,13 +87,15 @@ More in [docs/PUBLIC_BETA.md](docs/PUBLIC_BETA.md) and [docs/HARDWARE_GATE_CHECK
 
 ## Hardware
 
-The reference board is the **Raspberry Pi 3 B+** with a power supply, a microSD card (16 GB recommended) and Ethernet for the first start.
-You also need a Lyrion Media Server with at least one player or a UPnP/DLNA renderer on the same network, a phone with Bluetooth as the
-audio source (only Android so far) and an Android phone for the app.
+* **Bridge** – Raspberry Pi 3 B+ with a power supply, a microSD card (16 GB recommended) and Ethernet for the first boot.
+* **Playback** – On the same network as the bridge, you need either a Lyrion Media Server with at least one player or a UPnP/DLNA renderer.
+* **Audio source** – A phone that streams music over Bluetooth (A2DP). Guests pair it just as they would with a Bluetooth speaker and use their usual music app.
+
+You can set up and manage the bridge through the web interface. No Android phone is required.
 
 ## Quickstart
 
-[Install on a Raspberry Pi 3 B+](#installation) · The Android app is optional.
+[Install on a Raspberry Pi 3 B+](#installation) · [Optional Android app on Google Play](https://play.google.com/store/apps/details?id=net.cativa.apps.hifi_bridge)
 
 ### Try it on your computer
 
@@ -154,7 +157,7 @@ The app is for the **owner**, guests do not need it. It talks to each bridge dir
 * Four tabs (Overview, Phones, Settings, System), several bridges, German and English, light and dark.
 * **Widgets** for the playback permission, the status, the current title and a Bluetooth button for this phone. They refresh on tap and at
   most every 30 minutes. The Bluetooth button needs Android 17 or newer.
-* The app is in internal testing on Google Play. [Build instructions](app/README.md).
+* [Get the Android app on Google Play](https://play.google.com/store/apps/details?id=net.cativa.apps.hifi_bridge). [Build instructions](app/README.md).
 
 ## Security and privacy
 
