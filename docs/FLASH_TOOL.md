@@ -174,8 +174,8 @@ its own (newer) fontconfig. Both libraries are present on every desktop installa
 | Real disks, real elevation (pkexec/osascript/UAC), Windows/macOS builds, screen readers, real devices for P7 | **NOT TESTED** – G3 F-1…F-6 |
 
 ## 10. Release plan of the flash tool (independent of the firmware)
-* **Version:** `hififlash.__version__` is the single source (`0.1.0-beta.1`); PyInstaller (macOS `CFBundleShortVersionString` = `0.1.0`), the
-  Inno Setup installer (`/DAppVersion`) and the asset names read it. **Tag:** `flashtool-v0.1.0-beta.1` (never `v…`: that namespace belongs to the firmware).
+* **Version:** `hififlash.__version__` is the single source (`0.1.0-beta.2`); PyInstaller (macOS `CFBundleShortVersionString` = `0.1.0`), the
+  Inno Setup installer (`/DAppVersion`) and the asset names read it. **Tag:** `flashtool-v0.1.0-beta.2` (never `v…`: that namespace belongs to the firmware).
 * **Assets of a tool release:** `hifi-bridge-flash-<version>-linux-x86_64.tar.gz`, `…-windows-x64-setup.exe`, `…-macos-arm64.dmg`,
   `…-macos-x86_64.dmg`, `SHA256SUMS`. The Windows installer is **unsigned** (SmartScreen will warn); a code-signing option (SignPath
   or another certificate the owner chooses - not a CAcert root, which Windows does not trust) is a follow-up. The macOS `.dmg` files are
