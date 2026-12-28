@@ -33,6 +33,7 @@ HAVE=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents
 echo "Qt needs macOS $NEED, Info.plist declares $HAVE"
 python3 -c "import sys; v=lambda s: tuple(int(x) for x in s.split('.')); sys.exit(0 if v('$HAVE') >= v('$NEED') else 1)" \
   || { echo "LSMinimumSystemVersion $HAVE is below the bundled Qt's minimum $NEED - raise it in hifi-bridge-flash.spec" >&2; exit 1; }
+python3 "$REPO/flashtool/packaging/macos/check_minos.py" "$APP" "$HAVE"
 echo "### smoke test: GUI (offscreen)"
 QT_QPA_PLATFORM=offscreen "$APP/Contents/MacOS/hifi-bridge-flash" --self-test --lang de
 echo "### smoke test: helper (simulated card, real protocol)"

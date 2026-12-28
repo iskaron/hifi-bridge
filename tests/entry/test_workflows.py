@@ -120,7 +120,10 @@ def test_the_native_build_workflow_is_unsigned_secret_free_and_never_publishes()
     assert not re.search(r"gh release|git push|git tag|contents: write", text)
     assert set(doc["jobs"]) == {"linux", "windows", "macos"}
     assert doc["jobs"]["linux"]["runs-on"] == "ubuntu-24.04" and doc["jobs"]["windows"]["runs-on"] == "windows-2025"
-    assert {m["runner"] for m in doc["jobs"]["macos"]["strategy"]["matrix"]["include"]} == {"macos-15", "macos-15-intel"}
+    assert {m["runner"] for m in doc["jobs"]["macos"]["strategy"]["matrix"]["include"]} == {"macos-26", "macos-15-intel"}
+    signing = load(MACOS)["jobs"]
+    for job in ("build", "sign"):                                                           # unsigned check and signed release use the same runners
+        assert signing[job]["strategy"]["matrix"] == doc["jobs"]["macos"]["strategy"]["matrix"]
     assert "flashtool/packaging/macos/requirements.txt" in text                              # the same exact pins as the Docker image and the macOS job
 
 
