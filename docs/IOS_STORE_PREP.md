@@ -109,9 +109,10 @@ any write if there is any other iOS version, the state is not `PREPARE_FOR_SUBMI
   phone) from the optional `ios-store` environment secrets `IOS_REVIEW_EMAIL` and `IOS_REVIEW_PHONE` (phone as `+<country> ...`).
   The contact is sent only when both secrets are present and well formed; otherwise all contact fields stay untouched and the notes
   are still written. Only empty fields are filled;
-* price free (base territory DEU, the single 0 EUR price point), only if there is **provably no price**: no schedule, or an
+* price free (the single 0 price point of the base territory), only if there is **provably no price**: no schedule, or an
   existing one whose manual and automatic price lists both answer successfully, complete (one page) and empty, with base
-  territory empty or DEU. Any price (also a future one), a 404 on a list or on the base territory, missing permission or a
+  territory empty, DEU or USA. An existing base territory is kept: USA gets the 0 USD point, DEU the 0 EUR point; without a
+  schedule or without a base territory DEU / 0 EUR is used. Only these two territory/currency pairs are accepted. Any price (also a future one), a 404 on a list or on the base territory, missing permission or a
   partial answer means nothing is written. Everything is read again right before the write, and the readback is retried for about
   24 s because Apple can lag behind its own write. The request replaces the schedule and cannot be made atomic with the check.
 
