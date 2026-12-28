@@ -146,7 +146,7 @@ itself: the owner installs the saved certificate or compares the fingerprint. Fa
 |---|---|---|
 | Linux | PyInstaller **one-folder** spec (GUI + Qt-free helper), licence collection, `.desktop`, polkit policy `io.github.iskaron.hifibridge.flash.policy`, `install.sh` (DESTDIR-aware), tarball + SHA-256 | **built and smoke-tested in Docker** (`scripts/run_flashtool.sh package`): GUI `--self-test` offscreen, the frozen helper writes a simulated card over stdio, `install.sh` into a scratch DESTDIR. Not run on a desktop, polkit prompt not exercised |
 | Windows | same spec (`uac_admin`, `windows/hififlash-helper.manifest`), `windows/build.ps1` (PyInstaller, smoke tests, Inno Setup `windows/installer.iss`, scratch install/uninstall), ctypes bindings `platforms/win32api.py` | built **unsigned** by `flashtool-build.yml` on `windows-2025`; no real disk, no UAC prompt and no Windows hardware tested. Signing is a later owner option (see "Release plan") |
-| macOS | same spec with `BUNDLE` (.app), `macos/build.sh` (build + offscreen smoke tests on a Mac), `macos/sign_and_notarize.sh` (inside-out Developer ID signing, hardened runtime, notarytool, staple, `.dmg`), empty `macos/entitlements.plist`; `flashtool-build.yml` (unsigned builds, pull request) and `flashtool-macos.yml` (manual signing, DECISIONS #126, docs/MACOS_SIGNING.md) | unsigned builds on `macos-15` (arm64) and `macos-15-intel` (x86_64) by `flashtool-build.yml`; signing and notarisation **not run** (needs the owner's Apple setup) |
+| macOS | same spec with `BUNDLE` (.app), `macos/build.sh` (build + offscreen smoke tests on a Mac), `macos/sign_and_notarize.sh` (inside-out Developer ID signing, hardened runtime, notarytool, staple, `.dmg`), empty `macos/entitlements.plist`; `flashtool-build.yml` (unsigned builds, pull request) and `flashtool-macos.yml` (manual signing, DECISIONS #126, docs/MACOS_SIGNING.md) | unsigned builds on `macos-26` (arm64) and `macos-15-intel` (x86_64) by `flashtool-build.yml`; signing and notarisation **not run** (needs the owner's Apple setup) |
 
 No signing key or certificate is in the repository; signing is an owner task (G3 F-6). macOS: Developer ID + notarisation on GitHub
 Actions with the owner's certificate in the protected environment `macos-signing` (setup guide docs/MACOS_SIGNING.md); Windows: unsigned at first. AppImage/Flatpak were not chosen: the tarball +
@@ -174,8 +174,8 @@ its own (newer) fontconfig. Both libraries are present on every desktop installa
 | Real disks, real elevation (pkexec/osascript/UAC), Windows/macOS builds, screen readers, real devices for P7 | **NOT TESTED** – G3 F-1…F-6 |
 
 ## 10. Release plan of the flash tool (independent of the firmware)
-* **Version:** `hififlash.__version__` is the single source (`0.1.0-beta.1`); PyInstaller (macOS `CFBundleShortVersionString` = `0.1.0`), the
-  Inno Setup installer (`/DAppVersion`) and the asset names read it. **Tag:** `flashtool-v0.1.0-beta.1` (never `v…`: that namespace belongs to the firmware).
+* **Version:** `hififlash.__version__` is the single source (`0.1.0-beta.2`); PyInstaller (macOS `CFBundleShortVersionString` = `0.1.0`), the
+  Inno Setup installer (`/DAppVersion`) and the asset names read it. **Tag:** `flashtool-v0.1.0-beta.2` (never `v…`: that namespace belongs to the firmware).
 * **Assets of a tool release:** `hifi-bridge-flash-<version>-linux-x86_64.tar.gz`, `…-windows-x64-setup.exe`, `…-macos-arm64.dmg`,
   `…-macos-x86_64.dmg`, `SHA256SUMS`. The Windows installer is **unsigned** (SmartScreen will warn); a code-signing option (SignPath
   or another certificate the owner chooses - not a CAcert root, which Windows does not trust) is a follow-up. The macOS `.dmg` files are

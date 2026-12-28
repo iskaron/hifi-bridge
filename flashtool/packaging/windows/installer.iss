@@ -6,7 +6,7 @@
 ; certificate or key is part of this repository; "SignTool=ownersign" refers to a sign tool the owner configures in the Inno Setup IDE.
 ; the CI passes the version of hififlash.__version__ (iscc /DAppVersion=...); this default only serves a manual compile
 #ifndef AppVersion
-#define AppVersion "0.1.0-beta.1"
+#define AppVersion "0.1.0-beta.2"
 #endif
 
 [Setup]

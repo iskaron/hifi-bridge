@@ -10,8 +10,8 @@ Developer Program membership, not on Xcode Cloud. The **RAUC release key for app
 ## 1. What exists
 | File | Purpose |
 |---|---|
-| `.github/workflows/flashtool-macos.yml` | Manual workflow (`workflow_dispatch` only). Job `build`: unsigned `.app` for arm64 (`macos-15`) and x86_64 (`macos-15-intel`) plus smoke tests. Job `sign` (only with the input `sign = true`, in the environment `macos-signing`): sign, notarise, staple, `.dmg` |
-| `flashtool/packaging/macos/build.sh` | PyInstaller one-folder `.app` (Qt stays a separate framework, LGPL), licence texts in `Contents/Resources/licenses`, `LSMinimumSystemVersion` vs. the bundled Qt's minimum, offscreen GUI self-test, the frozen helper writes a **simulated** card (a regular file) |
+| `.github/workflows/flashtool-macos.yml` | Manual workflow (`workflow_dispatch` only). Job `build`: unsigned `.app` for arm64 (`macos-26`) and x86_64 (`macos-15-intel`) plus smoke tests. Job `sign` (only with the input `sign = true`, in the environment `macos-signing`): sign, notarise, staple, `.dmg` |
+| `flashtool/packaging/macos/build.sh` | PyInstaller one-folder `.app` (Qt stays a separate framework, LGPL), licence texts in `Contents/Resources/licenses`, `LSMinimumSystemVersion` vs. the bundled Qt's minimum and vs. every Mach-O file (`check_minos.py`), offscreen GUI self-test, the frozen helper writes a **simulated** card (a regular file) |
 | `flashtool/packaging/macos/sign_and_notarize.sh` | Inside-out signing (every Mach-O file, then the frameworks, then the helper, the GUI, the bundle), hardened runtime, secure timestamp; `notarytool` with an App Store Connect API key (CI) or a keychain profile (owner's Mac); fails unless Apple answers `Accepted`; staples the app and the `.dmg` |
 | `flashtool/packaging/macos/entitlements.plist` | Hardened-runtime entitlements - deliberately empty (section 4) |
 | `flashtool/packaging/macos/requirements.txt` | The exact build pins (equal to `docker/Dockerfile.flashtool`, checked by `tests/entry/test_workflows.py`) |
@@ -80,9 +80,9 @@ If a signed build fails at run time without an entitlement, add exactly that one
   (same Team ID, `codesign --verify -R`) before elevating it?
 
 ## 6. Not verified / risks
-* Nothing here has run on macOS. Runner labels (`macos-15`, `macos-15-intel`) were taken from the runner-images list of 2026-11; Intel
+* Nothing here has run on macOS. The arm64 jobs use `macos-26` (hosted `macos-15` arm64 runners were not acquired, 2026-12-28), x86_64 uses `macos-15-intel`; Intel
   runners are being phased out by GitHub - drop the x86_64 entry (or build universal2) when they go.
-* The bundled PySide6/Qt minimum macOS version is checked by `build.sh` against `LSMinimumSystemVersion` (14.4 in the spec, measured by the first CI build: Qt 6.12 needs macOS 14.4); the first
-  run may require raising it.
+* The bundled PySide6/Qt minimum macOS version is checked by `build.sh` against `LSMinimumSystemVersion` (26.0 in the spec: the Qt 6.12
+  frameworks need 14.4, but the PySide6/shiboken6 6.12 bindings are built for 26.0).
 * PyInstaller layouts change between versions; if notarisation reports an unsigned binary, the notary log names it (printed by the script).
 * No universal2 build (two separate artifacts instead).
