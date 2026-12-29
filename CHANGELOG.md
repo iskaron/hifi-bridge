@@ -14,6 +14,8 @@ Entries name the commit that introduced them; the complete log is `git log`. Har
   official wheels are built for macOS 26.0; no older Qt is used instead.
 
 ### Fixed
+- Flash Tool 0.1.0-beta.2: the macOS app is a normal foreground app again (Dock, Cmd-Tab, menu bar with About and Quit). The bundle
+  was marked background-only. Quitting with Cmd-Q or from the Dock keeps the protection while a card is written.
 - Flash Tool 0.1.0-beta.2: the macOS app verifies release downloads against the Mac's own system CA bundle, instead of failing with a
   missing local issuer certificate. TLS and manifest signature verification stay on.
 

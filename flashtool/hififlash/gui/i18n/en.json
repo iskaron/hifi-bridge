@@ -6,6 +6,8 @@
  "nav.back": "Back",
  "nav.cancel": "Cancel",
  "nav.settings": "Settings",
+ "menu.about": "About Hi-Fi Bridge Flash",
+ "menu.quit": "Quit Hi-Fi Bridge Flash",
  "nav.about": "About",
  "detail": "Details: {detail}",
  "err.unexpected": "Unexpected error: {detail}",

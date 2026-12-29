@@ -3,9 +3,11 @@ cancelling; closing the window while writing asks first and cancels (the helper 
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
@@ -16,6 +18,7 @@ from .pages import BoardPage, ConfirmPage, DiskPage, DonePage, ImagePage, Provis
 from .services import Services
 
 LOGO = os.path.join(os.path.dirname(__file__), "assets", "logo.svg")
+MAC = sys.platform == "darwin"      # the native menu bar; elsewhere the header buttons are the only controls
 
 
 @dataclass
@@ -33,6 +36,8 @@ class MainWindow(QMainWindow):
         self.ctx = Ctx(self.i18n, services, State())
         install_qt_translator(self.i18n.lang)
         self._close_after_write = False
+        self._asking_to_close = False
+        self.about_action = self.quit_action = None
         self.resize(QSize(1040, 760))
         root = QWidget()
         rl = QVBoxLayout(root)
@@ -110,9 +115,25 @@ class MainWindow(QMainWindow):
         self.about_btn.clicked.connect(self.open_about)
         self.pages[5].finished.connect(self._written)
         self.pages[6].restart.connect(self.restart)
+        if MAC:
+            self._build_menu()
         self.i18n.changed.connect(self.retranslate)
         self.retranslate()
         self.go(0)
+        QApplication.instance().installEventFilter(self)
+
+    def _build_menu(self) -> None:
+        """About and Quit with explicit roles: Qt moves them into the application menu in place of its default entries."""
+        self.menu = self.menuBar().addMenu("Hi-Fi Bridge")
+        self.about_action = QAction(self)
+        self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        self.about_action.triggered.connect(lambda _=False: self.open_about())
+        self.quit_action = QAction(self)
+        self.quit_action.setMenuRole(QAction.MenuRole.QuitRole)
+        self.quit_action.setShortcut(QKeySequence(QKeySequence.StandardKey.Quit))
+        # quit, not close: Qt then asks every window, and closeEvent below can refuse while a card is written
+        self.quit_action.triggered.connect(lambda _=False: QApplication.quit())
+        self.menu.addActions([self.about_action, self.quit_action])
 
     # -- navigation
     @property
@@ -169,6 +190,9 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(tr("app.title"))
         self.eyebrow.setText(tr("app.eyebrow").upper())
         self.sim.setText(tr("app.simulated"))
+        if self.quit_action:
+            self.about_action.setText(tr("menu.about"))
+            self.quit_action.setText(tr("menu.quit"))
         for b, key in ((self.settings_btn, "nav.settings"), (self.about_btn, "nav.about"), (self.back_btn, "nav.back")):
             b.setText(tr(key))
             b.setAccessibleName(tr(key))
@@ -197,13 +221,31 @@ class MainWindow(QMainWindow):
         AboutDialog(self, self.ctx).exec()
 
     # -- closing
+    def eventFilter(self, obj, event) -> bool:
+        """Cmd-Q and Dock > Quit arrive as a Quit event. While a card is written it must never get through: Qt treats a window that is
+        already asking (inside closeEvent) as closed, so a second quit request would end the application under the open question."""
+        if event.type() == QEvent.Type.Quit and (self._asking_to_close or self.pages[5].busy()):
+            event.ignore()
+            if not self._asking_to_close:
+                self.close()                                    # asks, see closeEvent
+            return True
+        return False
+
     def closeEvent(self, event) -> None:
         write = self.pages[5]
         if write.busy():
-            if self.services.dialogs.confirm(self.i18n.tr("close.title"), self.i18n.tr("close.writing")):
-                self._close_after_write = True
-                write.request_cancel()
-                write.task.failed.connect(lambda _: self.close())
+            # a second Cmd-Q or Dock quit while we ask, or while the confirmed cancel runs, must neither ask again nor close
+            cancelling = self._close_after_write and write.task.cancel.is_set()
+            if not self._asking_to_close and not cancelling:
+                self._asking_to_close = True
+                try:
+                    yes = self.services.dialogs.confirm(self.i18n.tr("close.title"), self.i18n.tr("close.writing"))
+                finally:
+                    self._asking_to_close = False
+                if yes and write.busy():                        # finished meanwhile: stay, the owner sheet is on screen
+                    self._close_after_write = True
+                    write.request_cancel()
+                    write.task.failed.connect(lambda _: self.close())
             event.ignore()
             return
         for p in self.pages:

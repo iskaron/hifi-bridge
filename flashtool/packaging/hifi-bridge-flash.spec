@@ -51,4 +51,7 @@ if MAC:
     # signing, notarisation, entitlements: flashtool/packaging/macos/ and docs/MACOS_SIGNING.md
     app = BUNDLE(coll, name="Hi-Fi Bridge Flash.app", icon=ICNS, bundle_identifier="io.github.iskaron.hifibridge.flash", version=VERSION,   # noqa: F821
                  info_plist={"CFBundleDisplayName": "Hi-Fi Bridge Flash", "NSHighResolutionCapable": True,
-                             "LSMinimumSystemVersion": "26.0"})
+                             "LSMinimumSystemVersion": "26.0",
+                             # PyInstaller would mark the bundle background-only because the helper is a console program; it is the
+                             # GUI that the bundle starts (Dock, Cmd-Tab, menu bar). Checked on the built app: macos/check_plist.py
+                             "LSBackgroundOnly": False, "LSUIElement": False})
