@@ -7,7 +7,7 @@ import re
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PUBLISHED = "0.1.0-beta.1"
+PUBLISHED = "0.1.0-beta.2"
 ASSETS = ("windows-x64-setup.exe", "macos-arm64.dmg", "macos-x86_64.dmg", "linux-x86_64.tar.gz")
 RELEASES = "https://github.com/iskaron/hifi-bridge/releases"
 
