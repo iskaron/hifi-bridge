@@ -21,6 +21,7 @@ from btbridge.config import schema
 from btbridge.net import netconfig as NC
 
 from .. import __version__
+from .. import trust as FT
 from .. import boards as BD
 from .. import catalog as C
 from .. import disks as D
@@ -925,7 +926,9 @@ class DonePage(Page):
 
     def _untrusted(self, e: Exception) -> None:
         detail = str(e) or type(e).__name__
-        self.trust_status = ("raw", {"text": self.tr("trust.failed", detail=detail)}, "error")
+        kind = FT.classify(e)
+        key = {"network": "trust.unreachable", "rejected": "trust.rejected"}.get(kind, "trust.failed")
+        self.trust_status = (key, {"detail": detail}, "warn" if kind == "network" else "error")
         self.refresh()
 
     def save_certificate(self) -> None:

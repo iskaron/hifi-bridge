@@ -172,7 +172,9 @@
  "trust.bad_address": "Geben Sie einen Hostnamen wie hifi-bridge.local ein (optional mit :Port).",
  "trust.checking": "Wird geprüft…",
  "trust.ok": "Geprüft. Fingerabdruck des Zertifikats (SHA-256): {fingerprint}. Installieren Sie das gespeicherte Zertifikat auf Ihren Geräten oder vergleichen Sie diesen Fingerabdruck, wenn Ihr Browser nachfragt.",
- "trust.failed": "Nicht bestätigt – dieser Verbindung NICHT vertrauen: {detail}",
+ "trust.failed": "Nicht bestätigt – dieser Verbindung noch nicht vertrauen. Die Prüfung konnte nicht abgeschlossen werden: {detail}",
+ "trust.rejected": "Abgelehnt – dieser Verbindung NICHT vertrauen. Das Gerät oder sein Zertifikat hat die Prüfung nicht bestanden: {detail}",
+ "trust.unreachable": "Gerät nicht erreichbar, deshalb wurde noch nichts geprüft. Warten Sie, bis es gestartet ist, prüfen Sie, ob dieser Computer im selben Netz ist und die Adresse stimmt, und versuchen Sie es erneut. ({detail})",
 
  "sheet.intro": "Bewahren Sie dieses Blatt auf. Es gehört zu genau einem Gerät.",
  "sheet.device": "Gerät",

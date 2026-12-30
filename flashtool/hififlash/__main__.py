@@ -72,7 +72,10 @@ def main(argv=None) -> int:
         print(f"image matches the manifest ({m['compatible']} {m['version']})")
         return 0
     except (trustproof.TrustProofError, M.ManifestError, P.ProvisionError, OSError, ValueError) as e:
-        print(f"FAILED: {e}", file=sys.stderr)
+        if a.cmd == "verify-device" and FT.classify(e) == "network":
+            print(f"NOT CHECKED, the device was not reachable (try again): {e}", file=sys.stderr)
+        else:
+            print(f"FAILED: {e}", file=sys.stderr)
         return 1
 
 
