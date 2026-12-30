@@ -28,7 +28,7 @@ from test_wizard import TIMEOUT, choose_card, confirm_and_write, pick_board, pro
 
 GUI = os.path.join(os.path.dirname(I.__file__))
 ROOT = os.path.abspath(os.path.join(GUI, "..", "..", ".."))
-NOT_KEYS = {"settings.json", "logo.svg", "hifi-bridge-ca.pem", "hifi-bridge.local", "hififlash.helper", "image.path"}
+NOT_KEYS = {"settings.json", "logo.svg", "hifi-bridge-ca.pem", "hifi-bridge.local", "hififlash.helper", "image.path", "qt.qpa.wayland.textinput"}
 
 
 def placeholders(s):
