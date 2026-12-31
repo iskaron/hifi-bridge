@@ -8,7 +8,7 @@ k("a11y.skip", "Skip to content", "Zum Inhalt springen")
 for key, en, de in [("nav.label","Main navigation","Hauptnavigation"),("nav.status","Status","Status"),("nav.pairing","Pairing","Kopplung"),
     ("nav.settings","Settings","Einstellungen"),("nav.diagnostics","Diagnostics","Diagnose"),("nav.system","System","System"),("nav.logout","Log out","Abmelden")]: k(key,en,de)
 # headlines
-H = {"not_configured": ("Setup needed","Einrichtung nötig","Choose a Lyrion server and a player to finish setup.","Wählen Sie einen Lyrion-Server und einen Player, um die Einrichtung abzuschließen."),
+H = {"not_configured": ("Setup needed","Einrichtung nötig","Choose a playback system and a target to finish setup.","Wählen Sie ein Wiedergabesystem und ein Ziel, um die Einrichtung abzuschließen."),
      "audio_disabled": ("Bridge audio off","Bridge-Wiedergabe aus","Phones can stay connected, but nothing is played on Lyrion.","Telefone bleiben verbunden, aber auf Lyrion wird nichts abgespielt."),
      "bluetooth_reset": ("Bluetooth not ready","Bluetooth nicht bereit","Old pairings are still being removed after the factory reset.","Nach dem Werksreset werden noch alte Kopplungen entfernt."),
      "audio_unavailable": ("No sound possible","Keine Tonausgabe möglich","The device's audio system is not working, so sound from a phone cannot be played. Restart the device; if it stays, check Diagnostics.","Das Audiosystem des Geräts funktioniert nicht, daher kann der Ton eines Telefons nicht wiedergegeben werden. Gerät neu starten; bleibt es so, die Diagnose prüfen."),
@@ -67,7 +67,16 @@ for key,en,de in [("dash.now","Now","Jetzt"),("dash.device","Phone","Telefon"),(
     ("action.test_sound","Play test sound","Testton abspielen"),("action.save","Save","Speichern")]: k(key,en,de)
 # wizard
 for key,en,de in [("wizard.progress","Setup progress","Fortschritt der Einrichtung"),("wizard.step.account","Owner","Besitzer"),("wizard.step.network","Network","Netzwerk"),("wizard.step.bluetooth","Bluetooth","Bluetooth"),
-    ("wizard.step.lyrion","Lyrion","Lyrion"),("wizard.step.target","Player","Player"),("wizard.step.finish","Done","Fertig"),
+    ("wizard.step.playback","Playback","Wiedergabe"),("wizard.step.target","Target","Ziel"),("wizard.step.finish","Done","Fertig"),
+    ("wizard.password.rules","Password rules: at least {min} characters, at least 4 different ones, no space at the start or end.","Passwortregeln: mindestens {min} Zeichen, davon mindestens 4 verschiedene, kein Leerzeichen am Anfang oder Ende."),
+    ("wizard.playback.title","Playback system","Wiedergabesystem"),
+    ("wizard.playback.text","Choose what the bridge plays on. You can change this later under Settings, Playback target.","Wählen Sie, worüber die Bridge spielt. Das lässt sich später unter Einstellungen, Wiedergabeziel ändern."),
+    ("wizard.playback.lyrion","A Lyrion server with its players and synchronised groups","Ein Lyrion-Server mit seinen Playern und synchronisierten Gruppen"),
+    ("wizard.playback.dlna","One UPnP/DLNA device directly, for example an AV receiver; no server needed","Direkt ein UPnP/DLNA-Gerät, zum Beispiel ein AV-Receiver; kein Server nötig"),
+    ("wizard.playback.back","Choose another playback system","Anderes Wiedergabesystem wählen"),
+    ("wizard.dlna.title","UPnP/DLNA device","UPnP/DLNA-Gerät"),
+    ("wizard.dlna.text","Switch the device on, then search for it in your network and choose it.","Schalten Sie das Gerät ein, suchen Sie es dann im Netzwerk und wählen Sie es aus."),
+    ("wizard.dlna.use_saved","Continue with the saved device","Mit dem gespeicherten Gerät fortfahren"),
     ("wizard.welcome","Welcome","Willkommen"),("wizard.welcome.text","Set up the bridge in a few steps. Guests will later simply connect via Bluetooth and press Play.","Richten Sie die Bridge in wenigen Schritten ein. Gäste verbinden sich später einfach per Bluetooth und drücken „Play“."),
     ("wizard.code.help","The one-time setup code is on the owner sheet that the flash tool created for this card.","Der einmalige Einrichtungscode steht auf dem Besitzerblatt, das das Flash-Tool für diese Karte erstellt hat."),
     ("wizard.create_account","Create owner password","Besitzer-Passwort festlegen"),("wizard.next","Continue","Weiter"),
@@ -80,7 +89,7 @@ for key,en,de in [("wizard.progress","Setup progress","Fortschritt der Einrichtu
     ("wizard.target.title","Player or group","Player oder Gruppe"),("wizard.target.text","Choose one player or an existing synchronised group.","Wählen Sie einen Player oder eine bestehende synchronisierte Gruppe."),
     ("wizard.target.legend","Available targets","Verfügbare Ziele"),("wizard.target.help","The bridge never creates or changes groups and never switches to another player on its own.","Die Bridge legt nie Gruppen an oder ändert sie und wechselt nie selbstständig zu einem anderen Player."),
     ("wizard.target.none","The server reports no players.","Der Server meldet keine Player."),("wizard.target.unreachable","The Lyrion server is not reachable right now.","Der Lyrion-Server ist gerade nicht erreichbar."),
-    ("wizard.finish.title","All set","Fertig eingerichtet"),("wizard.finish.text","Play a test sound to check the player, then finish.","Spielen Sie zur Kontrolle einen Testton ab und schließen Sie dann ab."),
+    ("wizard.finish.title","All set","Fertig eingerichtet"),("wizard.finish.text","Play a test sound to check the playback target, then finish.","Spielen Sie zur Kontrolle einen Testton ab und schließen Sie dann ab."),
     ("wizard.finish.done","Finish setup","Einrichtung abschließen"),("target.group","Synchronised group","Synchronisierte Gruppe"),("target.player","Player","Player"),
     ("target.online","online","online"),("target.offline","offline","offline")]: k(key,en,de)
 # login

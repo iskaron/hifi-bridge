@@ -82,7 +82,7 @@ def setup_account(u):
 def finish_wizard(u):
     setup_account(u)
     assert u.c.get("/setup/network").status == 200
-    assert u.c.post("/setup/bluetooth", {"device_name": "Wohnzimmer"}).getheader("Location") == "/setup/lyrion"
+    assert u.c.post("/setup/bluetooth", {"device_name": "Wohnzimmer"}).getheader("Location") == "/setup/playback"
     assert u.c.post("/setup/lyrion", {"lms_host": "10.0.0.5", "lms_port": "9000"}).getheader("Location") == "/setup/target"
     assert u.c.post("/setup/target", {"target_player": P1}).getheader("Location") == "/setup/finish"
     assert u.c.post("/setup/finish").getheader("Location") == "/"

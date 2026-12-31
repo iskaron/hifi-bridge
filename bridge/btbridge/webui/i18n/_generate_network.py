@@ -24,16 +24,16 @@ for s, en, de in [("connected", "Wi-Fi connected", "WLAN verbunden"), ("connecti
 k("net.setup.back", "Back to the setup", "Zurück zur Einrichtung")
 k("net.setup.link", "Back to the network step", "Zurück zum Netzwerk-Schritt")
 k("net.setup.hint", "Not connected to your home network yet – for example only to the device's setup hotspot, or no Ethernet cable? "
-  "Then no Lyrion server can be found.",
+  "Then no playback system can be found.",
   "Noch nicht mit Ihrem Heimnetz verbunden – zum Beispiel nur mit dem Einrichtungs-Hotspot des Geräts, oder ohne Ethernet-Kabel? "
-  "Dann kann kein Lyrion-Server gefunden werden.")
+  "Dann kann kein Wiedergabesystem gefunden werden.")
 
 # ---- setup wizard, network step (views_setup_network.py, DECISIONS #122)
 k("wizard.net.title", "Home network", "Heimnetz")
-k("wizard.net.text", "The bridge plays through your Lyrion server, so it needs your home network. Choose how the device connects; the "
-  "rest of the setup continues afterwards.",
-  "Die Bridge spielt über Ihren Lyrion-Server und braucht dafür Ihr Heimnetz. Wählen Sie, wie sich das Gerät verbindet; danach geht "
-  "die Einrichtung weiter.")
+k("wizard.net.text", "The bridge plays through a playback system in your home network, so it needs that network. Choose how the device "
+  "connects; the rest of the setup continues afterwards.",
+  "Die Bridge spielt über ein Wiedergabesystem in Ihrem Heimnetz und braucht dafür dieses Netz. Wählen Sie, wie sich das Gerät "
+  "verbindet; danach geht die Einrichtung weiter.")
 k("wizard.net.online.ethernet", "Connected via Ethernet as {address}.", "Über Ethernet verbunden als {address}.")
 k("wizard.net.online.wifi", "Connected to the Wi-Fi “{ssid}” as {address}.", "Mit dem WLAN „{ssid}“ verbunden als {address}.")
 k("wizard.net.online.host", "Connected to the network as {address} (managed by the host system).",
@@ -82,9 +82,9 @@ k("wizard.net.next.keep_ethernet", "The Ethernet connection stays as it is and t
 k("wizard.net.next.keep", "The device joins the Wi-Fi; the result shows on this page.",
   "Das Gerät verbindet sich mit dem WLAN; das Ergebnis erscheint auf dieser Seite.")
 k("wizard.net.skip", "Skip this step", "Diesen Schritt überspringen")
-k("wizard.net.skip.help", "Without the home network the next steps cannot find a Lyrion server. You can come back to this step at any "
+k("wizard.net.skip.help", "Without the home network the next steps cannot find a playback system. You can come back to this step at any "
   "time during the setup, or use Settings → Network later.",
-  "Ohne Heimnetz finden die nächsten Schritte keinen Lyrion-Server. Sie können während der Einrichtung jederzeit zu diesem Schritt "
+  "Ohne Heimnetz finden die nächsten Schritte kein Wiedergabesystem. Sie können während der Einrichtung jederzeit zu diesem Schritt "
   "zurückkehren oder später Einstellungen → Netzwerk verwenden.")
 k("wizard.net.reload", "Check again", "Erneut prüfen")
 k("wizard.net.unmanaged", "The network of this installation is managed by the host system (for example the Docker lab), so there is "

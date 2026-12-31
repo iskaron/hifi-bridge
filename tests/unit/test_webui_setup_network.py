@@ -73,7 +73,7 @@ def test_the_account_leads_to_the_network_step_which_explains_the_change_before_
     url = f"http://hifi-bridge.local:{u.web.port}/"
     assert f'<a href="{url}">{url}</a>' in explain and "<strong>hifi-bridge</strong>" in explain  # where to find the device afterwards
     assert "<strong>Hi-Fi Bridge 4F2A</strong> closes" in explain and "http://10.42.0.1/" in explain and "3 minutes" in explain
-    assert 'href="/setup/bluetooth">Skip this step</a>' in page and "cannot find a Lyrion server" in page
+    assert 'href="/setup/bluetooth">Skip this step</a>' in page and "cannot find a playback system" in page
     assert "/static/network.js" in page and "/static/network.css" in page
     no_secrets(page)
 

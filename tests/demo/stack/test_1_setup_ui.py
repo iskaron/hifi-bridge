@@ -51,6 +51,9 @@ def test_owner_setup_and_pairing_window():
         page.fill('input[name="device_name"]', "Hi-Fi Bridge Wohnzimmer")
         with page.expect_navigation():
             page.press('input[name="device_name"]', "Enter")
+        expect(page).to_have_url(BRIDGE + "/setup/playback")
+        with page.expect_navigation():
+            page.locator('a.button.choice[href="/setup/lyrion"]').click()
         expect(page).to_have_url(BRIDGE + "/setup/lyrion")
         with page.expect_navigation():
             page.locator("form.server button.choice").first.click()            # real UDP discovery of the demo's Lyrion

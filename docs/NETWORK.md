@@ -230,8 +230,8 @@ Status: implemented hardware-free; UNIT (real WebUI + real agent over a UNIX soc
 setup hotspot: `tests/browser/test_ui_wizard_network.py`), DEMO (`tests/demo/stack/test_1_setup_ui.py`, SIMULATED radio). Not run with a
 real phone leaving a real hotspot (hardware items N-2, N-5 and OPEN_QUESTIONS #97).
 
-**Place.** Owner → **Network** → Bluetooth → Lyrion → Player → Done. Every later step needs the home network (Lyrion discovery, the
-player list, the test sound), and a device set up over its hotspot has to change networks first; the account must come before it,
+**Place.** Owner → **Network** → Bluetooth → Playback system → Target → Done. Every later step needs the home network (Lyrion or
+UPnP/DLNA search, the target list, the test sound), and a device set up over its hotspot has to change networks first; the account must come before it,
 because only the owner may change the network.
 
 **No second state machine.** `webui/views_setup_network.py` renders the step; the Wi-Fi form (`views_network.wifi_join`: scan list,

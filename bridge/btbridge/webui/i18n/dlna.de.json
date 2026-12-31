@@ -19,7 +19,6 @@
  "degraded.renderer_unreachable": "Der UPnP/DLNA-Renderer ist nicht erreichbar.",
  "state.renderer_unreachable": "Renderer nicht erreichbar",
  "refusal.renderer_unreachable": "der Renderer ist nicht erreichbar",
- "dlna.wizard_hint": "Kein Lyrion? Stattdessen einen UPnP/DLNA-Renderer verwenden (optional)",
  "choice.playback_backend.lyrion": "Lyrion",
  "choice.playback_backend.dlna": "UPnP/DLNA-Renderer"
 }

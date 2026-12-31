@@ -10,6 +10,16 @@ Entries name the commit that introduced them; the complete log is `git log`. Har
 ## [Unreleased]
 
 ### Changed
+- Setup wizard: step 4 is "Playback system" with Lyrion and UPnP/DLNA as equals; UPnP/DLNA can be set up to the end without a Lyrion
+  server. The password rules are shown before typing. The network step no longer assumes Lyrion.
+
+### Fixed
+- Flash Tool (Linux): the package no longer bundles GLib/GTK; on newer distributions the system's GVFS module failed with
+  "undefined symbol g_variant_builder_init_static".
+- Flash Tool (Linux, Wayland): the repeating Qt text-input focus warning is printed once.
+- Flash Tool: "Verify device" tells an unreachable device (try again) apart from a rejected one.
+
+### Changed
 - Flash Tool: the minimum macOS version is 26.0 on Apple silicon and Intel (before: stated as 14.4). The PySide6 bindings in the
   official wheels are built for macOS 26.0; no older Qt is used instead.
 

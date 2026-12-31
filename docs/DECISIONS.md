@@ -664,3 +664,7 @@ Phase 1 is **Docker-only**; do not probe or demand Bluetooth dongles, Pi hardwar
      version stays `0.3.x-dev` until a separate release commit; the companion app is not versioned or released with the beta. Re-flashing is the
      only way from a development image to an official one (devices trust only their development CA).
 
+167. **Setup wizard without a preferred playback system** (owner task, 2026-12-31). Step 4 is the playback system (Lyrion or UPnP/DLNA,
+     equal), step 5 its target; UPnP/DLNA reaches the end without Lyrion. Choosing a system changes nothing; choosing the target saves
+     it and activates that system. Search stays explicit (SSDP only on the button). This supersedes "the setup wizard stays Lyrion-first".
+
