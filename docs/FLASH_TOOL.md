@@ -129,6 +129,9 @@ with **only** that CA and host-name checking (docs/TRUST_BOOTSTRAP.md). Only the
 (PEM, for installing on computers and phones) and "Open the device's web page" are enabled. The system browser does not trust the CA by
 itself: the owner installs the saved certificate or compares the fingerprint. Fallback without the tool: the fingerprint in
 `hifi-status.txt` on the card.
+A failed check is never "verified", and the page says which kind it was (`trust.classify`): **not reachable** (no route, DNS, refused,
+reset, timeout, HTTP 502–504; nothing was checked, try again), **rejected** (wrong trust proof or any TLS/certificate error: do not
+trust) or **not completed** (any other answer: do not trust yet).
 
 ## 8. Design, languages, accessibility
 * The default theme Spectrum (DECISIONS 162): the **same colour tokens as the WebUI**, generated from `brand/themes.json` at build time (checked by a

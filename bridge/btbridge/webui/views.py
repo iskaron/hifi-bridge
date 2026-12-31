@@ -11,7 +11,7 @@ import urllib.parse
 from .. import PRODUCT_NAME, SOURCE_URL, __version__
 from ..config import SettingError
 from ..config.schema import _MAC
-from .auth import AuthError
+from .auth import AuthError, MIN_PASSWORD
 from .mark import MARK
 
 BAR_COLOUR = "#111827"                       # Spectrum's dark background (brand/themes.json); theme.js adjusts it
@@ -227,17 +227,19 @@ def toggle_form(req, action: str, label: str, value: str, pressed: bool, extra: 
 # The steps in order. The network step comes right after the owner account (DECISIONS #122, #137): every later step that talks to the
 # home network (Lyrion discovery, players, the test sound) needs it, and a device set up over its own hotspot must change networks first.
 WIZARD = (("wizard.step.account", "/setup"), ("wizard.step.network", "/setup/network"), ("wizard.step.bluetooth", "/setup/bluetooth"),
-          ("wizard.step.lyrion", "/setup/lyrion"), ("wizard.step.target", "/setup/target"), ("wizard.step.finish", "/setup/finish"))
+          ("wizard.step.playback", "/setup/playback"), ("wizard.step.target", "/setup/target"), ("wizard.step.finish", "/setup/finish"))
+# The system-specific pages of the playback and target steps: Lyrion (server, then player or group) or UPnP/DLNA (search, then device)
+WIZARD_SUBPAGES = ("/setup/lyrion", "/setup/dlna")
 WIZARD_FIRST = "/setup/network"                  # where an owner with a password resumes when nothing else is known
 
 
-def wizard_steps(req, current: int, banner: bool = True) -> str:
+def wizard_steps(req, current: int, banner: bool = True, at: str | None = None) -> str:
     """The progress list. Rendering a step also records it as the point where the wizard resumes (``WebUI.wizard_at``, RAM only:
     after a reboot the wizard resumes at the network step, which shows the network as it is and lets the owner continue)."""
     from . import views_network
     t = req.t
     if current:
-        req.ui.wizard_at = WIZARD[current][1]
+        req.ui.wizard_at = at or WIZARD[current][1]
     items = "".join(f'<li class="{"done" if i < current else ("current" if i == current else "")}"'
                     f'{" aria-current=step" if i == current else ""}><span>{i + 1}</span>{esc(t(n))}</li>' for i, (n, _) in enumerate(WIZARD))
     shown = views_network.pending_banner(req) if current and banner else ""   # a network change made during the setup (review N-1)
@@ -252,7 +254,7 @@ def wizard_resume(req) -> str:
     if views_network.trial_pending(req):
         return WIZARD_FIRST
     at = getattr(req.ui, "wizard_at", None)
-    return at if at in {p for _, p in WIZARD[1:]} else WIZARD_FIRST
+    return at if at in {p for _, p in WIZARD[1:]} | set(WIZARD_SUBPAGES) else WIZARD_FIRST
 
 
 def lang_switch(req) -> str:
@@ -273,8 +275,10 @@ def setup_get(req):
 <label>{esc(t("field.setup_code"))}<input name="code" autocomplete="one-time-code" required autocapitalize="characters" spellcheck="false"
  aria-describedby="code-help"></label><p id="code-help" class="help">{esc(t("wizard.code.help"))}</p>
 <input type="text" name="username" value="owner" autocomplete="username" hidden>
-<label>{esc(t("field.new_password"))}<input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
-<label>{esc(t("field.confirm_password"))}<input type="password" name="confirm" autocomplete="new-password" minlength="10" required></label>
+<p id="password-rules" class="help">{esc(t("wizard.password.rules", min=MIN_PASSWORD))}</p>
+<label>{esc(t("field.new_password"))}<input type="password" name="password" autocomplete="new-password" minlength="{MIN_PASSWORD}" maxlength="256"
+ aria-describedby="password-rules" required></label>
+<label>{esc(t("field.confirm_password"))}<input type="password" name="confirm" autocomplete="new-password" minlength="{MIN_PASSWORD}" maxlength="256" required></label>
 <button class="primary">{esc(t("wizard.create_account"))}</button></form></section>"""
     return page(ui, req, t("wizard.welcome"), body, wizard=True)
 
@@ -322,7 +326,69 @@ def setup_bluetooth_post(req):
         req.ui.svc.store.update({"device_name": req.form.get("device_name", "")})
     except SettingError as e:
         return _srv().redirect("/setup/bluetooth", err_text(req, e), req.secure, error=True)
-    return _srv().redirect("/setup/lyrion")
+    return _srv().redirect("/setup/playback")
+
+
+def _back_to_playback(req) -> str:
+    return f'<p class="back"><a href="/setup/playback">‹ {esc(req.t("wizard.playback.back"))}</a></p>'
+
+
+def setup_playback_get(req):
+    """Step 4: which system plays. Two equal ways; choosing one changes no setting - that happens with the target in the next step."""
+    from . import views_network
+    t, st = req.t, req.ui.svc.store
+    current = st.get("playback_backend")
+    cards = "".join(
+        f'<a class="button choice" href="{href}"><strong>{esc(t("backend." + name))}</strong><small>{esc(t("wizard.playback." + name))}'
+        f'{" · " + esc(t("target.saved_mark")) if current == name and req.ui.svc.configured() else ""}</small></a>'
+        for name, href in (("lyrion", "/setup/lyrion"), ("dlna", "/setup/dlna")))
+    body = f"""{wizard_steps(req, 3)}<section class="card narrow"><h1>{esc(t("wizard.playback.title"))}</h1>
+<p>{esc(t("wizard.playback.text"))}</p><div class="choices">{cards}</div>{views_network.setup_hint(req)}</section>"""
+    return page(req.ui, req, t("wizard.playback.title"), body, wizard=True)
+
+
+def setup_dlna_get(req):
+    """Step 5 for UPnP/DLNA. Opening the page sends nothing: only the search button does (docs/DLNA_BACKEND.md)."""
+    t, svc = req.t, req.ui.svc
+    c = svc.store.all()
+    rows = "".join(
+        f'<label class="choice radio"><input type="radio" name="renderer_id" value="{esc(r["id"])}"'
+        f'{" checked" if r["id"] == c["dlna_renderer_id"] else ""} required><span><strong>{esc(r["name"])}</strong>'
+        f'<small>{esc(r.get("model") or "")}</small></span></label>' for r in svc._scan_results)
+    found = (f'<form method="post" action="/setup/dlna/select" class="stack">{csrf(req)}<fieldset><legend>{esc(t("target.dlna_choice"))}'
+             f'</legend>{rows}</fieldset><button class="primary">{esc(t("wizard.next"))}</button></form>'
+             if rows else f'<p class="muted">{esc(t("target.no_results"))}</p>')
+    saved = ""
+    if svc.dlna_ready():                                    # saved earlier (the list of a search does not survive a restart)
+        name = c["dlna_renderer_label"] or t("state.not_configured")
+        saved = (f'<form method="post" action="/setup/dlna/saved" class="stack">{csrf(req)}'
+                 f'<p>{esc(t("target.saved_target"))}: <strong>{esc(name)}</strong></p>'
+                 f'<button>{esc(t("wizard.dlna.use_saved"))}</button></form>')
+    body = f"""{wizard_steps(req, 4, at="/setup/dlna")}<section class="card narrow"><h1>{esc(t("wizard.dlna.title"))}</h1>
+<p>{esc(t("wizard.dlna.text"))}</p>{saved}<form method="post" action="/setup/dlna/scan" class="stack">{csrf(req)}
+<button>{esc(t("dlna.search.button"))}</button></form>{found}{_back_to_playback(req)}</section>"""
+    return page(req.ui, req, t("wizard.dlna.title"), body, wizard=True)
+
+
+def setup_dlna_scan(req):
+    t = req.t
+    r = req.ui.svc.dlna_scan()
+    if r["ok"]:
+        return _srv().redirect("/setup/dlna", t("dlna.found", n=len(r["renderers"])), req.secure)
+    return _srv().redirect("/setup/dlna", t("dlna.scan_failed." + r["error"]), req.secure, error=True)
+
+
+def setup_dlna_select(req):
+    """The wizard's explicit choice: save the device of the last search AND make UPnP/DLNA the playback system."""
+    if not req.ui.svc.select_renderer(req.form.get("renderer_id", "")):
+        return _srv().redirect("/setup/dlna", req.t("dlna.unknown_renderer"), req.secure, error=True)
+    return _srv().redirect("/setup/finish")
+
+
+def setup_dlna_saved(req):
+    if not req.ui.svc.use_dlna():
+        return _srv().redirect("/setup/dlna", req.t("target.not_ready.dlna"), req.secure, error=True)
+    return _srv().redirect("/setup/finish")
 
 
 def setup_lyrion_get(req):
@@ -333,13 +399,13 @@ def setup_lyrion_get(req):
 <input type="hidden" name="lms_host" value="{esc(s["host"])}"><input type="hidden" name="lms_port" value="{esc(s["port"])}">
 <button class="choice"><strong>{esc(s["name"] or s["host"])}</strong><small>{esc(s["host"])}:{esc(s["port"])} · Lyrion {esc(s["version"])}</small></button>
 </form>""" for s in found) or f'<p class="muted">{esc(t("wizard.lyrion.none_found"))}</p>'
-    body = f"""{wizard_steps(req, 3)}<section class="card narrow"><h1>{esc(t("wizard.lyrion.title"))}</h1>
+    body = f"""{wizard_steps(req, 3, at="/setup/lyrion")}<section class="card narrow"><h1>{esc(t("wizard.lyrion.title"))}</h1>
 <p>{esc(t("wizard.lyrion.text"))}</p><h2>{esc(t("wizard.lyrion.found"))}</h2><div class="choices">{opts}</div>
 <h2>{esc(t("wizard.lyrion.manual"))}</h2><form method="post" action="/setup/lyrion" class="stack inline">{csrf(req)}
 <label>{esc(t("field.lms_host"))}<input name="lms_host" value="{esc(svc.store.get("lms_host"))}" required spellcheck="false" autocapitalize="off"></label>
 <label class="port">{esc(t("field.lms_port"))}<input name="lms_port" value="{esc(svc.store.get("lms_port"))}" inputmode="numeric" required></label>
 <button class="primary">{esc(t("wizard.lyrion.connect"))}</button></form>
-<p class="help"><a href="/settings/dlna">{esc(t("dlna.wizard_hint"))}</a></p>{views_network.setup_hint(req)}</section>"""
+{views_network.setup_hint(req)}{_back_to_playback(req)}</section>"""
     return page(req.ui, req, t("wizard.lyrion.title"), body, wizard=True)
 
 
@@ -400,13 +466,13 @@ def saved_choice(targets: list, tid: str, label: str):
 def setup_target_get(req):
     t = req.t
     body = f"""{wizard_steps(req, 4)}<section class="card narrow"><h1>{esc(t("wizard.target.title"))}</h1><p>{esc(t("wizard.target.text"))}</p>
-{target_choices(req, req.ui.svc.store.get("target_player"), "/setup/target")}</section>"""
+{target_choices(req, req.ui.svc.store.get("target_player"), "/setup/target")}{_back_to_playback(req)}</section>"""
     return page(req.ui, req, t("wizard.target.title"), body, wizard=True)
 
 
 def setup_target_post(req):
     try:
-        req.ui.svc.store.update(_with_label(req, {"target_player": req.form.get("target_player", "")}))
+        req.ui.svc.store.update(_with_label(req, {"target_player": req.form.get("target_player", ""), "playback_backend": "lyrion"}))
     except SettingError as e:
         return _srv().redirect("/setup/target", err_text(req, e), req.secure, error=True)
     return _srv().redirect("/setup/finish")
@@ -1249,6 +1315,9 @@ def routes(ui):
     return target_routes(ui) | dlna_routes(ui) | network_routes(ui) | setup_network_routes(ui) | update_routes(ui) | {
         ("GET", "/setup"): setup_get, ("POST", "/setup"): setup_post, ("POST", "/lang"): lang_post,
         ("GET", "/setup/bluetooth"): setup_bluetooth_get, ("POST", "/setup/bluetooth"): setup_bluetooth_post,
+        ("GET", "/setup/playback"): setup_playback_get, ("GET", "/setup/dlna"): setup_dlna_get,
+        ("POST", "/setup/dlna/scan"): setup_dlna_scan, ("POST", "/setup/dlna/select"): setup_dlna_select,
+        ("POST", "/setup/dlna/saved"): setup_dlna_saved,
         ("GET", "/setup/lyrion"): setup_lyrion_get, ("POST", "/setup/lyrion"): setup_lyrion_post,
         ("GET", "/setup/target"): setup_target_get, ("POST", "/setup/target"): setup_target_post,
         ("GET", "/setup/finish"): setup_finish_get, ("POST", "/setup/finish"): setup_finish_post,

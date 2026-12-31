@@ -172,7 +172,9 @@
  "trust.bad_address": "Enter a host name such as hifi-bridge.local (optionally with :port).",
  "trust.checking": "Checking…",
  "trust.ok": "Verified. Certificate fingerprint (SHA-256): {fingerprint}. Install the saved certificate on your devices, or compare this fingerprint when your browser asks.",
- "trust.failed": "Not verified – do NOT trust this connection: {detail}",
+ "trust.failed": "Not verified – do not trust this connection yet. The check could not be completed: {detail}",
+ "trust.rejected": "Rejected – do NOT trust this connection. The device or its certificate failed the check: {detail}",
+ "trust.unreachable": "Device not reachable, so nothing has been checked yet. Wait until it has started, make sure this computer is in the same network and the address is right, then try again. ({detail})",
 
  "sheet.intro": "Keep this sheet. It belongs to exactly one device.",
  "sheet.device": "Device",

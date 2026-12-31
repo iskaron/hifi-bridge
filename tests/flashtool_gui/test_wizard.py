@@ -1,7 +1,9 @@
 """GUI (pytest-qt, QT_QPA_PLATFORM=offscreen): the whole wizard on SIMULATED cards through the real helper protocol - board -> official
 image (download + signature + hash) -> card (refusals) -> device setup -> typed confirmation -> write/verify -> owner sheet + P7 trust.
 Then the custom-image path, every failure/cancel path, the card swap between choosing and writing, and closing while writing."""
+import errno
 import os
+import urllib.error
 import ssl
 import stat
 
@@ -159,9 +161,22 @@ def test_trust_failures_and_a_bad_address(qtbot, win, env):
     qtbot.mouseClick(done.verify, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: done.status.property("state") == "error", timeout=TIMEOUT)
     assert "do NOT trust" in done.status.text() and win.ctx.state.trust_key is not None and not done.open_web.isEnabled()
-    env.services.fetch_verified_ca = lambda url, key: (_ for _ in ()).throw(OSError())
+    def fails_with(error):
+        env.services.fetch_verified_ca = lambda url, key: (_ for _ in ()).throw(error)
+        qtbot.mouseClick(done.verify, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(lambda: done.verify.isEnabled() and (str(error) or type(error).__name__) in done.status.text(), timeout=TIMEOUT)
+        assert win.ctx.state.trust_key is not None and win.ctx.state.ca_der is None and not done.open_web.isEnabled()
+        return done.status.text(), done.status.property("state")
+
+    text, state = fails_with(urllib.error.URLError(OSError(errno.EHOSTUNREACH, "No route to host")))
+    assert state == "warn" and "not reachable" in text and "NOT trust" not in text
+    text, state = fails_with(urllib.error.URLError(ssl.SSLCertVerificationError("certificate verify failed")))
+    assert state == "error" and "do NOT trust" in text
+    text, state = fails_with(OSError())                                  # unknown: never presented as a mere network problem
+    assert state == "error" and "could not be completed" in text
+    env.services.fetch_verified_ca, env.services.check_https = lambda url, key: b"ca", lambda url, ca: 200     # retry succeeds
     qtbot.mouseClick(done.verify, Qt.MouseButton.LeftButton)
-    qtbot.waitUntil(lambda: "OSError" in done.status.text(), timeout=TIMEOUT)
+    qtbot.waitUntil(lambda: done.status.property("state") == "ok", timeout=TIMEOUT)
 
 
 def test_card_swapped_after_choosing_is_never_written(qtbot, win, env):

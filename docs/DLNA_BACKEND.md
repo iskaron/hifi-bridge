@@ -22,7 +22,7 @@ default nothing of this runs: no search, no socket, no request to any renderer.
   the system (a saved target applies at once only to the system that is already active); the page says "Nothing switched". Older
   POST URLs stay: `/settings/dlna/select` now only saves, `/settings/dlna/lyrion` still activates Lyrion. Lyrion choices carry their kind
   (`group:<id>` / `player:<id>`) because a group is addressed through its first player; a bare id is still accepted. The setup wizard
-  stays Lyrion-first. Selection is by id from the last search result held by the bridge; a browser can never supply a URL. A renderer
+  offers both systems as equals (section "Setup wizard" below; DECISIONS #167). Selection is by id from the last search result held by the bridge; a browser can never supply a URL. A renderer
   is always shown by its name, never by its UUID or address.
 * **API:** `GET /api/v1/status` gains an additive `playback` object (`backend`, `target`, `target_label`, `capabilities`, `stream_format`);
   existing fields keep their names and types. While DLNA is active the `lyrion` object stays present with `server`, `target` and `target_label`
@@ -100,3 +100,11 @@ port), `test_netrender.py` (exactly one rule: port 1902, local IPv4 sources, beh
    bridge recovers (new session) or stays unreachable if its address changed (search again).
 7. Disconnect the phone: only our item is stopped. Switch back to Lyrion while playing: renderer stops, Lyrion takes over.
 8. Renderers that need the other DIDL class, gapless/ICY quirks and long-run (hours) behaviour: record result per model.
+
+## Setup wizard
+Step 4 "Playback system" (`/setup/playback`) offers Lyrion and UPnP/DLNA as equals and changes no setting. Step 5 is the target:
+Lyrion goes through `/setup/lyrion` (server) and `/setup/target` (player or existing group); UPnP/DLNA uses `/setup/dlna`, where
+**Search now** is again the only thing that sends SSDP, and choosing a device from the result saves it and activates UPnP/DLNA.
+The wizard can be finished without any Lyrion server. After an interruption it returns to the page last shown; after a restart it
+starts at the network step, and a saved renderer can be used with one explicit button (the search result is not kept). The password
+rules are shown before the first password is typed.

@@ -16,7 +16,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from .. import catalog
-from . import theme
+from . import qtlog, theme
 from .i18n import I18n, resolve
 from .services import default_services
 from .window import LOGO, MainWindow
@@ -43,6 +43,8 @@ def main(argv=None, services=None) -> int:
     if hasattr(os, "geteuid") and os.geteuid() == 0 and not a.self_test:
         print("hifi-bridge-flash: do not run the GUI as root - only the write helper is elevated", file=sys.stderr)
         return 2
+    if sys.platform.startswith("linux"):
+        qtlog.install()                        # before the platform plugin starts to talk
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Hi-Fi Bridge")
     app.setWindowIcon(QIcon(LOGO))

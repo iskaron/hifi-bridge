@@ -35,11 +35,12 @@ helper = Analysis([os.path.join(HERE, "entry_helper.py")], pathex=PATHS, datas=[
                   excludes=["tkinter", "PySide6", "shiboken6", "cryptography"])
 
 if sys.platform.startswith("linux"):
-    # fontconfig and freetype must be the HOST's: the GTK platform theme loads the host's Pango, which needs a fontconfig at least as
-    # new as itself (seen on hardware: "libpangoft2: undefined symbol FcConfigSetDefaultSubstitute" with the bundled, older one).
-    HOST_LIBS = ("libfontconfig.so", "libfreetype.so")
-    gui.binaries = [b for b in gui.binaries if not os.path.basename(b[0]).startswith(HOST_LIBS)]
-    helper.binaries = [b for b in helper.binaries if not os.path.basename(b[0]).startswith(HOST_LIBS)]
+    # GLib/GIO, GTK and its text stack, fontconfig and freetype must be the HOST's: the process loads host code (GVFS modules, the GTK
+    # theme) that needs libraries at least as new as itself. Details and the list: linux/host_libs.py (checked on the built package).
+    sys.path.insert(0, os.path.join(HERE, "linux"))
+    from host_libs import is_host_lib
+    gui.binaries = [b for b in gui.binaries if not is_host_lib(b[0])]
+    helper.binaries = [b for b in helper.binaries if not is_host_lib(b[0])]
 
 gui_exe = EXE(PYZ(gui.pure), gui.scripts, [], exclude_binaries=True, name="hifi-bridge-flash", console=False,   # noqa: F821
               icon=ICO if WIN and os.path.isfile(ICO) else None)

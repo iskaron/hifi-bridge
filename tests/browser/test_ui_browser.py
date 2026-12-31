@@ -122,6 +122,9 @@ def test_01_keyboard_only_setup_with_error_focus_and_skip_link(chromium):
     urllib.request.urlopen(NET + "/ethernet/off", timeout=5).read()
     expect(page).to_have_url(BASE + "/setup/bluetooth")
     tab_to(page, 'input[name="device_name"]'); page.keyboard.press("Control+A"); page.keyboard.type("Wohnzimmer"); submit(page)
+    expect(page).to_have_url(BASE + "/setup/playback")
+    no_overflow(page); axe_ok(page, "playback"); shot(page, "02a-playback-mobile-light")
+    tab_to(page, 'a.button.choice[href="/setup/lyrion"]'); submit(page)
     expect(page).to_have_url(BASE + "/setup/lyrion")
     no_overflow(page); axe_ok(page, "lyrion"); shot(page, "02-lyrion-mobile-light")
     # the Lyrion step leads back to the wizard's network step; the network settings stay reachable before the wizard is finished

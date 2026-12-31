@@ -63,7 +63,7 @@ its setup hotspot (name and password from the card; `hifi-status.txt` names it a
    (`http://<local_hostname>.local/`). A mistyped password from the card is shown as "last problem" and corrected here.
 3. *Connect*: the hotspot closes and the page loses its connection. Connect the phone to the home Wi-Fi, open the shown address (or the
    one the router lists), log in: the wizard opens at the network step with "Keep the new network settings?" - press **Keep** within
-   3 minutes; the wizard continues (Bluetooth name, Lyrion server, player).
+   3 minutes; the wizard continues (Bluetooth name, playback system, target).
 4. If the device cannot join (wrong password, network not found) the change is undone after about a minute, or after 3 minutes without
    *Keep*; the hotspot returns. Rejoin it and reload `http://10.42.0.1/`: the step shows the reason - try again, or skip the step.
 With Ethernet the step only confirms "Connected via Ethernet as <address>" and offers Wi-Fi as an option. **Settings → Network** stays
