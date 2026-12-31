@@ -10,6 +10,7 @@ Entries name the commit that introduced them; the complete log is `git log`. Har
 ## [Unreleased]
 
 ### Changed
+- Bridge version 1.0.0-beta.2 (test version for an over-the-air update from 1.0.0-beta.1; not published).
 - Setup wizard: step 4 is "Playback system" with Lyrion and UPnP/DLNA as equals; UPnP/DLNA can be set up to the end without a Lyrion
   server. The password rules are shown before typing. The network step no longer assumes Lyrion.
 
